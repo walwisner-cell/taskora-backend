@@ -65,7 +65,7 @@
           </select></div>
         <div class="perm-actions" style="display:${lvl === 'custom' ? 'block' : 'none'};margin:8px 0 2px;padding:8px 10px;background:var(--bg-soft,#f6f8fb);border-radius:8px;">
           ${a.actions.map(x => `<label style="display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--text,#1b2533);padding:3px 0;cursor:pointer;">
-            <input type="checkbox" data-action="${e(x.key)}" ${keys.includes(x.key) ? 'checked' : ''}> ${e(x.label)}${x.read ? '' : ' <span style="font-size:11.5px;color:#8a5a00;background:#fff8e6;border-radius:6px;padding:1px 6px;">changes</span>'}</label>`).join('')}
+            <input type="checkbox" data-action="${e(x.key)}" ${keys.includes(x.key) ? 'checked' : ''}> ${e(x.label)}${x.read ? '' : ' <span style="font-size:12px;color:#8a5a00;background:#fff8e6;border-radius:6px;padding:1px 6px;">changes</span>'}</label>`).join('')}
         </div></div>`;
       }).join('')}
     </div>`;

@@ -56,6 +56,8 @@ const money = (n) => Math.round(Number(n) * 100) / 100;
 const today = () => new Date().toISOString().slice(0, 10);
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || 'Rider';
 const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+const AUTO_MATCH_MAX = 5; // v198: how many drivers an automatic offer goes to, at most
+const RATE_DAYS = 7; // v198: a ride can be rated for 7 days after it ends
 const OPEN_STATUSES = ['pending_provider_confirmation', 'active', 'pending_agreement', 'awaiting_payment']; // v125: a fare being agreed or paid also counts as open
 
 function kmBetween(a, b) {
@@ -291,7 +293,7 @@ async function passOnAutoMatch(old) {
     const last = Array.isArray(old.negotiation) && old.negotiation.length ? old.negotiation.filter(n => n.by === 'customer').pop() : null;
     const offerUsd = last ? Number(last.amount) : Number(old.amount);
     const tooLong = Date.now() - new Date(am.since || old.createdAt).getTime() > 20 * 60 * 1000;
-    const next = am.tried.length >= 5 || tooLong ? null : await nearestFor(me, old.ride.pickup, { passengers: old.ride.passengers || 1, vehicle: am.vehicle, offerUsd, cash: old.ride.cash === true, skip: am.tried });
+    const next = am.tried.length >= AUTO_MATCH_MAX || tooLong ? null : await nearestFor(me, old.ride.pickup, { passengers: old.ride.passengers || 1, vehicle: am.vehicle, offerUsd, cash: old.ride.cash === true, skip: am.tried });
     if (!next) {
       await notify(old.customerId, '🛵', `No driver took your offer of $${offerUsd.toFixed(2)} for a ride from ${old.ride.pickup.address}. Open Rides to try again: a higher offer, or a little later.`, 'bookingUpdates', { section: 'rides' });
       return null;
@@ -333,6 +335,20 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
     if (openTrip && (b.offerFare === undefined || b.offerFare === null || b.offerFare === '')) return res.status(400).json({ code: 'OFFER_NEEDED', error: 'You haven\'t said where you are going, so offer the driver a fare. The driver accepts it or suggests another.' });
     const passengers = parseInt(b.passengers, 10) || 1;
     if (passengers < 1 || passengers > 8) return res.status(400).json({ error: 'Passengers must be between 1 and 8.' });
+    // v198: Walter: "what if I am booking a ride for another person". As in Uber and Bolt: the rider's
+    // name and phone, with the booker confirming the rider agreed. The ride stays on the booker's account
+    // (they pay and answer for it); the driver sees the rider's name and can call them.
+    let guest = null;
+    if (b.forOther != null) {
+      const g = b.forOther || {};
+      const nm = require('../validators').cleanPersonName(g.name, { label: 'The rider\'s name', max: 60 });
+      if (nm.error) return res.status(400).json({ code: 'GUEST_NAME', error: nm.error });
+      const ph = String(g.phone || '').replace(/[\s().-]/g, '');
+      if (!/^\+?\d{7,15}$/.test(ph)) return res.status(400).json({ code: 'GUEST_PHONE', error: 'Type the rider\'s phone number, so the driver can call them (for example +231 77 123 4567).' });
+      if (g.agreed !== true) return res.status(400).json({ code: 'GUEST_AGREED', error: 'Please confirm the rider agreed to you booking for them and sharing their number with the driver.' });
+      guest = { name: nm.value, phone: ph };
+    }
+    const fromWho = guest ? `${firstName(me.name)}, for ${firstName(guest.name)}` : firstName(me.name);
     // v197: "Send to the nearest driver": Trothen picks the nearest available driver who can take
     // this offer; if that driver declines or doesn't answer, the offer goes on to the next (autoMatch).
     const autoMatch = b.autoMatch === true && openTrip;
@@ -416,6 +432,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
         pin: String(crypto.randomInt(1000, 10000)), pinAttempts: 0, pinLockedUntil: null,
         cash, shareToken: nanoid(24), startedAt: null, endedAt: null, driverArrivedAt: null, live: null, sos: [],
         ...(autoMatch ? { autoMatch: { tried: [driver.id], vehicle: b.vehicle || null, since: new Date().toISOString() } } : {}),
+        ...(guest ? { guest } : {}),
       },
     };
     // v125: with card payments the rider pays first; the driver is asked once the payment is confirmed.
@@ -430,9 +447,9 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
       return res.status(402).json({ code: 'PAYMENT_FAILED', error: 'Your payment could not be started, so you were not charged and no ride was requested. Please try again.' });
     }
     await db.insert('contracts', contract);
-    if (contract.status === 'pending_provider_confirmation') await notify(driver.id, '🛵', `Ride request #${contract.bookingNumber} from ${firstName(me.name)}: ${pk.point.address} to ${dp.point.address} (about ${require('../store-orders').distWords(contract.ride.km, driver.country)}, $${fare.toFixed(2)}${local(fare, priced.local)}${cash ? ', the rider pays you in CASH' : ''}). Answer within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
-    else if (isOffer && openTrip) await notify(driver.id, '💬', `Ride request #${contract.bookingNumber} from ${firstName(me.name)}, pick-up at ${pk.point.address}. The rider will tell you where they are going. They offer $${offerFare.toFixed(2)}${local(offerFare)}${cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
-    else if (isOffer) await notify(driver.id, '💬', `Ride request #${contract.bookingNumber} from ${firstName(me.name)}: ${pk.point.address} to ${dp.point.address} (about ${require('../store-orders').distWords(contract.ride.km, driver.country)}). The rider offers $${offerFare.toFixed(2)}${local(offerFare)} (your fare is $${fare.toFixed(2)}${local(fare, priced.local)})${cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
+    if (contract.status === 'pending_provider_confirmation') await notify(driver.id, '🛵', `Ride request #${contract.bookingNumber} from ${fromWho}: ${pk.point.address} to ${dp.point.address} (about ${require('../store-orders').distWords(contract.ride.km, driver.country)}, $${fare.toFixed(2)}${local(fare, priced.local)}${cash ? ', the rider pays you in CASH' : ''}). Answer within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
+    else if (isOffer && openTrip) await notify(driver.id, '💬', `Ride request #${contract.bookingNumber} from ${fromWho}, pick-up at ${pk.point.address}. The rider will tell you where they are going. They offer $${offerFare.toFixed(2)}${local(offerFare)}${cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
+    else if (isOffer) await notify(driver.id, '💬', `Ride request #${contract.bookingNumber} from ${fromWho}: ${pk.point.address} to ${dp.point.address} (about ${require('../store-orders').distWords(contract.ride.km, driver.country)}). The rider offers $${offerFare.toFixed(2)}${local(offerFare)} (your fare is $${fare.toFixed(2)}${local(fare, priced.local)})${cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
     places.noteUse(me, pk.point); places.noteUse(me, dp.point); // v147: named places riders use become suggestions for the team
     res.status(201).json({ ride: await rideView(contract, me.id), payment: escrow ? custPay.publicPayment(escrow) : null });
   } finally {
@@ -458,8 +475,17 @@ async function rideView(c, viewerId) {
   let approx = false;
   const dl = driver && driver.rideDriver && driver.rideDriver.lastLocation;
   if (!live && c.status === 'active' && !r.startedAt && dl && Number.isFinite(dl.latitude) && dl.at && Date.now() - new Date(dl.at).getTime() < 30 * 60 * 1000) { live = { latitude: dl.latitude, longitude: dl.longitude, at: dl.at, accuracyM: dl.accuracyM || null }; approx = true; }
+  // v198: what the request card and the rating need
+  const asking = ['pending_provider_confirmation', 'pending_agreement'].includes(c.status);
+  const pickupAwayKm = !isRider && asking && dl && dl.at && Date.now() - new Date(dl.at).getTime() < 30 * 60 * 1000 ? kmBetween(dl, r.pickup) : null;
+  const review = isRider && c.status === 'completed' ? await db.find('reviews', x => x.contractId === c.id) : null;
+  const doneAt = r.endedAt || c.completedAt || c.updatedAt || c.createdAt;
   return {
     id: c.id, number: c.bookingNumber, status: c.status, createdAt: c.createdAt, role: isRider ? 'rider' : 'driver',
+    pickupAwayKm,
+    autoMatch: isRider && r.autoMatch && Array.isArray(r.autoMatch.tried) ? { step: r.autoMatch.tried.length, max: AUTO_MATCH_MAX } : null,
+    myStars: review ? review.stars : null,
+    canRate: isRider && c.status === 'completed' && !review && Date.now() - new Date(doneAt).getTime() < RATE_DAYS * 86400000,
     answerBy: ['pending_provider_confirmation', 'pending_agreement'].includes(c.status) ? c.providerResponseDeadline : null,
     // v125: agreeing the fare, and paying for it
     negotiation: c.status === 'pending_agreement' ? (Array.isArray(c.negotiation) && c.negotiation.length ? c.negotiation : [{ by: 'customer', amount: c.amount, at: c.createdAt }]) : null,
@@ -473,7 +499,8 @@ async function rideView(c, viewerId) {
     pin: isRider && c.status === 'active' && !r.startedAt ? r.pin : null,
     pinLocked: !!(r.pinLockedUntil && new Date(r.pinLockedUntil) > new Date()),
     driver: driver ? { ...publicDriver(driver), plate: accepted ? r.plate : null } : null,
-    rider: rider ? { name: isRider ? rider.name : firstName(rider.name) } : null,
+    rider: rider ? (r.guest && !isRider ? { name: r.guest.name, forOther: true, bookedBy: firstName(rider.name) } : { name: isRider ? rider.name : firstName(rider.name) }) : null,
+    guest: isRider && r.guest ? { name: r.guest.name, phone: OPEN_STATUSES.includes(c.status) ? r.guest.phone : null } : null, // v198
     driverArrivedAt: r.driverArrivedAt || null, startedAt: r.startedAt || null, endedAt: r.endedAt || null,
     // v172: a photo of where the rider waits, and a pick-up moved by the rider (both only while the ride is open)
     pickupPhoto: OPEN_STATUSES.includes(c.status) && r.pickupPhoto && r.pickupPhoto.file ? { at: r.pickupPhoto.at } : null,
@@ -490,7 +517,9 @@ async function rideView(c, viewerId) {
     // phone numbers), and whether a phone call can go through Trothen's number.
     contact: c.status === 'active' ? (isRider
       ? (driver ? { id: driver.id, name: driver.name, phone: driver.phone ? String(driver.phone).trim() : null, bridge: phoneBridgeOn(), role: 'driver' } : null)
-      : (rider ? { id: rider.id, name: firstName(rider.name), phone: rider.phone ? String(rider.phone).trim() : null, bridge: phoneBridgeOn(), role: 'rider' } : null)) : null,
+      : (rider ? (r.guest
+        ? { id: rider.id, name: r.guest.name, phone: r.guest.phone, bridge: phoneBridgeOn(), role: 'rider', guest: true, bookedBy: firstName(rider.name) } // v198: the phone is the rider's; in-app messages go to whoever booked
+        : { id: rider.id, name: firstName(rider.name), phone: rider.phone ? String(rider.phone).trim() : null, bridge: phoneBridgeOn(), role: 'rider' }) : null)) : null,
     shareUrl: isRider && c.status === 'active' ? `/ride-share/${r.shareToken}` : null,
     sosCount: (r.sos || []).length,
     canConfirm: isRider && c.status === 'active' && !!r.startedAt,
@@ -527,7 +556,8 @@ router.post('/rides/:id/phone-call', requireAuth, async (req, res) => {
   if (!phoneBridgeOn()) return res.status(503).json({ code: 'BRIDGE_OFF', error: 'Phone calls through Trothen are not set up yet. Use Call in the app.' });
   const me = await db.find('users', u => u.id === req.user.sub);
   const other = await db.find('users', u => u.id === (c.customerId === req.user.sub ? c.providerId : c.customerId));
-  const from = e164(me && me.phone), to = e164(other && other.phone);
+  const guestPhone = c.ride.guest && c.providerId === req.user.sub ? c.ride.guest.phone : null; // v198: a ride booked for someone else: the driver's call goes to the rider
+  const from = e164(me && me.phone), to = e164(guestPhone || (other && other.phone));
   if (!from) return res.status(400).json({ code: 'NO_PHONE', error: 'Add your phone number, with its country code, in Settings first.' });
   if (!to) return res.status(400).json({ code: 'THEIR_PHONE', error: 'They have no phone number Trothen can call. Use Call in the app or a message.' });
   const calls = ((c.ride && c.ride.phoneCalls) || []).filter(x => x.by === req.user.sub);
@@ -943,6 +973,47 @@ router.post('/rides/:id/report', requireAuth, rateLimit({ windowMs: 60 * 1000, m
   await db.insert('rideSafetyEvents', evt);
   await notifyAdmins(`Problem reported on ${c.ride.cash ? 'CASH ' : ''}ride #${c.bookingNumber} by the ${evt.raisedByRole} (${me.name}): ${note.slice(0, 120)}`);
   res.status(201).json({ ok: true, message: 'Thank you. The Trothen team has been told and will look into it.' });
+});
+
+// v198: rating the driver after a ride, the way ride apps do it: tap 1 to 5 stars, pick what stood out
+// (optional), add a word if you like. The rating counts in the driver's average like any review.
+// Low ratings with a safety reason go to the Trothen team. Only the rider, once, within RATE_DAYS.
+const RATE_GOOD = ['Safe driving', 'Friendly', 'Clean vehicle', 'On time', 'Knew the way'];
+const RATE_BAD = ['Unsafe driving', 'Rude', 'Late', 'Dirty vehicle', 'Wrong route', 'Asked for more money'];
+const RATE_SAFETY = ['Unsafe driving', 'Asked for more money'];
+router.post('/rides/:id/rate', requireAuth, rateLimit({ windowMs: 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Please wait a moment.' } }), async (req, res) => {
+  const b = req.body || {};
+  const c = await db.find('contracts', x => x.id === req.params.id && x.ride && x.customerId === req.user.sub);
+  if (!c) return res.status(404).json({ error: 'Ride not found' });
+  if (c.status !== 'completed') return res.status(400).json({ code: 'NOT_FINISHED', error: 'You can rate a ride once it has finished.' });
+  const doneAt = (c.ride && c.ride.endedAt) || c.completedAt || c.updatedAt || c.createdAt;
+  if (Date.now() - new Date(doneAt).getTime() >= RATE_DAYS * 86400000) return res.status(400).json({ code: 'TOO_LATE', error: `A ride can be rated for ${RATE_DAYS} days after it ends.` });
+  const stars = Number(b.stars);
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) return res.status(400).json({ error: 'Choose from 1 to 5 stars.' });
+  const allowed = stars >= 4 ? RATE_GOOD : stars <= 2 ? RATE_BAD : [...RATE_GOOD, ...RATE_BAD];
+  const tags = Array.isArray(b.tags) ? [...new Set(b.tags.filter(t => typeof t === 'string' && allowed.includes(t)))].slice(0, 6) : [];
+  let note = '';
+  if (b.note != null && String(b.note).trim()) {
+    const r = require('../validators').cleanText(String(b.note), { label: 'Your comment', min: 3, max: 300, multiline: true });
+    if (r.error) return res.status(400).json({ error: r.error });
+    note = String(r.value != null ? r.value : b.note).trim().slice(0, 300);
+  }
+  const lock = 'rate:' + c.id;
+  if (bookInFlight.has(lock)) return res.status(409).json({ error: 'Already saving your rating.' });
+  bookInFlight.add(lock);
+  try {
+    if (await db.find('reviews', x => x.contractId === c.id)) return res.status(409).json({ code: 'ALREADY_RATED', error: 'You have already rated this ride.' });
+    const me = await db.find('users', u => u.id === req.user.sub);
+    const review = { id: `rev_${nanoid(10)}`, contractId: c.id, providerId: c.providerId, kind: 'ride', authorName: firstName(me && me.name), stars, tags,
+      text: note || (tags.length ? tags.join(', ') : `${stars}-star ride`), trusted: null, createdAt: new Date().toISOString() };
+    await db.insert('reviews', review);
+    const all = await db.filter('reviews', x => x.providerId === c.providerId);
+    const avg = all.reduce((s, x) => s + Number(x.stars || 0), 0) / all.length;
+    await db.update('users', c.providerId, { rating: Math.round(avg * 10) / 10 });
+    await notify(c.providerId, '⭐', `A rider rated ride #${c.bookingNumber} ${stars} star${stars === 1 ? '' : 's'}${tags.length ? ': ' + tags.join(', ') : ''}.`, 'bookingUpdates', { section: 'rides' });
+    if (stars <= 2 && tags.some(t => RATE_SAFETY.includes(t))) await notifyAdmins(`Low rating (${stars}★) on ride #${c.bookingNumber}: ${tags.join(', ')}${note ? ' · "' + note.slice(0, 120) + '"' : ''}. Open Rides to look into it.`);
+    res.status(201).json({ ok: true, stars });
+  } finally { bookInFlight.delete(lock); }
 });
 
 // Either person can raise an alarm. It goes to the Trothen team straight away.

@@ -79,9 +79,37 @@
     body .dash-main .panel { border-radius:16px; }
   }
   @media (prefers-reduced-motion:reduce) { body .btn-sm:active, body .confirm-btn:active { transform:none; } }
+  /* v198: Walter: "make the mobile view perfect ... it's mostly going to be used on the mobile phone".
+     The phone layer, after a check of every page and window at 360 px (small Android) and 390 px (iPhone):
+     - installed on an iPhone or Android home screen, the top of the app no longer slides under the
+       clock and battery (the "notch"): the space is kept navy, and the top bar stops below it;
+     - on its side (landscape), nothing goes under the rounded corners or the camera;
+     - the smallest text is 12 px, never 11.5 px;
+     - every tap target is at least 44 px high (Apple's and Google's guidance; WCAG 2.5.5);
+     - while typing, the bottom menu and bars step aside, so the field and the keyboard have the room;
+     - windows and sheets don't scroll the page behind them;
+     - fields are 16 px text, so iPhones don't zoom in when you tap one. */
+  body { padding-top:env(safe-area-inset-top, 0px); padding-left:env(safe-area-inset-left, 0px); padding-right:env(safe-area-inset-right, 0px); }
+  @media screen { body::before { content:""; position:fixed; left:0; right:0; top:0; height:env(safe-area-inset-top, 0px); background:var(--band); z-index:100000; pointer-events:none; } } /* (screen only: printing the Admin manuals uses body::before for its notice) */
+  body .navbar { top:env(safe-area-inset-top, 0px); }
+  .modal-overlay, .modal, .tq-sheet, #mtab-sheet, .mtab-sheet, .notif-panel { overscroll-behavior:contain; }
+  @media (max-width:760px) {
+    html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+    body { -webkit-tap-highlight-color:rgba(29,95,168,.14); }
+    body .next-label, body .bar-label, body .pricing-plan-badge { font-size:12px; }
+    body small { font-size:max(12px, .82em); }
+    body .ticket-step em, body em { font-size:max(12px, 1em); }
+    body .btn-link, body .public-market-sub .btn-link { min-height:44px; display:inline-flex; align-items:center; }
+    body input[type=file] { min-height:44px; padding:8px 0; font-size:15px; }
+    body .btn-sm { min-height:44px; }
+    body .form-input, body .form-select, body input.rq-in, body .rq-sub, body select, body textarea { font-size:16px; }
+    body .modal { max-height:calc(100dvh - 24px - env(safe-area-inset-top, 0px)); }
+    body.kb-open #mtab, body.kb-open .rq-bar, body.kb-open #beacon-bar, body.kb-open #install-banner, body.kb-open .share-bar { display:none !important; }
+    body.kb-open.has-mtab { padding-bottom:0; }
+  }
   @media print { body .dash-main::before { display:none; } body .dash-main.has-band > .dash-header .dash-title { color:#000; } }
   `;
-  const st = document.createElement('style'); st.id = 'skin-v195'; st.textContent = css; document.head.appendChild(st);
+  const st = document.createElement('style'); st.id = 'skin-v195'; /* v198: and the phone layer */ st.textContent = css; document.head.appendChild(st);
 
   // The band reaches just below each page's title (pages differ in height, so it is measured).
   function bandFor(host, head) {
@@ -102,6 +130,10 @@
       m.classList.add('has-band');
     });
   }
+  // v198: while a field is being typed in on a phone, the bottom menu steps aside (body.kb-open)
+  const typingField = (n) => n && (n.tagName === 'TEXTAREA' || n.tagName === 'SELECT' && false || (n.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|color)$/i.test(n.type || '')) || n.isContentEditable);
+  document.addEventListener('focusin', (ev) => { if (window.matchMedia('(max-width:760px)').matches && typingField(ev.target)) document.body.classList.add('kb-open'); });
+  document.addEventListener('focusout', () => { setTimeout(() => { if (!typingField(document.activeElement)) document.body.classList.remove('kb-open'); }, 80); });
   let q = false;
   const later = () => { if (q) return; q = true; requestAnimationFrame(() => { q = false; try { band(); } catch (e) { /* only looks */ } }); };
   if (typeof MutationObserver === 'function') new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true });

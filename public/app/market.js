@@ -47,7 +47,7 @@
     <div class="market-tabs" role="tablist" style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;">
       ${[['browse', 'Browse'], ['rentals', '🏠 Rentals'], ['sell', 'Sell'], ['orders', 'My orders']].map(([k, l]) => `<button type="button" role="tab" class="btn-sm ${M.tab === k ? 'btn-sm-primary' : 'btn-sm-outline'}" data-mtab="${k}" onclick="marketTab('${k}')">${e(t(l))}</button>`).join('')}
     </div>
-    <div style="text-align:right;margin:-6px 0 10px;font-size:13px;"><a onclick="reportStolen()" style="color:var(--teal);cursor:pointer;font-weight:600;">🚨 ${e(t('Was something of yours stolen? Register it'))}</a></div>
+    <div style="text-align:right;margin:-6px 0 10px;font-size:13px;"><a role="button" tabindex="0" onclick="reportStolen()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();reportStolen();}" style="color:var(--teal);cursor:pointer;font-weight:600;display:inline-flex;align-items:center;min-height:44px;">🚨 ${e(t('Was something of yours stolen? Register it'))}</a></div>
     <div id="market-body"><div class="panel" style="color:var(--slate);">${e(t('Loading…'))}</div></div>`;
   try { CUSTOMER_SECTIONS.market = shell; } catch (x) {}
   try { PROVIDER_SECTIONS.market = shell; } catch (x) {}

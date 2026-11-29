@@ -213,8 +213,8 @@
   function lineHTML(l, guest) {
     const k = jsArg(l.key);
     const off = l.status !== 'ok';
-    const status = l.status === 'sold_out' ? `<span class="badge badge-danger" style="font-size:11.5px;">${e(t('Sold out'))}</span>`
-      : off ? `<span class="badge badge-neutral" style="font-size:11.5px;">${e(t(l.status === 'store_closed' ? 'This store is closed at the moment.' : 'No longer available'))}</span>`
+    const status = l.status === 'sold_out' ? `<span class="badge badge-danger" style="font-size:12px;">${e(t('Sold out'))}</span>`
+      : off ? `<span class="badge badge-neutral" style="font-size:12px;">${e(t(l.status === 'store_closed' ? 'This store is closed at the moment.' : 'No longer available'))}</span>`
       : (l.left !== null && l.left !== undefined && l.left <= 5 ? `<span style="color:#B4472E;font-size:12.5px;font-weight:600;">${e(t('Only'))} ${e(l.left)} ${e(t('left'))}</span>` : '');
     const change = l.priceChange ? `<div style="font-size:12.5px;color:${l.priceChange.way === 'down' ? '#0f766e' : '#B4472E'};">${e(t(l.priceChange.way === 'down' ? 'Price went down' : 'Price went up'))} (${e(t('was'))} ${money(l.priceChange.from)})</div>` : '';
     const max = l.left !== null && l.left !== undefined ? Math.min(99, l.left) : 99;

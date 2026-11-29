@@ -18,7 +18,7 @@
   const el = (id) => document.getElementById(id);
   if (!el('chk-css')) { const st = document.createElement('style'); st.id = 'chk-css'; st.textContent = '.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}' +
       '.rd-spot{outline:3px solid #E0A526 !important;outline-offset:4px;border-radius:10px;animation:rdPulse 1s ease-in-out 3;}@keyframes rdPulse{50%{outline-color:rgba(224,165,38,.25);}}' +
-      '.rd-chip{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;margin-left:8px;vertical-align:2px;}' +
+      '.rd-chip{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;margin-left:8px;vertical-align:2px;}' +
       '.rd-row{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--border);}.rd-row .rd-act{flex-shrink:0;}' +
       '@media (max-width:560px){.rd-row{flex-wrap:wrap;}.rd-row .rd-act{width:calc(100% - 24px);margin-left:24px;}}'; document.head.appendChild(st); }
   const isSuper = () => !!(AUTH && AUTH.user && AUTH.user.role === 'admin' && AUTH.user.isSuperAdmin);

@@ -1290,7 +1290,7 @@ function msgTimeHTML(iso) {
     : d.getFullYear() === now.getFullYear() ? `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${clock}`
     : `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}, ${clock}`;
   const full = d.toLocaleString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  return `<span class="msg-time" title="${escapeHtml(full)}" style="font-size:11.5px;color:var(--muted, #7A808C);font-weight:400;white-space:nowrap;">${escapeHtml(when)}</span>`;
+  return `<span class="msg-time" title="${escapeHtml(full)}" style="font-size:12px;color:var(--muted, #7A808C);font-weight:400;white-space:nowrap;">${escapeHtml(when)}</span>`;
 }
 
 // v127: on the match screen right after posting a job, each pro gets the
@@ -9106,7 +9106,7 @@ Liberia</textarea></div>
     <div class="stat-cards">
       <div class="stat-card"><div class="stat-card-label">Organizations</div><div class="stat-card-val">${orgs.length}</div></div>
       <div class="stat-card"><div class="stat-card-label">Total Seats</div><div class="stat-card-val">${totalSeats}</div></div>
-      <div class="stat-card"><div class="stat-card-label">Combined MRR <span style="font-size:11.5px;font-weight:400;color:var(--slate);">(active orgs)</span></div><div class="stat-card-val">$${totalMRR.toLocaleString()}</div></div>
+      <div class="stat-card"><div class="stat-card-label">Combined MRR <span style="font-size:12px;font-weight:400;color:var(--slate);">(active orgs)</span></div><div class="stat-card-val">$${totalMRR.toLocaleString()}</div></div>
       <div class="stat-card"><div class="stat-card-label">Avg. Commission Rate</div><div class="stat-card-val">${avgRate != null ? avgRate + '%' : '—'}</div></div>
     </div>
     <div class="panel">
@@ -11408,7 +11408,7 @@ function verifiedHowHTML(u) {
     : u.verifiedVia === 'account_approval' ? `Account approved${who}${when}. No ID on file`
     : 'No ID on file, and no record of who approved';
   const warn = u.verifiedVia === 'account_approval' || u.verifiedVia === 'unknown';
-  return `<div style="font-size:11.5px;line-height:1.35;margin-top:4px;max-width:170px;color:${warn ? '#8C6423' : 'var(--slate)'};">${text}</div>`;
+  return `<div style="font-size:12px;line-height:1.35;margin-top:4px;max-width:170px;color:${warn ? '#8C6423' : 'var(--slate)'};">${text}</div>`;
 }
 
 function peopleTable(list) {
@@ -15512,7 +15512,7 @@ function bizBars(months) {
         <div title="Income ${usd2(m.income)}" style="width:16px;height:${Math.max(2, Math.round(m.income / max * 130))}px;background:#2E8C6F;border-radius:3px 3px 0 0;"></div>
         <div title="Costs ${usd2(m.expenses)}" style="width:16px;height:${Math.max(2, Math.round(m.expenses / max * 130))}px;background:#C98A2B;border-radius:3px 3px 0 0;"></div>
       </div>
-      <div style="font-size:11.5px;color:var(--slate);white-space:nowrap;">${escapeHtml(label(m.month))}</div>
+      <div style="font-size:12px;color:var(--slate);white-space:nowrap;">${escapeHtml(label(m.month))}</div>
     </div>`).join('')}</div>
     <div style="font-size:12.5px;color:var(--slate);margin-top:8px;"><span style="display:inline-block;width:10px;height:10px;background:#2E8C6F;border-radius:2px;"></span> Income before tax &nbsp; <span style="display:inline-block;width:10px;height:10px;background:#C98A2B;border-radius:2px;"></span> Costs (your expenses, Trothen commission and plan fees)</div>
     <div class="data-table-wrap" style="margin-top:10px;"><table class="data-table"><thead><tr><th>Month</th><th>Income</th><th>Costs</th><th>Left over</th></tr></thead><tbody>${shown.map(m => `<tr><td>${escapeHtml(label(m.month))}</td><td>${usd2(m.income)}</td><td>${usd2(m.expenses)}</td><td>${usd2(m.income - m.expenses)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -16831,7 +16831,7 @@ function driverCardHTML(dr, picked) {
     <input type="radio" name="co-driver" value="${escapeHtml(dr.id)}" ${picked ? 'checked' : ''} onchange="CHECKOUT.driverId=this.value;drawCheckout()" style="width:18px;height:18px;flex-shrink:0;"/>
     ${avatarHTML(dr, 38)}
     <span style="flex:1;min-width:0;"><span style="font-weight:700;color:var(--navy);display:block;overflow-wrap:anywhere;">${escapeHtml(dr.name)}</span><span style="font-size:12.5px;color:var(--slate);">${escapeHtml(veh)} · ${dr.isNewPro ? escapeHtml(tr('New on Trothen')) : '★ ' + (dr.rating ? Number(dr.rating).toFixed(1) : '—') + ' · ' + dr.jobs + ' ' + escapeHtml(tr('jobs'))}${dr.city ? ' · ' + escapeHtml(dr.city) : ''}</span></span>
-    <span style="font-weight:800;color:var(--navy);white-space:nowrap;text-align:right;">${driverPriceHTML(dr)}${dr.priceSource === 'trothen' ? `<span style="display:block;font-size:11.5px;font-weight:400;color:#1E7A55;">${escapeHtml(tr('Trothen fare'))}</span>` : ''}</span>
+    <span style="font-weight:800;color:var(--navy);white-space:nowrap;text-align:right;">${driverPriceHTML(dr)}${dr.priceSource === 'trothen' ? `<span style="display:block;font-size:12px;font-weight:400;color:#1E7A55;">${escapeHtml(tr('Trothen fare'))}</span>` : ''}</span>
   </label>`;
 }
 // v147: in Liberia (and wherever the store prices in local money) the total

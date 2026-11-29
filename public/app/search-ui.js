@@ -205,7 +205,7 @@
     .ts-opt.on,.ts-opt:hover{background:#eef4fb}
     .ts-head{padding:6px 12px;font-size:12px;color:var(--slate,#5b6575);display:flex;justify-content:space-between;align-items:center}
     .ts-clear{border:0;background:none;color:var(--teal,#0e7c86);font-weight:700;cursor:pointer;min-height:32px}
-    .ts-kind{flex:0 0 auto;margin-left:auto;font-size:11.5px;color:var(--slate,#5b6575);border:1px solid var(--border,#d0d7e2);border-radius:999px;padding:1px 8px}
+    .ts-kind{flex:0 0 auto;margin-left:auto;font-size:12px;color:var(--slate,#5b6575);border:1px solid var(--border,#d0d7e2);border-radius:999px;padding:1px 8px}
     .ts-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
     mark.ts-mark{background:#FFF1B8;color:inherit;border-radius:2px;padding:0 1px}
     .ls-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
