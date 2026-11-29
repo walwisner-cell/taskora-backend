@@ -131,7 +131,7 @@
       }
     }
   };
-  function stopTimers() { clearInterval(R.poll); clearInterval(R.hb); clearInterval(R.track); R.poll = R.hb = R.track = null; R.pollKind = null; }
+  function stopTimers() { clearInterval(R.poll); clearInterval(R.hb); clearInterval(R.track); clearInterval(R.openPoll); R.poll = R.hb = R.track = R.openPoll = null; R.pollKind = null; }
   function here() { return new Promise(res => { getBestLocation({ goodEnoughM: 80, maxWaitMs: 8000 }).then(r => res(r && !r.error ? r : null)).catch(() => res(null)); }); }
 
 
@@ -153,6 +153,8 @@
     try { await apiFetch('POST', '/rides/rules/accept', { version, as: R.rulesAs || undefined }); window._rulesDone(true); } catch (x) { showToast(x.message || 'Could not save'); }
   };
 
+  // v197: a ride booked without a destination: the rider tells the driver. Shown in words; it has no pin.
+  function openDrop(r) { if (r && !r.dropoff) { r.dropoff = { address: tr('Where you tell the driver'), latitude: null, longitude: null, open: true }; r.openTrip = true; } return r; }
   // ── RIDER ────────────────────────────────────────────────────────────
   // v168: Walter: "it seems to be unstable if you book a ride". While a ride
   // was open, the rider's page checked for news every 8 seconds, and each
@@ -171,7 +173,7 @@
     R.riderLoading = true;
     try {
       let list = [];
-      try { list = (await apiFetch('GET', '/rides/mine')).rides; }
+      try { list = (await apiFetch('GET', '/rides/mine')).rides.map(openDrop); }
       catch (x) { if (!quiet && body()) body().innerHTML = `<div class="panel">${e(x.message || 'Could not load')}</div>`; return; } // a passing network hiccup leaves the page as it is
       if (!body()) return;
       if (isPro()) list = list.filter(r => r.role === 'rider'); // v166: a pro's own rides as a rider
@@ -264,6 +266,22 @@
       body.has-mtab .ride-choose{padding-bottom:84px;}
       body:has(.modal-overlay.open) .rq-bar, body:has(#track-overlay) .rq-bar{display:none;}
       .ride-opt:not(.on):hover{background:var(--offwhite,#F2F4F6) !important;}
+      .rq-drv{border:1px solid var(--border,#C3CCD6);border-radius:14px;padding:14px;margin-bottom:10px;background:var(--card,#fff);}
+      .rq-drv-top{display:flex;gap:12px;align-items:center;}
+      .rq-drv-face{flex:none;width:44px;height:44px;border-radius:50%;background:var(--teal,#1D5FA8);color:#fff;display:flex;align-items:center;justify-content:center;font:700 16px var(--font-display,inherit);}
+      .rq-drv-name{font-weight:700;font-size:16px;color:var(--navy,#0F2640);}
+      .rq-drv-name span{font-weight:500;font-size:13.5px;color:var(--slate,#3A4652);margin-left:4px;}
+      .rq-drv-sub{font-size:13.5px;color:var(--slate,#3A4652);}
+      .rq-drv-veh{flex:none;opacity:.85;}
+      .rq-drv-offer{margin-top:10px;}
+      .rq-status{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 16px;border-radius:14px;border:1.5px solid var(--st);background:color-mix(in srgb, var(--st) 7%, #fff);}
+      .rq-status-dot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--st);box-shadow:0 0 0 4px color-mix(in srgb, var(--st) 22%, transparent);}
+      .rq-status-word{font:700 18px var(--font-display,inherit);color:var(--st);}
+      .rq-status-sub{font-size:13.5px;color:var(--slate,#3A4652);}
+      .rq-auto{border:2px solid var(--navy,#0F2640);border-radius:16px;padding:16px;margin-bottom:16px;background:var(--card,#fff);}
+      .rq-h{font:700 18px var(--font-display,inherit);color:var(--navy,#0F2640);margin:16px 0 10px;}
+      .rq-chip.on{background:var(--navy,#0F2640);color:#fff;}
+      .rq-chip{cursor:pointer;}
       .rq-go{width:100%;font-size:17px !important;padding:15px !important;border-radius:12px !important;background:var(--navy,#0F2640) !important;}
     </style>`);
   }
@@ -271,7 +289,7 @@
     const from = prefix === 'ridefrom';
     return `<div class="rq-stop ${from ? 'from' : 'to'}"><span class="rq-ic ${from ? 'dot' : 'sq'}" aria-hidden="true"></span>
       <label class="sr-only" for="${prefix}-q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">${e(tr(label))}</label>
-      <input class="rq-in" id="${prefix}-q" type="search" autocomplete="off" placeholder="${e(tr(from ? 'Pick-up: search a place, e.g. ELWA Junction' : 'Where to? Search a place, e.g. Red Light'))}" oninput="ridesPlaceSearch('${prefix}')"/>
+      <input class="rq-in" id="${prefix}-q" type="search" autocomplete="off" placeholder="${e(tr(from ? 'Pick-up: search a place, e.g. ELWA Junction' : 'Where to? (optional) Search a place, e.g. Red Light'))}" oninput="ridesPlaceSearch('${prefix}')"/>
       <div id="${prefix}-hits"></div>
       <div class="rq-links">${from ? `<button type="button" class="rq-link" id="${prefix}-pin-btn" onclick="pinJobLocation('${prefix}')">${IC(ICONS.pin, 16)} ${e(tr('Use my location'))}</button>` : ''}<button type="button" class="rq-link" onclick="openMapPicker('${prefix}')">${IC(ICONS.map, 16)} ${e(tr('Choose on a map'))}</button><button type="button" class="rq-link" onclick="ridesSavePlace('${prefix}')">${IC(ICONS.star, 16)} ${e(tr('Save this place'))}</button></div>
       <div id="${prefix}-pin-status" style="font-size:13.5px;" aria-live="polite"></div>
@@ -352,10 +370,140 @@
     const q = el(prefix + '-q'); if (q) { q.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => q.focus(), 300); }
     const out = el('ride-drivers'); if (out) out.innerHTML = '';
   };
+  // v197: Walter: "a customer can just hit find drivers near me and they can see a live map of
+  // drivers around them ... book the driver and show location". With no destination: a live map of
+  // the drivers who are online near you (each shown to about 300 m, never their exact spot), updated
+  // every 10 seconds, and each driver with "Offer a fare". The driver accepts, suggests another fare,
+  // or declines; then the ride works as any other (PIN, live tracking, pay in the app or in cash).
+  const OPEN_POLL_MS = 10000;
+  async function openFetch(a, pax) { return apiFetch('GET', `/rides/drivers?pLat=${a.latitude}&pLng=${a.longitude}&passengers=${pax}`); }
+  async function openDrivers(a) {
+    if (!(await ensureRules('rider'))) return;
+    const out = el('ride-drivers'); if (!out) return;
+    out.textContent = tr('Looking for drivers near you…');
+    const pax = Number((el('ride-pax') || {}).value) || 1;
+    let r; try { r = await openFetch(a, pax); } catch (x) { out.innerHTML = `<div class="ver-note">${e(x.message || tr('Could not find drivers'))}</div>`; return; }
+    R.quote = { a, b: null, pax, an: (el('ridefrom-name').value || '').trim() || 'Pickup', bn: null, note: ((el('ridefrom-note') || {}).value || '').trim(), fee: r.feePercent, appPay: r.appPay !== false, payMode: r.payMode };
+    R.open = { r, a, pax };
+    out.innerHTML = openHTML(r);
+    drawOpenMap();
+    clearInterval(R.openPoll);
+    R.openPoll = setInterval(refreshOpen, OPEN_POLL_MS);
+    try { out.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (x) {}
+  }
+  function driverCard(d, r) {
+    const rate = d.rate; // local money per US$
+    if (rate) { R.localOf = R.localOf || {}; R.localOf[d.id] = { per: 1 / rate, symbol: d.symbol || '' }; }
+    const minWords = rate ? `${d.symbol || ''}${Math.ceil(d.minOffer * rate).toLocaleString()}` : money(d.minOffer);
+    const first = String(d.name || '').split(/\s+/)[0];
+    return `<div class="rq-drv" data-drv="${e(d.id)}">
+      <div class="rq-drv-top"><span class="rq-drv-face" aria-hidden="true">${e((d.initials || first[0] || '?').slice(0, 2))}</span>
+        <div style="flex:1;min-width:0;"><div class="rq-drv-name">${e(first)} <span>${d.rating ? '★ ' + e(Number(d.rating).toFixed(1)) : e(tr('New'))}</span></div>
+        <div class="rq-drv-sub">${e(tr(VEH_NAME[d.vehicle] || d.vehicle))}${d.make ? ' · ' + e(d.make) : ''} · <span class="rq-eta">${e(d.etaMin)} ${e(tr('min away'))}</span></div></div>
+        <span class="rq-drv-veh" aria-hidden="true">${VEH_SVG[d.vehicle] ? SVG(VEH_SVG[d.vehicle], 40) : ''}</span></div>
+      <div class="rq-drv-offer"><label class="rq-lbl" for="ride-offer-${e(d.id)}" style="margin:0 0 4px;">${e(tr('Your fare offer'))}${rate ? ' (' + e(d.symbol || '') + ')' : ' (US$)'} · ${e(trf('at least {m}', { m: minWords }))}</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><input class="form-input" type="number" inputmode="decimal" min="1" step="1" id="ride-offer-${e(d.id)}" placeholder="${e(tr('Amount'))}" style="flex:1;min-width:110px;"/>
+        ${r.appPay !== false ? `<button type="button" class="btn-sm btn-sm-primary" onclick="ridesOffer(${jsArg(d.id)},'app')">${e(tr('Offer and request'))}</button>` : ''}
+        ${d.cashOk ? `<button type="button" class="btn-sm btn-sm-outline" onclick="ridesOffer(${jsArg(d.id)},'cash')">${e(tr('Offer, pay cash'))}</button>` : ''}</div></div>
+    </div>`;
+  }
+  function openHTML(r) {
+    rqCss();
+    const n = (r.drivers || []).length;
+    return `<div class="ride-open">
+      <div style="position:relative;"><div id="ride-open-map" style="height:clamp(280px,46vh,460px);border-radius:14px;overflow:hidden;border:1px solid var(--border);background:#E8ECEF;"></div>
+        <div class="rq-pill" aria-live="polite"><div class="to" id="ride-open-count">${e(n ? trf(n === 1 ? '{n} driver near you' : '{n} drivers near you', { n }) : tr('No drivers near you right now'))}</div><div style="font-size:12.5px;">${e(tr('Updates every 10 seconds'))}</div></div></div>
+      <div class="ver-note" style="margin:10px 0 12px;">${e(tr('You haven\'t said where you are going, so offer a fare. The driver accepts it, or suggests another; then you see them coming. Tell the driver where you are going when they arrive. For a fixed fare instead, add where you are going above.'))}</div>
+      <div id="ride-auto">${autoPanel(r)}</div>
+      ${n ? `<h3 class="rq-h">${e(tr('Or choose a driver yourself'))}</h3>` : ''}
+      <div id="ride-open-list">${n ? r.drivers.map(d => driverCard(d, r)).join('') : `<div class="ver-note">${e(tr('No drivers are online near you right now. This map keeps looking, every 10 seconds.'))}</div>`}</div>
+    </div>`;
+  }
+  // v197: Walter: "can this be automatic when the driver is available". One offer, sent to the
+  // nearest available driver; if they decline or don't answer in time, Trothen passes it to the next.
+  function autoPanel(r) {
+    const ds = r.drivers || []; if (!ds.length) return '';
+    const rate = ds[0].rate, sym = ds[0].symbol || '';
+    const kinds = [...new Set(ds.map(d => d.vehicle))];
+    if (R.openVeh && !kinds.includes(R.openVeh)) R.openVeh = null;
+    const pool = ds.filter(d => !R.openVeh || d.vehicle === R.openVeh);
+    const minUsd = Math.min(...pool.map(d => d.minOffer || 0.25));
+    const minWords = rate ? `${sym}${Math.ceil(minUsd * rate).toLocaleString()}` : money(minUsd);
+    const chip = (v, label) => `<button type="button" class="rq-chip${(R.openVeh || null) === v ? ' on' : ''}" aria-pressed="${(R.openVeh || null) === v}" onclick="ridesAutoVeh(${v ? jsArg(v) : 'null'})">${label}</button>`;
+    const cashAny = pool.some(d => d.cashOk);
+    return `<div class="rq-auto">
+      <h3 class="rq-h" style="margin-top:0;">${e(tr('Send to the nearest driver'))}</h3>
+      <div class="rq-opts" style="margin-bottom:10px;">${chip(null, e(tr('Any vehicle')))}${kinds.map(v => chip(v, `${VEH_SVG[v] ? SVG(VEH_SVG[v], 22) : ''} ${e(tr(VEH_NAME[v] || v))}`)).join('')}</div>
+      <label class="rq-lbl" for="ride-auto-offer" style="margin:0 0 4px;">${e(tr('Your fare offer'))}${rate ? ' (' + e(sym) + ')' : ' (US$)'} · ${e(trf('at least {m}', { m: minWords }))}</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><input class="form-input" type="number" inputmode="decimal" min="1" step="1" id="ride-auto-offer" placeholder="${e(tr('Amount'))}" style="flex:1;min-width:110px;"/>
+        ${r.appPay !== false ? `<button type="button" class="btn-sm btn-sm-primary" style="min-height:46px;padding:0 18px;" onclick="ridesAuto('app')">${e(tr('Send my offer'))}</button>` : ''}
+        ${cashAny ? `<button type="button" class="btn-sm btn-sm-outline" style="min-height:46px;" onclick="ridesAuto('cash')">${e(tr('Send, pay cash'))}</button>` : ''}</div>
+      <div class="ver-note" style="margin-top:8px;">${e(tr('Trothen sends your offer to the nearest available driver. If they decline or don\'t answer within a few minutes, it goes to the next nearest driver by itself (up to 5 drivers). You are told at each step.'))}</div>
+    </div>`;
+  }
+  window.ridesAutoVeh = function (v) { R.openVeh = v || null; const box = el('ride-auto'); if (box && R.open) { const keep = (el('ride-auto-offer') || {}).value; box.innerHTML = autoPanel(R.open.r); const i = el('ride-auto-offer'); if (i && keep) i.value = keep; } };
+  window.ridesAuto = async function (payment) {
+    const q = R.quote, o = R.open; if (!q || !o) return;
+    const typed = Number((el('ride-auto-offer') || {}).value);
+    const d0 = (o.r.drivers || [])[0] || {};
+    const amount = d0.rate ? Math.round(typed / d0.rate * 100) / 100 : typed;
+    if (!(typed > 0) || !(amount >= 0.25)) return showToast(tr('Type the fare you want to offer'));
+    try {
+      await apiFetch('POST', '/rides', { autoMatch: true, vehicle: R.openVeh || undefined, passengers: q.pax, offerFare: amount, payment: payment === 'cash' ? 'cash' : 'app', pickup: { latitude: q.a.latitude, longitude: q.a.longitude, address: q.an, note: q.note || '', accuracyM: q.a.source === 'gps' && q.a.accuracyM ? Math.round(q.a.accuracyM) : undefined } });
+      if (typeof showResult === 'function') showResult({ icon: '📨', title: tr('Offer sent to the nearest driver'), lines: [`${tr('You offered')} ${d0.rate ? (d0.symbol || '') + typed.toLocaleString() + ' (' + money(amount) + ')' : money(amount)}.`, tr('If this driver declines or doesn\'t answer, Trothen sends it to the next nearest driver by itself. You are told at each step.')] });
+      loadRiderPage();
+    } catch (x) { showToast(x.message || tr('Could not send your offer')); }
+  };
+  async function drawOpenMap() {
+    const box = el('ride-open-map'); if (!box || !R.open) return;
+    if (!window.L && typeof loadLeaflet === 'function') { try { await loadLeaflet(); } catch (x) {} }
+    if (!window.L || !box.isConnected) { box.style.display = 'none'; return; }
+    try {
+      const map = L.map(box, { zoomControl: false, attributionControl: true });
+      L.control.zoom({ position: 'bottomleft' }).addTo(map);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap', trothenQuiet: true }).addTo(map);
+      const a = [R.open.a.latitude, R.open.a.longitude];
+      map.setView(a, 15);
+      L.circleMarker(a, { radius: 9, color: '#fff', weight: 3, fillColor: '#1A73E8', fillOpacity: 1 }).addTo(map).bindTooltip(tr('You'), { permanent: true, direction: 'top', offset: [0, -8], className: 'ride-map-label' });
+      R.openMap = map; R.openMarks = {};
+      placeOpenDrivers(true);
+    } catch (x) { box.style.display = 'none'; }
+  }
+  function placeOpenDrivers(fit) {
+    const map = R.openMap; if (!map || !R.open) return;
+    const seen = new Set(); const pts = [[R.open.a.latitude, R.open.a.longitude]];
+    for (const d of R.open.r.drivers || []) {
+      if (!d.near) continue;
+      const ll = [d.near.latitude, d.near.longitude]; seen.add(d.id); pts.push(ll);
+      const html = `<div style="width:34px;height:24px;background:#fff;border-radius:7px;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">${SVG(VEH_SVG[d.vehicle] || VEH_SVG.car, 22)}</div>`;
+      if (!R.openMarks[d.id]) R.openMarks[d.id] = L.marker(ll, { icon: L.divIcon({ className: '', html, iconSize: [34, 24], iconAnchor: [17, 12] }), title: String(d.name || '').split(/\s+/)[0] }).addTo(map).on('click', () => { const c = document.querySelector(`.rq-drv[data-drv="${CSS.escape(d.id)}"]`); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = c.querySelector('input'); if (i) setTimeout(() => i.focus(), 400); } });
+      else if (window.TrothenMap && TrothenMap.glide) TrothenMap.glide(R.openMarks[d.id], ll); else R.openMarks[d.id].setLatLng(ll);
+    }
+    for (const id of Object.keys(R.openMarks)) if (!seen.has(id)) { map.removeLayer(R.openMarks[id]); delete R.openMarks[id]; }
+    if (fit && pts.length > 1) { try { map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 16 }); } catch (x) {} }
+  }
+  async function refreshOpen() {
+    if (!R.open || !el('ride-open-map') || JOB_PIN.rideto) { clearInterval(R.openPoll); R.openPoll = null; return; }
+    let r; try { r = await openFetch(R.open.a, R.open.pax); } catch (x) { return; }
+    const before = (R.open.r.drivers || []).map(d => d.id).join(','), after = (r.drivers || []).map(d => d.id).join(',');
+    R.open.r = r;
+    const n = (r.drivers || []).length, c = el('ride-open-count');
+    if (c) c.textContent = n ? trf(n === 1 ? '{n} driver near you' : '{n} drivers near you', { n }) : tr('No drivers near you right now');
+    placeOpenDrivers(before !== after);
+    for (const d of r.drivers || []) { const t = document.querySelector(`.rq-drv[data-drv="${CSS.escape(d.id)}"] .rq-eta`); if (t) t.textContent = `${d.etaMin} ${tr('min away')}`; }
+    // the list is redrawn only when drivers come or go, and never while someone is typing an offer
+    const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#ride-open-list');
+    const typingAuto = document.activeElement && document.activeElement.closest && document.activeElement.closest('#ride-auto');
+    if (before !== after && !typingAuto) { const box = el('ride-auto'); if (box) { const keep = (el('ride-auto-offer') || {}).value; box.innerHTML = autoPanel(r); const i = el('ride-auto-offer'); if (i && keep) i.value = keep; } }
+    if (before !== after && !typing) { const list = el('ride-open-list'); if (list) list.innerHTML = n ? r.drivers.map(d => driverCard(d, r)).join('') : `<div class="ver-note">${e(tr('No drivers are online near you right now. This map keeps looking, every 10 seconds.'))}</div>`; }
+  }
   window.ridesFindDrivers = async function () {
     if (!(await ensureRules('rider'))) return;
-    const a = JOB_PIN.ridefrom, b = JOB_PIN.rideto, out = el('ride-drivers');
-    if (!a || !b) return showToast(tr('Pin where you are and where you are going first'));
+    let a = JOB_PIN.ridefrom; const b = JOB_PIN.rideto, out = el('ride-drivers');
+    // v197: only the pick-up is needed. If it isn't set, Trothen asks the phone where you are.
+    if (!a) { if (out) out.textContent = tr('Finding where you are…'); try { await pinJobLocation('ridefrom'); } catch (x) { /* says why on the form */ } a = JOB_PIN.ridefrom; }
+    if (!a) { if (out) out.textContent = ''; return showToast(tr('Pin where you are first: use your location, or choose it on the map')); }
+    if (!b) return openDrivers(a);
     // v172: a rough GPS pin sends the driver to the wrong place. Say so before booking.
     if (a.source === 'gps' && a.accuracyM > ROUGH_PIN_M && !R.roughOk) {
       const go = await confirmDialog(trf('Your pick-up pin may be up to {n} m from where you really are, so the driver could go to the wrong place. Step outside and pin again, or check the pin on the map.', { n: Math.round(a.accuracyM) }), { confirmLabel: tr('Find drivers anyway'), cancelLabel: tr('Check the pin on the map') });
@@ -553,7 +701,7 @@
     const amount = lc ? Math.round(typed * lc.per * 100) / 100 : typed;
     if (!(typed > 0) || !(amount >= 0.25)) return showToast(tr('Type the fare you want to offer'));
     try {
-      await apiFetch('POST', '/rides', { driverId, passengers: q.pax, offerFare: amount, payment: payment === 'cash' ? 'cash' : 'app', pickup: { latitude: q.a.latitude, longitude: q.a.longitude, address: q.an, note: q.note || '', accuracyM: q.a.source === 'gps' && q.a.accuracyM ? Math.round(q.a.accuracyM) : undefined }, dropoff: { latitude: q.b.latitude, longitude: q.b.longitude, address: q.bn } });
+      await apiFetch('POST', '/rides', { driverId, passengers: q.pax, offerFare: amount, payment: payment === 'cash' ? 'cash' : 'app', pickup: { latitude: q.a.latitude, longitude: q.a.longitude, address: q.an, note: q.note || '', accuracyM: q.a.source === 'gps' && q.a.accuracyM ? Math.round(q.a.accuracyM) : undefined }, ...(q.b ? { dropoff: { latitude: q.b.latitude, longitude: q.b.longitude, address: q.bn } } : {}) });
       if (typeof showResult === 'function') showResult({ icon: '📨', title: tr('Fare offered'), lines: [`${tr('You offered')} ${lc ? lc.symbol + typed.toLocaleString() + ' (' + money(amount) + ')' : money(amount)}.`, tr('The driver can accept it, suggest a different fare, or decline, within a few minutes. You\'ll see the answer here straight away.'), tr('Nothing is paid until you both agree the fare.')] });
       loadRiderPage();
     } catch (x) { showToast(x.message || 'Could not send your offer'); }
@@ -601,7 +749,7 @@
   };
   function fareTalkHTML(r, viewer) {
     const lines = (r.negotiation || []).map((h, i, all) => `<div style="font-size:13.5px;${i === all.length - 1 ? 'font-weight:700;color:var(--navy);' : 'color:var(--slate);'}">${e(h.by === viewer ? tr('You') : (h.by === 'provider' ? tr('Driver') : tr('Rider')))} ${e(tr(i === 0 ? 'offered' : 'suggested'))} ${money(h.amount)}</div>`).join('');
-    return `<div style="margin:8px 0;padding:8px 10px;background:var(--offwhite, #F6F4EF);border-radius:8px;">${r.driverFare && viewer === 'customer' ? `<div style="font-size:12.5px;color:var(--slate);">${e(tr('Driver\'s usual fare'))}: ${money(r.driverFare)}</div>` : ''}${lines}</div>`;
+    return `<div style="margin:8px 0;padding:8px 10px;background:var(--offwhite, #F6F4EF);border-radius:8px;">${r.driverFare && viewer === 'customer' && !r.openTrip ? `<div style="font-size:12.5px;color:var(--slate);">${e(tr('Driver\'s usual fare'))}: ${money(r.driverFare)}</div>` : ''}${lines}</div>`;
   }
 
   // v171: Walter: "the customer was not seeing the map to see the driver
@@ -667,7 +815,7 @@
   }
   async function refreshRiderLive() {
     if (!RL.map || !RL.id) return;
-    let r; try { r = (await apiFetch('GET', `/rides/${encodeURIComponent(RL.id)}`)).ride; } catch (x) { return; }
+    let r; try { r = openDrop((await apiFetch('GET', `/rides/${encodeURIComponent(RL.id)}`)).ride); } catch (x) { return; }
     if (!RL.map) return;
     const M = RL.m, map = RL.map;
     const put = (key, p, make) => { if (!p || p.latitude == null) return null; const ll = [p.latitude, p.longitude]; if (!M[key]) M[key] = make(ll).addTo(map); else if (window.TrothenMap && TrothenMap.glide) TrothenMap.glide(M[key], ll); else M[key].setLatLng(ll); return ll; };
@@ -801,7 +949,7 @@
         <div style="display:flex;gap:10px;align-items:flex-start;"><span style="width:12px;height:12px;background:#12161F;border:2px solid #fff;box-shadow:0 0 0 1px #12161F;margin-top:5px;flex:none;"></span>
           <div style="min-width:0;"><div style="font-size:12px;color:var(--slate);text-transform:uppercase;letter-spacing:.04em;">${e(tr('Destination'))}</div><strong>${e(b.title)}</strong>${b.line}</div></div>
       </div>
-      <a class="btn-sm btn-sm-primary" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;margin:4px 0 6px;" href="https://www.google.com/maps/dir/?api=1&destination=${navTo(next)}&travelmode=driving" target="_blank" rel="noopener" onclick="if (window.TrothenMap && TrothenMap.openNav) { event.preventDefault(); TrothenMap.openNav(${e(JSON.stringify({ latitude: next.latitude, longitude: next.longitude }))}, ${e(JSON.stringify(r.startedAt ? tr('To the destination') : tr('To the pick-up')))}); }">🧭 ${e(tr(r.startedAt ? 'Navigate to the destination' : 'Navigate to the pick-up'))}</a>`;
+      ${next && next.latitude != null ? `<a class="btn-sm btn-sm-primary" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;margin:4px 0 6px;" href="https://www.google.com/maps/dir/?api=1&destination=${navTo(next)}&travelmode=driving" target="_blank" rel="noopener" onclick="if (window.TrothenMap && TrothenMap.openNav) { event.preventDefault(); TrothenMap.openNav(${e(JSON.stringify({ latitude: next.latitude, longitude: next.longitude }))}, ${e(JSON.stringify(r.startedAt ? tr('To the destination') : tr('To the pick-up')))}); }">🧭 ${e(tr(r.startedAt ? 'Navigate to the destination' : 'Navigate to the pick-up'))}</a>` : `<div class="ver-note" style="margin:4px 0 6px;">${e(tr('The rider did not pin a destination: ask them where they are going.'))}</div>`}`;
   }
   async function drawDriverMaps() {
     const boxes = Array.from(document.querySelectorAll('.rd-trip-map'));
@@ -813,11 +961,12 @@
       try {
         const map = L.map(box, { zoomControl: true, attributionControl: true });
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap', trothenQuiet: true }).addTo(map);
-        const a = [r.pickup.latitude, r.pickup.longitude], b = [r.dropoff.latitude, r.dropoff.longitude];
+        const hasDrop = r.dropoff && r.dropoff.latitude != null; // v197: a ride booked without a destination
+        const a = [r.pickup.latitude, r.pickup.longitude], b = hasDrop ? [r.dropoff.latitude, r.dropoff.longitude] : a;
         if (!r.startedAt && r.pickup.accuracyM > 30 && r.pickup.accuracyM < 2000) L.circle(a, { radius: r.pickup.accuracyM, color: '#1A73E8', weight: 1, fillOpacity: 0.08, interactive: false }).addTo(map); // v172: where the rider may really be
         L.circleMarker(a, { radius: 9, color: '#fff', weight: 3, fillColor: '#1A73E8', fillOpacity: 1 }).addTo(map).bindTooltip(tr('Pick-up'), { permanent: !r.startedAt, direction: 'top', offset: [0, -8], className: 'ride-map-label' });
-        L.marker(b, { icon: L.divIcon({ className: '', html: '<div style="width:16px;height:16px;background:#12161F;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(map).bindTooltip(tr('Destination'), { permanent: !!r.startedAt, direction: 'top', offset: [0, -10], className: 'ride-map-label' });
-        const target = r.startedAt ? r.dropoff : r.pickup;
+        if (hasDrop) L.marker(b, { icon: L.divIcon({ className: '', html: '<div style="width:16px;height:16px;background:#12161F;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(map).bindTooltip(tr('Destination'), { permanent: !!r.startedAt, direction: 'top', offset: [0, -10], className: 'ride-map-label' });
+        const target = r.startedAt && hasDrop ? r.dropoff : r.pickup;
         const st = { map, me: null, from: null };
         const fit = () => { try { const pts = [a, b]; if (st.me) pts.push(st.me.getLatLng()); map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 16 }); } catch (x) {} };
         const putMe = async (fix, stale) => {
@@ -959,7 +1108,7 @@
   async function loadDriverPage0(opts) {
     if (!body()) return;
     let d, list = [];
-    try { d = await apiFetch('GET', '/rides/driver/me'); list = (await apiFetch('GET', '/rides/mine')).rides; } catch (x) { if (opts && opts.quiet) return; body().innerHTML = `<div class="panel">${e(x.message || 'Could not load')}</div>`; return; }
+    try { d = await apiFetch('GET', '/rides/driver/me'); list = (await apiFetch('GET', '/rides/mine')).rides.map(openDrop); } catch (x) { if (opts && opts.quiet) return; body().innerHTML = `<div class="panel">${e(x.message || 'Could not load')}</div>`; return; }
     list = list.filter(r => r.role !== 'rider'); // v166: rides this pro booked as a rider are on the Book a ride tab
     R.drv = d; R.list = list;
     if (!d.availableHere) { body().innerHTML = `<div class="panel"><div class="ver-note">${e(tr('Rides are not open in your country yet.'))}</div></div>`; return; }
@@ -1123,11 +1272,18 @@
     try { await apiFetch('PUT', '/rides/driver/rates', { baseFee: Number(el('rr-base').value), perKm: mi() ? Math.round(per / PER * 10000) / 10000 : per }); showToast(tr('Fares saved')); loadDriverPage(); } catch (x) { showToast(x.message || 'Could not save'); }
   };
   function driverOps(d, list) {
+    rqCss();
     const incoming = list.filter(r => r.status === 'pending_provider_confirmation'), active = list.filter(r => r.status === 'active');
     const offers = list.filter(r => r.status === 'pending_agreement' || r.status === 'awaiting_payment'); // v125
     return `<div class="panel"><div class="panel-title">${e(tr('Rides'))}</div>
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><span style="font-weight:700;color:${d.online ? '#1F7A55' : 'var(--slate)'};">● ${e(tr(d.online ? 'You are online. Riders near you can see you.' : 'You are offline'))}</span>
-      <button class="btn-sm ${d.online ? 'btn-sm-outline' : 'btn-sm-primary'}" data-rides-online="1" onclick="ridesToggleOnline(${d.online ? 'false' : 'true'})">${e(tr(d.online ? 'Go offline' : 'Go online'))}</button></div>
+      ${(() => { // v197: Walter: "each driver can set their status to free or available"
+        const busy = active.length > 0;
+        const word = busy ? 'Busy: on a ride' : d.online ? 'Available' : 'Not available';
+        const sub = busy ? 'You get no new requests until this ride ends.' : d.online ? 'Riders near you see you on their map and can send you a request.' : 'Riders can\'t see you. Switch to Available when you are ready to drive.';
+        const col = busy ? '#8A6510' : d.online ? '#1F7A55' : '#5B6673';
+        return `<div class="rq-status" style="--st:${col};"><span class="rq-status-dot" aria-hidden="true"></span><div style="flex:1 1 200px;min-width:0;"><div class="rq-status-word">${e(tr(word))}</div><div class="rq-status-sub">${e(tr(sub))}</div></div>
+          <button class="btn-sm ${d.online ? 'btn-sm-outline' : 'btn-sm-primary'}" style="min-height:44px;padding:0 18px;flex:1 1 auto;" data-rides-online="1" aria-pressed="${d.online ? 'true' : 'false'}" onclick="ridesToggleOnline(${d.online ? 'false' : 'true'})">${e(tr(d.online ? 'Set to not available' : 'Set to available'))}</button></div>`;
+      })()}
       <div class="ver-note" style="margin-top:8px;">${e(tr('Keep this page open while you are online so riders can find you. You go offline by yourself after 12 hours.'))}</div></div>
       ${offers.map(r => { const myTurn = r.status === 'pending_agreement' && r.waitingOn === 'provider'; return `<div class="panel" style="border:2px solid #E0A526;"><div class="panel-title">${e(tr(r.status === 'awaiting_payment' ? 'Fare agreed: waiting for the rider to pay' : myTurn ? 'A rider offers a fare' : 'Waiting for the rider'))} <small>#${e(r.number)}</small></div>
         <div><strong>${e(r.pickup.address)}</strong>${r.pickup.note ? ` <span style="font-size:13px;color:var(--slate);">(📝 ${e(r.pickup.note)})</span>` : ''} → <strong>${e(r.dropoff.address)}</strong> · ${e(km(r.km))} · ${e(r.passengers)} ${e(tr('passenger(s)'))}${r.cash ? ' · 💵 ' + e(tr('cash')) : ''}</div>
@@ -1305,7 +1461,7 @@
     v105Close('track-overlay');
   };
   function norm(kind, j) {
-    if (kind === 'ride') { const r = j.ride; return { arrivedAt: r.driverArrivedAt || null, pin: r.pin || null, shareUrl: r.shareUrl || null, status: r.status, title: 'Ride #' + r.number, phase: r.phase, driver: r.driver, vehicle: r.driver && r.driver.vehicle, live: r.live, stale: r.stale, pickup: r.pickup, dropoff: r.dropoff, remainingKm: r.remainingKm, etaMinutes: r.etaMinutes, trail: r.trail, contacts: { driver: r.role === 'rider' ? r.contact : null, rider: r.role === 'driver' ? r.contact : null }, viewer: r.role }; }
+    if (kind === 'ride') { const r = openDrop(j.ride); return { arrivedAt: r.driverArrivedAt || null, pin: r.pin || null, shareUrl: r.shareUrl || null, status: r.status, title: 'Ride #' + r.number, phase: r.phase, driver: r.driver, vehicle: r.driver && r.driver.vehicle, live: r.live, stale: r.stale, pickup: r.pickup, dropoff: r.dropoff, remainingKm: r.remainingKm, etaMinutes: r.etaMinutes, trail: r.trail, contacts: { driver: r.role === 'rider' ? r.contact : null, rider: r.role === 'driver' ? r.contact : null }, viewer: r.role }; }
     return { dropoffCode: j.dropoffCode || null, status: j.phase === 'delivered' ? 'completed' : 'active', title: 'Order #' + j.orderNumber, phase: j.phase, driver: j.driver, vehicle: j.driver && j.driver.vehicle, live: j.live, stale: j.stale, pickup: j.pickup, dropoff: j.dropoff, remainingKm: j.remainingKm, etaMinutes: j.etaMinutes, trail: j.trail, contacts: j.contacts || {}, viewer: j.viewer };
   }
   const PHASE_WORDS = {

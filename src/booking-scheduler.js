@@ -13,6 +13,8 @@ async function expireOneBooking(contract) {
     await db.update('escrowTransactions', escrow.id, { status: 'refunded' });
   }
   const updated = await db.update('contracts', contract.id, { status: 'expired' });
+  // v197: an automatic ride offer that no one answered goes on to the next nearest driver
+  if (contract.ride && contract.ride.autoMatch && contract.status === 'pending_agreement' && contract.waitingOn !== 'customer') { await require('./routes/rides.routes').passOnAutoMatch(updated); return updated; }
   try { await require('./store').giveBackStock(contract); } catch (e) { console.error('[store] could not give stock back:', e.message); } // v105
   await require('./loyalty').givePointsBack(contract); // v109: points spent on it come back
 

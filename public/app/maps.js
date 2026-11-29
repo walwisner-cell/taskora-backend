@@ -275,7 +275,7 @@
   }
   // The road between two points, drawn once (and again if a point moves a lot).
   async function drawRoute(map, a, b, opts = {}) {
-    if (!map || !a || !b) return null;
+    if (!map || !a || !b || a.latitude == null || b.latitude == null || !Number.isFinite(+a.latitude) || !Number.isFinite(+b.latitude)) return null; // v197: a ride with no destination pin
     const key = [a.latitude, a.longitude, b.latitude, b.longitude].map(n => Number(n).toFixed(3)).join(',');
     const slot = opts.slot || 'route';
     map.__routes = map.__routes || {};

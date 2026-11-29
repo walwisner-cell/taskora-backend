@@ -2388,6 +2388,7 @@ async function handleRespondOffer(req, res) {
       if (escrow) await db.update('escrowTransactions', escrow.id, { status: 'refunded' });
     }
     const updated = await db.update('contracts', contract.id, { status: 'declined' });
+    if (contract.ride && contract.ride.autoMatch) { await require('./rides.routes').passOnAutoMatch(updated); return res.json({ contract: updated, escrow: null, passedOn: true }); } // v197
     await proStore.giveBackStock(contract); // v105: goods go back on the shelf
     await require('../loyalty').givePointsBack(contract); // v109
 

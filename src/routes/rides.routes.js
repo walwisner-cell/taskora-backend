@@ -208,13 +208,19 @@ router.get('/rides/drivers', requireAuth, requireRider, lookupLimiter, async (re
   const q = req.query;
   const pickup = { latitude: Number(q.pLat), longitude: Number(q.pLng) }, drop = { latitude: Number(q.dLat), longitude: Number(q.dLng) };
   const passengers = Math.max(1, Math.min(8, parseInt(q.passengers, 10) || 1));
-  const km = kmBetween(pickup, drop);
+  if (!isValidCoordinate(pickup.latitude, pickup.longitude)) return res.status(400).json({ error: 'Pin where you are being picked up.' });
+  // v197: Walter: "a customer can just hit find drivers near me and they can see a live map of drivers
+  // around them". Where you are going is now optional. Without it, the drivers near you are shown
+  // (each to about 300 m, never the exact spot) and you offer a fare, which the driver accepts or
+  // answers with another (as inDrive and Yango do in West Africa).
+  const open = q.dLat === undefined || q.dLat === '' || !isValidCoordinate(drop.latitude, drop.longitude);
+  const km = open ? 0 : kmBetween(pickup, drop);
   if (km === null) return res.status(400).json({ error: 'Pin where you are being picked up and where you are going.' });
   const maxKm = await getSetting('rideMaxKm'), searchKm = await getSetting('rideSearchKm');
   // v142: the trip by road (distance and minutes), worked out once per kind of vehicle
-  const trips = {}; const tripFor = async (v) => trips[v] || (trips[v] = await routeTrip(pickup, drop, v));
+  const trips = {}; const tripFor = async (v) => trips[v] || (trips[v] = open ? { km: 1, minutes: 5, source: 'open' } : await routeTrip(pickup, drop, v));
   const carTrip = await tripFor('car');
-  if (carTrip.km > maxKm) return res.status(400).json(await tooFarAnswer(me, pickup, drop, carTrip.km, maxKm));
+  if (!open && carTrip.km > maxKm) return res.status(400).json(await tooFarAnswer(me, pickup, drop, carTrip.km, maxKm));
   const fareTable = await rideFares.tableFor(me.country), rateRows = await db.all('exchangeRates');
   const noBikes = await motorbikeBlockedNow(me);
   const cashOn = (await getSetting('rideCashEnabled')) === true;
@@ -230,6 +236,7 @@ router.get('/rides/drivers', requireAuth, requireRider, lookupLimiter, async (re
     // and how many minutes away, as ride apps show. Never the exact spot.
     const near = { latitude: Math.round(loc.latitude / 0.003) * 0.003, longitude: Math.round(loc.longitude / 0.003) * 0.003 };
     const etaMin = Math.max(2, Math.round(away * 1.3 / (require('../road-route').CITY_KMH[u.rideDriver.vehicle] || 20) * 60));
+    if (open) { rows.push({ ...publicDriver(u), near, etaMin, awayKm: away, fare: null, fareLocal: null, minOffer: (await rideFares.offerFloor(u.country, f.fare)) || 0.25, currency: f.currency, symbol: f.symbol, rate: f.local != null && f.fare ? f.local / f.fare : null, seats: RIDE_VEHICLES[u.rideDriver.vehicle], cashOk: cashOn && u.rideDriver.acceptsCash === true }); continue; }
     rows.push({ ...publicDriver(u), near, etaMin, awayKm: away, fare: f.fare, fareLocal: f.local, currency: f.currency, symbol: f.symbol, trothenFare: f.proposed, trothenFareLocal: f.proposedLocal, fareAdjust: f.adjust, fareSource: f.source, seats: RIDE_VEHICLES[u.rideDriver.vehicle], cashOk: cashOn && u.rideDriver.acceptsCash === true && (await require('../tokens').cashReady(u, f.fare, { ride: true })).ok });
   }
   rows.sort((a, b) => a.awayKm - b.awayKm || (b.rating || 0) - (a.rating || 0));
@@ -237,6 +244,10 @@ router.get('/rides/drivers', requireAuth, requireRider, lookupLimiter, async (re
   // v142: Trothen's fare for each kind of vehicle, so the rider sees the going rate even before choosing
   const trothenFares = {};
   if (fareTable) for (const v of Object.keys(fareTable.vehicles || {})) { if (RIDE_VEHICLES[v] < passengers || (noBikes && v === 'motorbike')) continue; const f = await rideFares.fareFor({ country: me.country, rideDriver: { vehicle: v } }, await tripFor(v), { table: fareTable, rateRows }); trothenFares[v] = { fare: f.proposed, local: f.proposedLocal, currency: f.currency, symbol: f.symbol, minutes: (await tripFor(v)).minutes }; }
+  if (open) {
+    const po2 = await require('../customer-payments').optionsFor(me.country);
+    return res.json({ available: true, open: true, tripKm: null, tripMinutes: null, trothenFares: {}, feePercent: await getSetting('rideFeePercent'), appPay: ['card', 'simulated'].includes(po2.protectedMode), payMode: po2.protectedMode, drivers: rows.slice(0, 30) });
+  }
   res.json({ available: true, tripKm: carTrip.km, tripMinutes: carTrip.minutes, routeSource: carTrip.source, trothenFares, offerFloorPercent: fareTable ? (Number.isFinite(Number(fareTable.offerFloor)) ? Number(fareTable.offerFloor) : 70) : null, drivers: rows.slice(0, 10), feePercent: await getSetting('rideFeePercent'), appPay: ['card', 'simulated'].includes(po.protectedMode), payMode: po.protectedMode }); // v125
 });
 
@@ -247,6 +258,62 @@ const bookInFlight = new Set();
 const driverInFlight = new Set();
 // A rider can ask for a few rides an hour, not dozens (stops spamming drivers).
 const requestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 8, skipFailedRequests: true, keyGenerator: (req) => (req.user && req.user.sub) || 'anon', validate: false, standardHeaders: true, legacyHeaders: false, message: { error: 'You have asked for several rides in the last hour. Please wait a little before trying again.' } });
+// v197: the nearest available driver for an offer (not busy with another ride or offer, right
+// vehicle and seats, within the search distance, and the offer at least that driver's lowest fare).
+async function nearestFor(me, pickup, { passengers = 1, vehicle = null, offerUsd = 0, cash = false, skip = [] }) {
+  const searchKm = await getSetting('rideSearchKm');
+  const noBikes = await motorbikeBlockedNow(me);
+  const cashOn = (await getSetting('rideCashEnabled')) === true;
+  const busyIds = new Set((await db.filter('contracts', c => c.ride && OPEN_STATUSES.includes(c.status))).map(c => c.providerId));
+  const all = await db.filter('users', u => isOnline(u) && !busyIds.has(u.id) && !skip.includes(u.id) && u.id !== me.id && sameText(u.country, me.country)
+    && RIDE_VEHICLES[u.rideDriver.vehicle] >= passengers && !(noBikes && u.rideDriver.vehicle === 'motorbike') && (!vehicle || u.rideDriver.vehicle === vehicle)
+    && (!cash || (cashOn && u.rideDriver.acceptsCash === true)));
+  const rows = [];
+  for (const u of all) {
+    const loc = u.rideDriver.lastLocation; const away = loc ? kmBetween(loc, pickup) : null;
+    if (away === null || away > searchKm) continue;
+    const f = await rideFares.fareFor(u, { km: 1, minutes: 5, source: 'open' });
+    const floor = (await rideFares.offerFloor(u.country, f.fare)) || 0.25;
+    if (offerUsd + 0.009 < floor) continue;
+    rows.push({ u, away });
+  }
+  rows.sort((a, b) => a.away - b.away || ((b.u.rating || 0) - (a.u.rating || 0)));
+  return rows.length ? rows[0].u : null;
+}
+// v197: an automatic offer the driver declined, or didn't answer in time, goes on to the next nearest
+// available driver: at most 5 drivers and 20 minutes in all; then the rider is told. Called when an
+// offer is declined (marketplace.routes) or expires (booking-scheduler).
+async function passOnAutoMatch(old) {
+  try {
+    const am = old && old.ride && old.ride.autoMatch;
+    if (!am || old.ride.dropoff) return null;
+    const me = await db.find('users', u => u.id === old.customerId); if (!me) return null;
+    const last = Array.isArray(old.negotiation) && old.negotiation.length ? old.negotiation.filter(n => n.by === 'customer').pop() : null;
+    const offerUsd = last ? Number(last.amount) : Number(old.amount);
+    const tooLong = Date.now() - new Date(am.since || old.createdAt).getTime() > 20 * 60 * 1000;
+    const next = am.tried.length >= 5 || tooLong ? null : await nearestFor(me, old.ride.pickup, { passengers: old.ride.passengers || 1, vehicle: am.vehicle, offerUsd, cash: old.ride.cash === true, skip: am.tried });
+    if (!next) {
+      await notify(old.customerId, '🛵', `No driver took your offer of $${offerUsd.toFixed(2)} for a ride from ${old.ride.pickup.address}. Open Rides to try again: a higher offer, or a little later.`, 'bookingUpdates', { section: 'rides' });
+      return null;
+    }
+    const { generateBookingNumber } = require('./marketplace.routes');
+    const minutes = Number(await getSetting('rideAnswerMinutes')) || 5;
+    const now = new Date().toISOString();
+    const c = {
+      ...old, id: `ct_${nanoid(10)}`, bookingNumber: await generateBookingNumber(), providerId: next.id,
+      status: 'pending_agreement', waitingOn: 'provider', negotiation: [{ by: 'customer', amount: offerUsd, note: null, at: now }],
+      amount: offerUsd, laborAmount: offerUsd, providerResponseDeadline: new Date(Date.now() + minutes * 60 * 1000).toISOString(), createdAt: now,
+      ride: { ...old.ride, vehicle: next.rideDriver.vehicle, plate: next.rideDriver.plate, pin: String(crypto.randomInt(1000, 10000)), pinAttempts: 0, shareToken: nanoid(24), live: null,
+        autoMatch: { ...am, tried: [...am.tried, next.id] } },
+    };
+    delete c.declinedAt; delete c.cancelledAt; delete c.updatedAt;
+    await db.insert('contracts', c);
+    await notify(next.id, '💬', `Ride request #${c.bookingNumber}, pick-up at ${c.ride.pickup.address}. The rider will tell you where they are going. They offer $${offerUsd.toFixed(2)}${c.ride.cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
+    await notify(old.customerId, '🔄', `The first driver couldn't take your ride, so Trothen sent your offer to the next nearest driver, ${firstName(next.name)}.`, 'bookingUpdates', { section: 'rides' });
+    return c;
+  } catch (e) { console.error('[rides] passing an offer on:', e.message); return null; }
+}
+
 router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLimiter, async (req, res) => {
   const b = req.body || {};
   const me = await db.find('users', u => u.id === req.user.sub);
@@ -259,10 +326,21 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
   bookInFlight.add(me.id);
   let lockedDriver = null;
   try {
-    const pk = readPoint(b.pickup, 'Pickup'), dp = readPoint(b.dropoff, 'Destination');
+    // v197: where you are going may be left out; then the rider offers the fare and agrees the trip with the driver
+    const openTrip = b.dropoff === undefined || b.dropoff === null || b.dropoff === '';
+    const pk = readPoint(b.pickup, 'Pickup'), dp = openTrip ? { point: null } : readPoint(b.dropoff, 'Destination');
     if (pk.error || dp.error) return res.status(400).json({ error: pk.error || dp.error });
+    if (openTrip && (b.offerFare === undefined || b.offerFare === null || b.offerFare === '')) return res.status(400).json({ code: 'OFFER_NEEDED', error: 'You haven\'t said where you are going, so offer the driver a fare. The driver accepts it or suggests another.' });
     const passengers = parseInt(b.passengers, 10) || 1;
     if (passengers < 1 || passengers > 8) return res.status(400).json({ error: 'Passengers must be between 1 and 8.' });
+    // v197: "Send to the nearest driver": Trothen picks the nearest available driver who can take
+    // this offer; if that driver declines or doesn't answer, the offer goes on to the next (autoMatch).
+    const autoMatch = b.autoMatch === true && openTrip;
+    if (autoMatch) {
+      const pick = await nearestFor(me, pk.point, { passengers, vehicle: b.vehicle, offerUsd: Number(b.offerFare), cash: b.payment === 'cash', skip: [] });
+      if (!pick) return res.status(400).json({ code: 'NO_DRIVER', error: 'No available driver near you can take this offer right now. Try a little more, or wait a minute and try again.' });
+      b.driverId = pick.id;
+    }
     const driver = await db.find('users', u => u.id === b.driverId && u.role === 'provider');
     if (!driver || !isOnline(driver) || driver.id === me.id || !sameText(driver.country, me.country) || RIDE_VEHICLES[driver.rideDriver.vehicle] < passengers) {
       return res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver isn\'t available any more. Choose another from the list.' });
@@ -271,21 +349,22 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
     driverInFlight.add(driver.id); lockedDriver = driver.id;
     if (await db.find('contracts', c => c.providerId === driver.id && c.ride && OPEN_STATUSES.includes(c.status))) return res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver has just taken another ride. Choose another from the list.' });
     if (driver.rideDriver.vehicle === 'motorbike' && await motorbikeBlockedNow(me)) return res.status(400).json({ error: `${await nightWords()} Choose another vehicle.` });
-    const km = kmBetween(pk.point, dp.point);
     const maxKm = await getSetting('rideMaxKm');
-    if (km === null) return res.status(400).json({ error: `Rides can be up to about ${require('../store-orders').distWords(maxKm, me.country)}.` });
-    if (km < 0.1) return res.status(400).json({ error: 'The pickup and the destination are the same place.' });
+    const km = openTrip ? null : kmBetween(pk.point, dp.point);
+    if (!openTrip && km === null) return res.status(400).json({ error: `Rides can be up to about ${require('../store-orders').distWords(maxKm, me.country)}.` });
+    if (!openTrip && km < 0.1) return res.status(400).json({ error: 'The pickup and the destination are the same place.' });
     // v142: the fare from the road distance and time: Trothen's fare for this vehicle (within the driver's band), or the driver's own rates where no fare table is set
-    const trip = await routeTrip(pk.point, dp.point, driver.rideDriver.vehicle);
-    if (trip.km > maxKm) return res.status(400).json(await tooFarAnswer(me, pk.point, dp.point, trip.km, maxKm));
-    const priced = await rideFares.fareFor(driver, trip);
+    // v197: with no destination, the fare of a short trip (1 km) sets the lowest offer allowed
+    const trip = openTrip ? { km: null, minutes: null, source: 'open' } : await routeTrip(pk.point, dp.point, driver.rideDriver.vehicle);
+    if (!openTrip && trip.km > maxKm) return res.status(400).json(await tooFarAnswer(me, pk.point, dp.point, trip.km, maxKm));
+    const priced = await rideFares.fareFor(driver, openTrip ? { km: 1, minutes: 5, source: 'open' } : trip);
     const fare = priced.fare;
     const local = (usd, l) => (priced.local != null ? ` (${priced.symbol}${Math.round(l != null ? l : usd * priced.rate).toLocaleString('en-US')})` : '');
     // v125: the rider can offer their own fare instead (the driver accepts, suggests another, or declines).
     const offerRaw = b.offerFare;
     const offerFare = offerRaw === undefined || offerRaw === null || offerRaw === '' ? null : money(Number(offerRaw));
     if (offerFare !== null && !(offerFare >= 0.25 && offerFare <= 100000)) return res.status(400).json({ error: 'Offer a fare of at least $0.25.' }); // v142: short rides in L$ can be under $1
-    const isOffer = offerFare !== null && Math.abs(offerFare - fare) > 0.009;
+    const isOffer = offerFare !== null && (openTrip || Math.abs(offerFare - fare) > 0.009);
     if (isOffer) { // v142: an offer can't be far below the fare
       const floor = await rideFares.offerFloor(driver.country, fare);
       if (floor != null && offerFare < floor) return res.status(400).json({ code: 'OFFER_TOO_LOW', floor, error: `Offer at least $${floor.toFixed(2)}${local(floor)} for this trip. Lower offers aren't fair to drivers.` });
@@ -317,8 +396,8 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
     const contract = {
       id: `ct_${nanoid(10)}`, bookingNumber: await generateBookingNumber(),
       customerId: me.id, providerId: driver.id,
-      service: `Ride: ${pk.point.address} to ${dp.point.address}`.slice(0, 200),
-      date: today(), time: 'Ride now', address: dp.point.address,
+      service: (openTrip ? `Ride: from ${pk.point.address} (destination agreed with the driver)` : `Ride: ${pk.point.address} to ${dp.point.address}`).slice(0, 200),
+      date: today(), time: 'Ride now', address: openTrip ? pk.point.address : dp.point.address,
       jobLocation: { latitude: pk.point.latitude, longitude: pk.point.longitude, accuracyM: null, source: 'map', capturedAt: new Date().toISOString() },
       landmark: null,
       amount: isOffer ? offerFare : fare, serviceFee: cash ? 0 : await feeFor(isOffer ? offerFare : fare), laborAmount: isOffer ? offerFare : fare,
@@ -336,6 +415,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
         vehicle: driver.rideDriver.vehicle, plate: driver.rideDriver.plate,
         pin: String(crypto.randomInt(1000, 10000)), pinAttempts: 0, pinLockedUntil: null,
         cash, shareToken: nanoid(24), startedAt: null, endedAt: null, driverArrivedAt: null, live: null, sos: [],
+        ...(autoMatch ? { autoMatch: { tried: [driver.id], vehicle: b.vehicle || null, since: new Date().toISOString() } } : {}),
       },
     };
     // v125: with card payments the rider pays first; the driver is asked once the payment is confirmed.
@@ -351,6 +431,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
     }
     await db.insert('contracts', contract);
     if (contract.status === 'pending_provider_confirmation') await notify(driver.id, '🛵', `Ride request #${contract.bookingNumber} from ${firstName(me.name)}: ${pk.point.address} to ${dp.point.address} (about ${require('../store-orders').distWords(contract.ride.km, driver.country)}, $${fare.toFixed(2)}${local(fare, priced.local)}${cash ? ', the rider pays you in CASH' : ''}). Answer within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
+    else if (isOffer && openTrip) await notify(driver.id, '💬', `Ride request #${contract.bookingNumber} from ${firstName(me.name)}, pick-up at ${pk.point.address}. The rider will tell you where they are going. They offer $${offerFare.toFixed(2)}${local(offerFare)}${cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
     else if (isOffer) await notify(driver.id, '💬', `Ride request #${contract.bookingNumber} from ${firstName(me.name)}: ${pk.point.address} to ${dp.point.address} (about ${require('../store-orders').distWords(contract.ride.km, driver.country)}). The rider offers $${offerFare.toFixed(2)}${local(offerFare)} (your fare is $${fare.toFixed(2)}${local(fare, priced.local)})${cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
     places.noteUse(me, pk.point); places.noteUse(me, dp.point); // v147: named places riders use become suggestions for the team
     res.status(201).json({ ride: await rideView(contract, me.id), payment: escrow ? custPay.publicPayment(escrow) : null });
@@ -811,7 +892,9 @@ router.post('/rides/:id/start', requireAuth, requireRole('provider'), (req, res)
 }));
 router.post('/rides/:id/end', requireAuth, requireRole('provider'), (req, res) => withRide(req, res, 'driver', async (c) => {
   if (c.status !== 'active' || !c.ride.startedAt) return res.status(400).json({ error: 'This trip has not started.' });
-  const u = await db.update('contracts', c.id, { ride: { ...c.ride, endedAt: c.ride.endedAt || new Date().toISOString(), live: null } });
+  // v197: a trip booked without a destination records where it ended (the driver's last position)
+  const endedAt = c.ride.live && !c.ride.dropoff ? { latitude: c.ride.live.latitude, longitude: c.ride.live.longitude, address: 'Where the trip ended' } : null;
+  const u = await db.update('contracts', c.id, { ride: { ...c.ride, ...(endedAt ? { dropoff: endedAt, km: kmBetween(c.ride.pickup, endedAt) } : {}), endedAt: c.ride.endedAt || new Date().toISOString(), live: null } });
   await notify(c.customerId, '🏁', 'Your driver says you have arrived. If you are at your destination, confirm in the app so the driver is paid.', 'bookingUpdates', { section: 'rides' });
   res.json({ ride: await rideView(u, req.user.sub) });
 }));
@@ -901,7 +984,7 @@ router.get('/ride-share/:token', shareLimiter, async (req, res) => {
   res.json({
     rider: firstName(rider && rider.name), driver: driver ? firstName(driver.name) : null,
     vehicle: c.ride.vehicle, plate: c.status === 'pending_provider_confirmation' ? null : c.ride.plate,
-    from: c.ride.pickup.address, to: c.ride.dropoff.address, destination: { latitude: c.ride.dropoff.latitude, longitude: c.ride.dropoff.longitude },
+    from: c.ride.pickup.address, to: c.ride.dropoff ? c.ride.dropoff.address : 'Agreed with the driver', destination: c.ride.dropoff ? { latitude: c.ride.dropoff.latitude, longitude: c.ride.dropoff.longitude } : null,
     status: over ? 'ended' : (c.ride.startedAt ? 'on_trip' : (c.status === 'active' ? 'driver_coming' : 'waiting')),
     live: live ? { latitude: live.latitude, longitude: live.longitude, secondsAgo: Math.round((Date.now() - new Date(live.at).getTime()) / 1000) } : null,
   });
@@ -1202,3 +1285,4 @@ router.put('/admin/rides/settings', gate, async (req, res) => {
 
 module.exports = router;
 module.exports.isApproved = isApproved;
+module.exports.passOnAutoMatch = passOnAutoMatch; // v197
