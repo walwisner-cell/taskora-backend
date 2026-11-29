@@ -51,13 +51,18 @@
     const at = items.findIndex(i => i.key === afterKey);
     items.splice(at === -1 ? items.length : at + 1, 0, item);
   }
-  let menuFor = null;
+  let menuFor = null, menuTries = 0;
   async function checkRidesMenu() {
     if (!BACKEND_AVAILABLE || !AUTH.user || menuFor === AUTH.user.id + AUTH.user.role) return;
     const role = AUTH.user.role;
     if (role !== 'customer' && role !== 'provider') return;
     const cfg = await loadConfig();
-    if (!cfg || !cfg.availableHere) return;
+    // v196: Walter: "cant see the ride". If the settings could not be loaded at that moment (a deploy
+    // switching over, a weak connection), the Rides menu was simply left out until the next page load.
+    // Now it asks again a few times, a few seconds apart.
+    if (!cfg) { menuTries = (menuTries || 0) + 1; if (menuTries <= 6) setTimeout(checkRidesMenu, 4000 * menuTries); return; }
+    menuTries = 0;
+    if (!cfg.availableHere) return;
     menuFor = AUTH.user.id + role;
     if (role === 'customer') { addNav(CUSTOMER_NAV_ITEMS, 'bookings', { key: 'rides', label: 'Rides', icon: '🛵' }); rerenderNav('customer-nav', CUSTOMER_NAV_ITEMS, 'selectCustomerSection'); }
     else { addNav(PROVIDER_NAV_ITEMS, 'contracts', { key: 'rides', label: 'Rides', icon: '🛵' }); rerenderNav('provider-nav', PROVIDER_NAV_ITEMS, 'selectProviderSection'); inviteDriver(); }
@@ -243,6 +248,10 @@
       .rq-link{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:6px 0;font:600 13.5px var(--font-body,inherit);color:var(--teal,#1D5FA8);cursor:pointer;min-height:36px;}
       .rq-sub{width:100%;border:0;border-bottom:1px dashed var(--border,#C3CCD6);background:transparent;font:15px var(--font-body,inherit);color:inherit;padding:8px 0;margin-top:2px;outline:none;}
       .rq-sub:focus{border-bottom-color:var(--teal,#1D5FA8);}
+      .rq-in::placeholder{color:#5B6673;opacity:1;}
+      .rq-sub::placeholder{color:#6B7480;opacity:1;}
+      .rq-lbl{display:block;font-size:13px;font-weight:600;color:var(--slate,#3A4652);margin:10px 0 0;}
+      .rq-stop:has(> [id$="-pin-status"]:empty) .rq-extra{display:none;}
       .rq-places{display:block !important;margin-top:4px !important;}
       .rq-places .btn-sm{display:flex !important;width:100%;justify-content:flex-start;gap:12px;border:0 !important;border-bottom:1px solid var(--border,#C3CCD6) !important;border-radius:0 !important;background:none !important;padding:12px 2px !important;font-size:15px !important;font-weight:600;color:inherit !important;text-align:left;min-height:44px;}
       .rq-places .btn-sm:last-child{border-bottom:0 !important;}
@@ -264,10 +273,13 @@
       <label class="sr-only" for="${prefix}-q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">${e(tr(label))}</label>
       <input class="rq-in" id="${prefix}-q" type="search" autocomplete="off" placeholder="${e(tr(from ? 'Pick-up: search a place, e.g. ELWA Junction' : 'Where to? Search a place, e.g. Red Light'))}" oninput="ridesPlaceSearch('${prefix}')"/>
       <div id="${prefix}-hits"></div>
-      <div class="rq-links"><button type="button" class="rq-link" id="${prefix}-pin-btn" onclick="pinJobLocation('${prefix}')">${IC(ICONS.pin, 16)} ${e(tr('Use my location'))}</button><button type="button" class="rq-link" onclick="openMapPicker('${prefix}')">${IC(ICONS.map, 16)} ${e(tr('Choose on a map'))}</button><button type="button" class="rq-link" onclick="ridesSavePlace('${prefix}')">${IC(ICONS.star, 16)} ${e(tr('Save this place'))}</button></div>
+      <div class="rq-links">${from ? `<button type="button" class="rq-link" id="${prefix}-pin-btn" onclick="pinJobLocation('${prefix}')">${IC(ICONS.pin, 16)} ${e(tr('Use my location'))}</button>` : ''}<button type="button" class="rq-link" onclick="openMapPicker('${prefix}')">${IC(ICONS.map, 16)} ${e(tr('Choose on a map'))}</button><button type="button" class="rq-link" onclick="ridesSavePlace('${prefix}')">${IC(ICONS.star, 16)} ${e(tr('Save this place'))}</button></div>
       <div id="${prefix}-pin-status" style="font-size:13.5px;" aria-live="polite"></div>
-      <input class="rq-sub" id="${prefix}-name" maxlength="120" placeholder="${e(tr('Name of the place, e.g. Red Light Market'))}" aria-label="${e(tr('Name of the place'))}"/>
-      ${from ? `<input class="rq-sub" id="ridefrom-note" maxlength="140" placeholder="${e(tr('Note for the driver (optional), e.g. blue gate, I\'m wearing red'))}" aria-label="${e(tr('Note for the driver'))}"/>` : ''}
+      <div class="rq-extra">
+        <label class="rq-lbl" for="${prefix}-name">${e(tr(from ? 'Name of the pick-up place' : 'Name of the place you are going'))}</label>
+        <input class="rq-sub" id="${prefix}-name" maxlength="120" placeholder="${e(tr('e.g. Red Light Market'))}"/>
+        ${from ? `<label class="rq-lbl" for="ridefrom-note">${e(tr('Note for the driver (optional)'))}</label><input class="rq-sub" id="ridefrom-note" maxlength="140" placeholder="${e(tr('e.g. blue gate, I\'m wearing red'))}"/>` : ''}
+      </div>
       <div id="${prefix}-chips" class="rq-places"></div></div>`;
   }
   R.places = null;

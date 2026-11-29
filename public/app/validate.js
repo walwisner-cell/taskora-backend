@@ -21,6 +21,11 @@
     if (typeof ES_TEXT === 'object') Object.assign(ES_TEXT, {
       'To change your email, enter your current password.': 'Para cambiar tu correo electrónico, escribe tu contraseña actual.',
       'Change email': 'Cambiar correo',
+      "Name of the pick-up place": "Nombre del lugar de recogida",
+      "Name of the place you are going": "Nombre del lugar al que vas",
+      "e.g. Red Light Market": "p. ej. Red Light Market",
+      "Note for the driver (optional)": "Nota para el conductor (opcional)",
+      "e.g. blue gate, I'm wearing red": "p. ej. portón azul, llevo ropa roja",
       "We sent a 6-digit code to {email}. Type it here to start using this email. Until then, your old email stays.": "Enviamos un código de 6 dígitos a {email}. Escríbelo aquí para empezar a usar este correo. Hasta entonces, se mantiene tu correo anterior.",
       "(Test mode: the code is {code}.)": "(Modo de prueba: el código es {code}.)",
       "Confirm email": "Confirmar correo",

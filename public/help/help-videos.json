@@ -5,7 +5,7 @@
   "title": "Create your account",
   "tagline": "Sign up in a few minutes, as a customer or as a pro",
   "audience": "all",
-  "seconds": 141,
+  "seconds": 159,
   "transcript": [
    "In this video, you will create your Trothen account, step by step. It takes about three minutes, and it is free.",
    "You need your phone number and an email address that you can open, because we send you a code to finish.",
@@ -28,7 +28,7 @@
   "topic": "Getting started",
   "computer": {
    "file": "help-accounts-computer",
-   "seconds": 117,
+   "seconds": 115,
    "transcript": [
     "In this video, you will create your Trothen account, step by step. It takes about three minutes, and it is free.",
     "You need your phone number and an email address that you can open, because we send you a code to finish.",
@@ -94,7 +94,7 @@
   "title": "Verify your identity",
   "tagline": "Send your ID once, so people know you are who you say",
   "audience": "all",
-  "seconds": 114,
+  "seconds": 128,
   "transcript": [
    "In this video, you will verify your identity. Everyone on Trothen does this once, so customers, pros and drivers know who they are dealing with.",
    "You need your ID card, passport or driver's licence, and a phone camera. Find a place with good light.",
@@ -112,7 +112,7 @@
   "topic": "Getting started",
   "computer": {
    "file": "help-verification-computer",
-   "seconds": 94,
+   "seconds": 89,
    "transcript": [
     "In this video, you will verify your identity. Everyone on Trothen does this once, so customers, pros and drivers know who they are dealing with.",
     "You need your ID card, passport or driver's licence, and a phone camera. Find a place with good light.",
@@ -172,7 +172,7 @@
   "title": "Post a job",
   "tagline": "Tell pros what you need, and get a clear price",
   "audience": "all",
-  "seconds": 197,
+  "seconds": 220,
   "transcript": [
    "In this video, you will post a job, so that pros near you can offer to do it. There are four short steps.",
    "On your home screen, tap Post a New Job.",
@@ -202,7 +202,7 @@
   "topic": "Customers",
   "computer": {
    "file": "help-services-computer",
-   "seconds": 167,
+   "seconds": 168,
    "transcript": [
     "In this video, you will post a job, so that pros near you can offer to do it. There are four short steps.",
     "On your home screen, click Post a New Job.",
@@ -277,7 +277,7 @@
   "title": "Add Mobile Money",
   "tagline": "How you pay, and why your money is safe",
   "audience": "all",
-  "seconds": 87,
+  "seconds": 121,
   "transcript": [
    "In this video, you will add Mobile Money, so you can pay for jobs, rides and goods on Trothen.",
    "Tap Payments at the bottom of the screen.",
@@ -296,7 +296,7 @@
   "topic": "Customers",
   "computer": {
    "file": "help-payments-computer",
-   "seconds": 83,
+   "seconds": 92,
    "transcript": [
     "In this video, you will add Mobile Money, so you can pay for jobs, rides and goods on Trothen.",
     "Click Payments in the menu on the left.",
@@ -351,7 +351,7 @@
   "title": "Book a ride",
   "tagline": "A motorbike, keke, car or van, with the fare in L$ before you book",
   "audience": "all",
-  "seconds": 156,
+  "seconds": 105,
   "transcript": [
    "In this video, you will book a ride: a motorbike, a keke, a car or a van. You see the fare before you book.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -374,7 +374,7 @@
   "topic": "Rides",
   "computer": {
    "file": "help-rides-computer",
-   "seconds": 118,
+   "seconds": 100,
    "transcript": [
     "In this video, you will book a ride: a motorbike, a keke, a car or a van. You see the fare before you book.",
     "Click Rides in the menu on the left.",
@@ -441,7 +441,7 @@
   "title": "Find and buy in the Market",
   "tagline": "Search, check the details and buy with protection",
   "audience": "all",
-  "seconds": 109,
+  "seconds": 124,
   "transcript": [
    "In this video, you will find something in the Market, check it carefully, and buy it safely.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -461,7 +461,7 @@
   "topic": "Market",
   "computer": {
    "file": "help-market-computer",
-   "seconds": 102,
+   "seconds": 92,
    "transcript": [
     "In this video, you will find something in the Market, check it carefully, and buy it safely.",
     "Click Market in the menu on the left.",
@@ -517,7 +517,7 @@
   "title": "Your cart and checkout",
   "tagline": "One cart for every store, with the total before you pay",
   "audience": "all",
-  "seconds": 94,
+  "seconds": 106,
   "transcript": [
    "In this video, you will use your cart: add goods, check them, and pay for them, with the delivery.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -534,7 +534,7 @@
   "topic": "Market",
   "computer": {
    "file": "help-cart-computer",
-   "seconds": 81,
+   "seconds": 76,
    "transcript": [
     "In this video, you will use your cart: add goods, check them, and pay for them, with the delivery.",
     "Click Market in the menu on the left.",
@@ -585,7 +585,7 @@
   "title": "Sell an item",
   "tagline": "Put something on sale in the Market, safely",
   "audience": "all",
-  "seconds": 107,
+  "seconds": 122,
   "transcript": [
    "In this video, you will sell something of your own in the Market, safely.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -605,7 +605,7 @@
   "topic": "Market",
   "computer": {
    "file": "help-sell-computer",
-   "seconds": 91,
+   "seconds": 86,
    "transcript": [
     "In this video, you will sell something of your own in the Market, safely.",
     "Click Market in the menu on the left.",
@@ -661,7 +661,7 @@
   "title": "Messages and calls",
   "tagline": "Talk to a pro, a seller or a driver without sharing your number",
   "audience": "all",
-  "seconds": 74,
+  "seconds": 85,
   "transcript": [
    "In this video, you will send a message, a voice message, and make a call, all inside Trothen.",
    "Tap Messages at the bottom of the screen.",
@@ -677,7 +677,7 @@
   "topic": "Customers",
   "computer": {
    "file": "help-messages-computer",
-   "seconds": 66,
+   "seconds": 63,
    "transcript": [
     "In this video, you will send a message, a voice message, and make a call, all inside Trothen.",
     "Click Messages in the menu on the left.",
@@ -724,7 +724,7 @@
   "title": "Your account, settings and data",
   "tagline": "Your details, password, sounds, your data, or closing your account",
   "audience": "all",
-  "seconds": 79,
+  "seconds": 85,
   "transcript": [
    "In this video, you will look after your account: your details, your password, and your data.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -741,7 +741,7 @@
   "topic": "Getting started",
   "computer": {
    "file": "help-privacy-computer",
-   "seconds": 110,
+   "seconds": 64,
    "transcript": [
     "In this video, you will look after your account: your details, your password, and your data.",
     "Click Settings in the menu on the left.",
@@ -832,7 +832,7 @@
    }
   },
   "file": "help-rentals",
-  "seconds": 165,
+  "seconds": 169,
   "transcript": [
    "In this video, you will find a place to stay, check it, and see the full price before you book.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -858,7 +858,7 @@
   ],
   "computer": {
    "file": "help-rentals-computer",
-   "seconds": 196,
+   "seconds": 130,
    "transcript": [
     "In this video, you will find a place to stay, check it, and see the full price before you book.",
     "Click Market in the menu on the left.",
@@ -936,7 +936,7 @@
    }
   },
   "file": "help-hosting",
-  "seconds": 146,
+  "seconds": 149,
   "transcript": [
    "In this video, you will list a place to rent out: a room or an apartment by the night, or a home by the month.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -957,7 +957,7 @@
   ],
   "computer": {
    "file": "help-hosting-computer",
-   "seconds": 140,
+   "seconds": 109,
    "transcript": [
     "In this video, you will list a place to rent out: a room or an apartment by the night, or a home by the month.",
     "Click Market in the menu on the left.",
@@ -983,7 +983,7 @@
   "title": "Add a good to your store",
   "tagline": "Photos, price, details and sizes, the way buyers want them",
   "audience": "provider",
-  "seconds": 90,
+  "seconds": 131,
   "transcript": [
    "In this video, you will add a good to your store, with everything buyers want to know.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -1006,7 +1006,7 @@
   "topic": "Pros",
   "computer": {
    "file": "help-stores-computer",
-   "seconds": 86,
+   "seconds": 90,
    "transcript": [
     "In this video, you will add a good to your store, with everything buyers want to know.",
     "Click My Store in the menu on the left.",
@@ -1059,7 +1059,7 @@
   "title": "Deliver for stores and the Market",
   "tagline": "Your vehicle, your range, and fares in L$",
   "audience": "provider",
-  "seconds": 90,
+  "seconds": 102,
   "transcript": [
    "In this video, you will set yourself up to deliver goods for stores and the Market, and earn from each trip.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -1076,7 +1076,7 @@
   "topic": "Pros",
   "computer": {
    "file": "help-deliveries-computer",
-   "seconds": 71,
+   "seconds": 68,
    "transcript": [
     "In this video, you will set yourself up to deliver goods for stores and the Market, and earn from each trip.",
     "Click Deliveries in the menu on the left.",
@@ -1132,7 +1132,7 @@
   "title": "Business tools",
   "tagline": "Expenses, quotes and invoices for your work",
   "audience": "provider",
-  "seconds": 62,
+  "seconds": 64,
   "transcript": [
    "In this video, you will use the business tools, to keep your records and send quotes and invoices.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -1148,7 +1148,7 @@
   "topic": "Pros",
   "computer": {
    "file": "help-business-computer",
-   "seconds": 98,
+   "seconds": 53,
    "transcript": [
     "In this video, you will use the business tools, to keep your records and send quotes and invoices.",
     "Click Business Tools in the menu on the left.",
