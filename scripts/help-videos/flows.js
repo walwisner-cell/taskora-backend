@@ -59,7 +59,7 @@ module.exports = [
     },
   },
   {
-    key: 'verification', group: 'public', topic: 'Getting started', as: 'u_chioma', title: 'Verify your identity', tagline: 'Send your ID once, so people know you are who you say',
+    key: 'verification', group: 'public', topic: 'Getting started', as: 'u_film_verify', title: 'Verify your identity', tagline: 'Send your ID once, so people know you are who you say',
     start: () => goToCustomerDashboard('overview'),
     async steps(d) {
       await d.say('In this video, you will verify your identity. Everyone on Trothen does this once, so customers, pros and drivers know who they are dealing with.', 3600);
@@ -345,71 +345,4 @@ module.exports = [
     },
   },
   // ── for the team only (Admin → Help videos) ──────────────────────────
-  {
-    key: 'goods', group: 'admin', section: 'stores', as: 'u_superadmin', title: 'Check a good before it goes on sale', tagline: 'Stores & Skills: read everything, then approve or turn it down',
-    async steps(d) {
-      await d.say('In this video, you will check a new store good before buyers can see it.', 2800);
-      await d.tap('.dash-nav-item:has-text("Stores & Skills")', 'Open Stores and Skills, in the menu on the left.');
-      await d.say('New goods waiting for a check are listed here, oldest first. Nobody can buy a good until it is approved.', 3200);
-      await d.show('img[onclick*="store_u_james_spark"]', 'Look at each photo. Click a photo to see it bigger. It must show the real good, not a picture taken from the internet.', 3600);
-      await d.show('.admin-specs', 'Read the details. Do they make sense for this good, and for this price? A very low price can mean stolen or fake goods.', 3800);
-      await d.say('Check the name and the description for banned goods, and for phone numbers or links that would take buyers outside Trothen.', 3600);
-      await d.show('button[onclick*="good_spark"][onclick*="reject"]', 'If something is wrong, click Turn down, and write the reason. The seller sees it, and can fix the good.', 3600);
-      await d.tap('button[onclick*="good_spark"][onclick*="approve"]', 'If all is right, click Approve. The good is then on sale.');
-      await d.show('#store-fee-input', 'Lower down are the store settings: the fee per purchase, who pays it, and the banned words.', 3200);
-    },
-  },
-  {
-    key: 'listings', group: 'admin', section: 'market', as: 'u_superadmin', title: 'Check a held Market listing', tagline: 'Market → To check: approve it, or take it down',
-    async steps(d) {
-      await d.say('In this video, you will check a Market listing that the safety checks held back.', 2800);
-      await d.tap('.dash-nav-item:has-text("Market")', 'Open Market, in the menu on the left.');
-      await d.tap('button:has-text("To check")', 'Click To check. Listings held by the safety checks wait here.');
-      await d.show(':text("Bosch drill, 650 W")', 'Read why it was held, then the description, the details and the photos.', 3400);
-      await d.say('Common reasons: a banned word, a price far below normal, a phone number in the text, or a seller who was reported before.', 3800);
-      await d.show('button[onclick*="ml_drill"][onclick*="remove"]', 'If it breaks the rules, click Take it down. The seller is told why.', 3000);
-      await d.show('button[onclick*="adminMarketStop"]', 'If a seller breaks the rules again and again, click Stop this seller.', 3000);
-      await d.tap('button[onclick*="ml_drill"][onclick*="restore"]', 'If the listing is fine, click Approve. It then appears in the Market.');
-      await d.show('button[onclick="adminMarketTab(\'stolen\')"]', 'Stolen items holds reports of stolen goods. Check them often.', 2800);
-    },
-  },
-  {
-    key: 'approvals', group: 'admin', section: 'approvals', as: 'u_superadmin', title: 'Approve new people', tagline: 'User Approvals: check each new sign-up',
-    async steps(d) {
-      await d.say('In this video, you will approve, or reject, people who have just signed up.', 2800);
-      await d.tap('.dash-nav-item:has-text("User Approvals")', 'Open User Approvals, in the menu on the left.');
-      await d.say('Each new person is listed with their name, their country, and whether they signed up as a customer or a pro.', 3200);
-      await d.say('Check that the name looks real, the phone number matches the country, and the same person has not signed up before.', 3600);
-      await d.show('button[onclick*="u_chioma"][onclick*="reject"]', 'If it looks false, click Reject. The person is told, and cannot use Trothen.', 3000);
-      await d.show('button[onclick*="u_chioma"][onclick*="approve"]', 'If all is right, click Approve. The person can then use Trothen.', 3000);
-      await d.say('Approving someone here does not check their ID. Their ID is checked in the Verification Queue.', 3000);
-    },
-  },
-  {
-    key: 'systemcheck', group: 'admin', section: 'systemcheck', as: 'u_superadmin', title: 'System Check', tagline: 'Green, orange or red for each part of Trothen',
-    async steps(d) {
-      await d.say('In this video, you will check that every part of Trothen is working.', 2600);
-      await d.tap('.dash-nav-item:has-text("System Check")', 'Open System Check, in the menu on the left.');
-      await d.tap('button:has-text("Check now")', 'Click Check now. It takes a few seconds.');
-      await d.say('Each part shows green, orange or red. Green is working. Orange needs attention soon. Red is not working now.', 3600);
-      await d.say('Under each orange or red part, you see the likely cause, and what to do about it.', 3000);
-      await d.say('Check it every morning, and whenever someone says something does not work.', 2800);
-      await d.show('button:has-text("Copy report")', 'Click Copy report, and send it to whoever fixes it. It has everything they need.', 3000);
-    },
-  },
-  {
-    key: 'fares', group: 'admin', section: 'rides', as: 'u_superadmin', title: 'Ride and delivery fares', tagline: 'Admin → Rides: the L$ fares and the ride rules',
-    async steps(d) {
-      await d.say('In this video, you will set the ride rules, and the fares in Liberian dollars, for rides and deliveries.', 3000);
-      await d.tap('.dash-nav-item:has-text("Rides")', 'Open Rides, in the menu on the left.');
-      await d.show('#rs-max', 'At the top are the ride rules: the longest ride, how far away drivers are shown, and how long a driver has to answer.', 3600);
-      await d.show('#rs-fee', 'Then Trothen\'s fee on top of the fare, and the driver\'s commission.', 3000);
-      await d.show('#rs-docs', 'Here are the papers a driver must upload, for each country and each vehicle.', 3000);
-      await d.show('#rs-night', 'You can stop motorbike rides at night, between the hours you choose.', 2800);
-      await d.show('#rf-country', 'Lower down are the fares. Choose the country.', 2600);
-      await d.show('input.rf-in', 'Each vehicle has a starting price, a price per kilometre, and a minimum fare.', 3000);
-      await d.show('#rf-fcur', 'Type today\'s fuel price. Fares move with it, once the change passes the limit you set.', 3200);
-      await d.say('Riders always see the fare before they book. A change applies only to new rides.', 3000);
-    },
-  },
-];
+].concat(require('./flows-admin'), require('./flows-admin-2')); // v185: the detailed Admin videos

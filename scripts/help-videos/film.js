@@ -3,7 +3,9 @@
 //
 //   node scripts/help-videos/film.js            records every video into public/help/
 //   node scripts/help-videos/film.js rides      records only the Rides video
+//   node scripts/help-videos/film.js admin:payments   only the team's Payments video (not the public one of the same name)
 //   node scripts/help-videos/film.js --phone    only the phone versions (or --computer)
+//   node scripts/help-videos/film.js --voice-only  records nothing: makes the narration first (then record)
 //   node scripts/help-videos/film.js --check    records nothing: checks that every step of
 //                                               every video can still be done (run with the
 //                                               tests; if a screen changed, it says which
@@ -26,7 +28,10 @@ const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const args = process.argv.slice(2);
-const CHECK = args.includes('--check');
+// v185: --voice-only does every step (like --check) and makes the narration, without recording, so
+// the real recording never waits for the voice to be made (that left long silent gaps).
+const VOICE_ONLY = args.includes('--voice-only');
+const CHECK = args.includes('--check') || VOICE_ONLY;
 const ONLY = args.filter(a => !a.startsWith('--'));
 const OUT = { public: path.join(ROOT, 'public', 'help'), admin: path.join(ROOT, 'help-admin') }; // the team's videos are never on the public site
 const LIST = { public: 'help-videos.json', admin: 'admin-help-videos.json' };
@@ -58,26 +63,30 @@ try { playwright = require('playwright'); } catch (e) {
   process.exit(2);
 }
 const narrate = require('./narrate');
-const VOICE = CHECK || args.includes('--no-voice') ? { ok: false, why: 'switched off' } : narrate.available();
+const VOICE = (CHECK && !VOICE_ONLY) || args.includes('--no-voice') ? { ok: false, why: 'switched off' } : narrate.available();
 const FLOWS = require(process.env.FILM_FLOWS ? path.resolve(process.env.FILM_FLOWS) : './flows');
 
 // The caption bar and the tap circle, drawn over the real page (they never catch a tap).
 const OVERLAY = `(() => {
   const css = '#film-cap{position:fixed;left:12px;right:12px;bottom:84px;z-index:2147483647;pointer-events:none;background:rgba(15,38,64,.94);color:#fff;font:600 19px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px 16px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(12px);transition:opacity .25s,transform .25s}' +
-    '#film-cap.on{opacity:1;transform:none}#film-cap b{color:#F2B705;font-weight:800;margin-right:6px}' +
+    '#film-cap.top{bottom:auto;top:84px}#film-cap.on{opacity:1;transform:none}#film-cap b{color:#F2B705;font-weight:800;margin-right:6px}' +
     '.film-ring{position:fixed;z-index:2147483646;pointer-events:none;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border:5px solid #F2B705;background:rgba(242,183,5,.28);box-shadow:0 0 0 3px rgba(15,38,64,.55);animation:filmRing 1s ease-out infinite}' +
     '@keyframes filmRing{0%{transform:scale(.55);opacity:1}100%{transform:scale(1.35);opacity:.15}}' +
-    '@media (min-width:900px){#film-cap{left:50%;right:auto;bottom:28px;transform:translate(-50%,12px);max-width:900px;font-size:22px}#film-cap.on{transform:translate(-50%,0)}}';
+    '#film-chap{position:fixed;left:50%;top:18px;transform:translate(-50%,-14px);z-index:2147483647;pointer-events:none;background:#F2B705;color:#0F2640;font:800 24px/1.25 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px 26px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);opacity:0;transition:opacity .3s,transform .3s;max-width:86vw;text-align:center}#film-chap.on{opacity:1;transform:translate(-50%,0)}#film-chap small{display:block;font:700 13px/1.2 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;opacity:.75;margin-bottom:3px}' +
+    '@media (min-width:900px){#film-cap{left:50%;right:auto;bottom:28px;transform:translate(-50%,12px);max-width:900px;font-size:22px}#film-cap.on{transform:translate(-50%,0)}#film-cap.top{bottom:auto;top:96px}}';
   const add = () => {
     if (document.getElementById('film-cap')) return;
     const s = document.createElement('style'); s.textContent = css; document.documentElement.appendChild(s);
     const c = document.createElement('div'); c.id = 'film-cap'; document.documentElement.appendChild(c);
   };
   window.__film = {
-    caption(n, text) { add(); const c = document.getElementById('film-cap'); c.innerHTML = (n ? '<b>' + n + '</b>' : '') + text.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m])); c.classList.add('on'); },
+    caption(n, text, top) { add(); const c = document.getElementById('film-cap'); c.classList.toggle('top', !!top); c.innerHTML = (n ? '<b>' + n + '</b>' : '') + text.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m])); c.classList.add('on'); },
     hide() { const c = document.getElementById('film-cap'); if (c) c.classList.remove('on'); },
     ring(x, y) { add(); const r = document.createElement('div'); r.className = 'film-ring'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.documentElement.appendChild(r); return true; },
     unring() { document.querySelectorAll('.film-ring').forEach(r => r.remove()); },
+    // v185: a chapter title across the top, for the long Admin videos
+    chapter(n, text) { add(); let c = document.getElementById('film-chap'); if (!c) { c = document.createElement('div'); c.id = 'film-chap'; document.documentElement.appendChild(c); } c.innerHTML = '<small>' + n + '</small>' + text.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m])); c.classList.add('on'); },
+    unchapter() { const c = document.getElementById('film-chap'); if (c) c.classList.remove('on'); },
   };
   document.addEventListener('DOMContentLoaded', add);
 })();`;
@@ -93,7 +102,7 @@ async function blankTile() {
 
 // One video being recorded (or checked).
 function director(page, key, desk) {
-  const lines = []; let n = 0;
+  const lines = []; let n = 0; const chapters = [];
   const voice = []; let speakUntil = 0; // the spoken lines, and when the current one ends
   const wait = (ms) => (CHECK ? Promise.resolve() : page.waitForTimeout(ms));
   async function find(sel) {
@@ -108,11 +117,14 @@ function director(page, key, desk) {
     await page.evaluate(() => new Promise(res => { const h = document.documentElement; h.style.transform = 'translateZ(0)'; requestAnimationFrame(() => requestAnimationFrame(() => { h.style.transform = ''; res(); })); })).catch(() => {});
     return loc;
   }
-  async function caption(text, numbered) {
+  // v185: when what the caption explains is in the lower part of the screen, the caption goes to the top
+  async function caption(text, numbered, loc) {
     if (desk) text = FOR_MOUSE(text);
+    let top = false;
+    if (loc) { const b = await loc.boundingBox().catch(() => null); const vh = (page.viewportSize() || {}).height || 800; if (b && b.y + b.height > vh - 190) top = true; }
     lines.push(text);
     if (VOICE.ok) { const v = await narrate.say(text); voice.push({ file: v.file, wall: Date.now() / 1000 }); speakUntil = Date.now() + v.seconds * 1000 + 300; }
-    await page.evaluate(([a, b]) => window.__film && window.__film.caption(a, b), [numbered ? `${n}.` : '', text]).catch(() => {});
+    await page.evaluate(([a, b, c]) => window.__film && window.__film.caption(a, b, c), [numbered ? `${n}.` : '', text, top]).catch(() => {});
   }
   async function ringOn(loc) {
     const b = await loc.boundingBox(); if (!b) return;
@@ -124,21 +136,24 @@ function director(page, key, desk) {
   return {
     lines,
     voice,
+    chapters,
+    // v185: a new chapter: its title across the top, said by the narrator, and a mark to jump to
+    async chapter(title) { chapters.push({ title, wall: Date.now() / 1000 }); await page.evaluate(([a, b]) => window.__film && window.__film.chapter(a, b), [`Chapter ${chapters.length}`, title]).catch(() => {}); await caption(title, false); await wait(1800); await talk(); await page.evaluate(() => window.__film && window.__film.unchapter()).catch(() => {}); },
     page,
     wait,
     desk: !!desk, // on a laptop (the menu is on the left), not a phone (the menu is at the bottom)
     // a caption on its own (what this screen is, or a tip)
     async say(text, ms = 2600) { n++; await caption(text, false); n--; await wait(ms); await talk(); },
     // tap something: a circle shows where, then it's tapped for real
-    async tap(sel, text, ms = 1400) { n++; const loc = await find(sel); await caption(text, true); await wait(500); await ringOn(loc); await wait(ms); await talk(); await unring(); await loc.click(); await wait(1100); },
+    async tap(sel, text, ms = 1400) { n++; const loc = await find(sel); await caption(text, true, loc); await wait(500); await ringOn(loc); await wait(ms); await talk(); await unring(); await loc.click(); await wait(1100); },
     // type into a box, letter by letter
-    async type(sel, value, text) { n++; const loc = await find(sel); await caption(text, true); await ringOn(loc); await wait(900); await unring(); await loc.click(); await loc.fill(''); await loc.pressSequentially(value, { delay: CHECK ? 0 : 65 }); await wait(700); await talk(); },
+    async type(sel, value, text) { n++; const loc = await find(sel); await caption(text, true, loc); await ringOn(loc); await wait(900); await unring(); await loc.click(); await loc.fill(''); await loc.pressSequentially(value, { delay: CHECK ? 0 : 65 }); await wait(700); await talk(); },
     // add a photo: the button is shown being tapped, and the demo photo is given to the file picker
-    async files(button, input, file, text) { n++; const loc = await find(button); await caption(text, true); await ringOn(loc); await wait(1300); await unring(); await page.setInputFiles(input, file); await wait(1400); await talk(); },
+    async files(button, input, file, text) { n++; const loc = await find(button); await caption(text, true, loc); await ringOn(loc); await wait(1300); await unring(); await page.setInputFiles(input, file); await wait(1400); await talk(); },
     // choose from a list
-    async choose(sel, value, text) { n++; const loc = await find(sel); await caption(text, true); await ringOn(loc); await wait(1200); await unring(); await loc.selectOption(value); await wait(800); await talk(); },
+    async choose(sel, value, text) { n++; const loc = await find(sel); await caption(text, true, loc); await ringOn(loc); await wait(1200); await unring(); await loc.selectOption(value); await wait(800); await talk(); },
     // point at something without tapping it
-    async show(sel, text, ms = 2600) { n++; const loc = await find(sel); await caption(text, true); await ringOn(loc); await wait(ms); await talk(); await unring(); },
+    async show(sel, text, ms = 2600) { n++; const loc = await find(sel); await caption(text, true, loc); await ringOn(loc); await wait(ms); await talk(); await unring(); },
     // bring something into view, slowly
     async scrollTo(sel, ms = 900) { const loc = await find(sel); await wait(ms); return loc; },
     // a step done by the app itself (opening a screen the way a link would)
@@ -167,6 +182,26 @@ async function startServer() {
   console.error(log.slice(-2000)); throw new Error('Trothen did not start');
 }
 
+const META = [];
+// v185: the lists of videos are saved after every video, so a run that stops half-way (a full disk) keeps what it made
+function saveLists() {
+  if (!CHECK && META.length) for (const g of ['public', 'admin']) { // keep the order of flows.js; keep videos not recorded this time
+    const file = path.join(OUT[g], LIST[g]);
+    let old = []; try { old = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
+    const all = FLOWS.filter(f => (f.group === 'admin' ? 'admin' : 'public') === g).map(f => {
+      const now = META.find(m => m.group === g && m.key === f.key), was = old.find(m => m.key === f.key);
+      if (!now) return was;
+      const m = { ...(was || {}), ...now }; // a video recorded on one device only keeps the other one from before
+      if (!now.file && was) { m.file = was.file; m.seconds = was.seconds; m.transcript = was.transcript; m.chapters = was.chapters; }
+      if (!now.computer && was && was.computer) m.computer = was.computer;
+      return m.file ? m : null;
+    }).filter(Boolean).map(({ group, ...m }) => m);
+    // v182: keep subjects that have only an animated explainer (no screen recording)
+    for (const was of old) if (was.explainer && !all.some(m => m.key === was.key)) all.push(was);
+    if (all.length) { fs.mkdirSync(OUT[g], { recursive: true }); fs.writeFileSync(file, JSON.stringify(all, null, 1) + '\n'); }
+  }
+}
+
 (async () => {
   if (!CHECK && !VOICE.ok) console.log(`Recording without narration: ${VOICE.why}.`);
   if (VOICE.ok) await narrate.warm(); // the voice loaded before the first video starts
@@ -174,8 +209,9 @@ async function startServer() {
   const demo = require('./demo');
   await demo.prepare(ROOT);
   const browser = await playwright.chromium.launch();
-  const meta = []; let failed = 0;
-  const flows = FLOWS.filter(f => !ONLY.length || ONLY.includes(f.key));
+  const meta = META; let failed = 0;
+  // v185: 'admin:payments' or 'public:payments' when a team video and a public one share a name
+  const flows = FLOWS.filter(f => !ONLY.length || ONLY.some(o => (o.includes(':') ? o === `${f.group === 'admin' ? 'admin' : 'public'}:${f.key}` : o === f.key)));
   const vids = path.join(TMP, 'video'); fs.mkdirSync(vids, { recursive: true });
   const jobs = []; for (const f of flows) for (const device of DEVICES(f)) jobs.push({ f, device });
   for (const { f, device } of jobs) {
@@ -237,30 +273,19 @@ async function startServer() {
     const secs = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', mp4]).toString().trim());
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', String(Math.min(3, secs / 3)), '-i', mp4, '-frames:v', '1', '-vf', desk ? 'scale=640:400:force_original_aspect_ratio=decrease,pad=640:400:(ow-iw)/2:(oh-ih)/2:color=0x0F2640' : 'scale=-2:380,pad=640:400:(ow-iw)/2:(oh-ih)/2:color=0x0F2640', '-q:v', '4', path.join(dir, `${FILE(f, device)}.jpg`)]);
     const take = { file: FILE(f, device), seconds: Math.round(secs), transcript: d.lines.filter((x, i, a) => a.indexOf(x) === i) };
+    if (d.chapters.length) take.chapters = d.chapters.map(c => ({ title: c.title, at: Math.max(0, Math.round(c.wall - rec.frames[0].t)) })); // v185
     const g = f.group === 'admin' ? 'admin' : 'public';
     let m = meta.find(x => x.group === g && x.key === f.key);
     if (!m) { m = { group: g, key: f.key, title: f.title, tagline: f.tagline, ...(f.topic ? { topic: f.topic } : {}), audience: f.audience || 'all', ...(f.section ? { section: f.section } : {}) }; meta.push(m); }
     if (g === 'public' && desk) m.computer = take; else Object.assign(m, take);
     console.log(`recorded ${label}: ${Math.round(secs)} s, ${d.lines.length} steps`);
+    try { fs.rmSync(rec.fdir, { recursive: true, force: true }); } catch (e) {} // v185: free the frames at once (a long run filled the disk)
+    saveLists();
   }
   await browser.close();
   narrate.stop();
   srv.kill();
-  if (!CHECK && meta.length) for (const g of ['public', 'admin']) { // keep the order of flows.js; keep videos not recorded this time
-    const file = path.join(OUT[g], LIST[g]);
-    let old = []; try { old = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
-    const all = FLOWS.filter(f => (f.group === 'admin' ? 'admin' : 'public') === g).map(f => {
-      const now = meta.find(m => m.group === g && m.key === f.key), was = old.find(m => m.key === f.key);
-      if (!now) return was;
-      const m = { ...(was || {}), ...now }; // a video recorded on one device only keeps the other one from before
-      if (!now.file && was) { m.file = was.file; m.seconds = was.seconds; m.transcript = was.transcript; }
-      if (!now.computer && was && was.computer) m.computer = was.computer;
-      return m.file ? m : null;
-    }).filter(Boolean).map(({ group, ...m }) => m);
-    // v182: keep subjects that have only an animated explainer (no screen recording)
-    for (const was of old) if (was.explainer && !all.some(m => m.key === was.key)) all.push(was);
-    if (all.length) { fs.mkdirSync(OUT[g], { recursive: true }); fs.writeFileSync(file, JSON.stringify(all, null, 1) + '\n'); }
-  }
+  saveLists();
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (e) {}
   if (failed) { console.error(`${failed} video(s) need attention.`); process.exit(1); }
   console.log(CHECK ? 'Every help video still matches the app.' : 'Done.');

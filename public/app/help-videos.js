@@ -171,18 +171,25 @@
   }
   // v182: an Admin subject can have the animated explainer, the screen recording, or both.
   const akinds = (v) => [v.explainer ? 'explain' : null, v.file ? 'screen' : null].filter(Boolean);
+  // v185: the viewer's name across the team's video (a recording of the screen shows who made it)
+  function mark() {
+    const u = (typeof AUTH !== 'undefined' && AUTH.user) || {};
+    const txt = `${u.name || ''} · ${u.email || ''} · ${new Date().toLocaleDateString()}`;
+    return `<div aria-hidden="true" style="position:absolute;right:10px;top:10px;pointer-events:none;color:rgba(255,255,255,.55);font:600 12px/1.2 system-ui,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.6);max-width:70%;text-align:right;">${e(txt)}</div>`;
+  }
   function adminPlayer(v, kind) {
     const k = akinds(v).includes(kind) ? kind : akinds(v)[0];
     const src = k === 'explain' ? v.explainer : v;
     const two = akinds(v).length > 1;
     const tab = (x, label) => `<button type="button" class="btn-sm ${k === x ? 'btn-sm-primary' : 'btn-sm-outline'}" data-ahvkind="${x}" aria-pressed="${k === x}" style="margin:0;">${e(t(label))}</button>`;
     return `${two ? `<div role="group" aria-label="${e(t('Which video'))}" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;">${tab('explain', 'Explained simply')}${tab('screen', 'Step by step on the screen')}</div>` : ''}<div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">
-      <video id="ahv-video" controls playsinline preload="metadata" poster="${e(src.poster || '')}" style="width:min(760px,100%);aspect-ratio:${k === 'explain' ? '16/9' : '16/10'};background:#0F2640;border-radius:12px;" aria-label="${e(v.title)}"><source src="${e(src.url)}" type="video/mp4"/></video>
+      <div style="position:relative;width:min(760px,100%);" oncontextmenu="return false"><video id="ahv-video" controls controlslist="nodownload noremoteplayback" disablepictureinpicture disableremoteplayback playsinline preload="metadata" poster="${e(src.poster || '')}" style="display:block;width:100%;aspect-ratio:${k === 'explain' ? '16/9' : '16/10'};background:#0F2640;border-radius:12px;" aria-label="${e(v.title)}"><source src="${e(src.url)}" type="video/mp4"/></video>${mark()}</div>
       <div style="flex:1 1 280px;min-width:0;"><h3 style="margin:0 0 4px;color:var(--navy);">${e(v.title)}</h3><div style="color:var(--slate);font-size:13px;margin-bottom:10px;">${e(v.tagline)} · ${e(mins(src.seconds))}</div>
+        ${(src.chapters || []).length ? `<div style="font-weight:700;margin-bottom:6px;">${e(t('Chapters'))}</div><div role="list" style="display:flex;flex-direction:column;gap:4px;margin-bottom:12px;">${src.chapters.map((c, i) => `<button type="button" role="listitem" class="btn-sm btn-sm-ghost" data-ahvt="${Number(c.at) || 0}" style="text-align:left;justify-content:flex-start;min-height:40px;margin:0;"><span style="color:var(--slate);min-width:46px;display:inline-block;">${Math.floor((c.at || 0) / 60)}:${String((c.at || 0) % 60).padStart(2, '0')}</span> ${i + 1}. ${e(c.title)}</button>`).join('')}</div>` : ''}
         <div style="font-weight:700;margin-bottom:6px;">${e(t(k === 'explain' ? 'What it says' : 'Step by step'))}</div><ol style="margin:0;padding-left:20px;line-height:1.6;font-size:14px;">${(src.transcript || []).map(p => `<li>${e(p)}</li>`).join('')}</ol>
-        <button type="button" class="btn-sm btn-sm-outline" id="ahv-back" style="margin-top:12px;">← ${e(t('All admin videos'))}</button></div></div>`;
+        ${typeof window.openAdminManual === 'function' ? `<button type="button" class="btn-sm btn-sm-outline" id="ahv-manual" data-key="${e(v.key)}" style="margin-top:12px;margin-right:8px;display:none;">📘 ${e(t('Read the manual'))}</button>` : ''}<button type="button" class="btn-sm btn-sm-outline" id="ahv-back" style="margin-top:12px;">← ${e(t('All admin videos'))}</button></div></div>`;
   }
-  async function drawAdminVideos() {
+  async function drawAdminVideos(open) {
     const box = document.getElementById('admin-hv-body'); if (!box) return;
     let all;
     try { all = (await apiFetch('GET', '/admin/help-videos')).videos || []; }
@@ -195,9 +202,35 @@
       box.innerHTML = adminPlayer(v, kind);
       box.querySelectorAll('[data-ahvkind]').forEach(b => b.addEventListener('click', () => show(key, b.dataset.ahvkind)));
       document.getElementById('ahv-back').addEventListener('click', () => { box.innerHTML = adminGrid(mine); wireGrid(); });
+      box.querySelectorAll('[data-ahvt]').forEach(x => x.addEventListener('click', () => { const vv = document.getElementById('ahv-video'); if (vv) { vv.currentTime = Number(x.dataset.ahvt) || 0; const p = vv.play(); if (p && p.catch) p.catch(() => {}); } })); // v185: jump to a chapter
+      const mb = document.getElementById('ahv-manual'); // v185: the manual on the same subject, when there is one
+      if (mb && typeof apiFetch === 'function') apiFetch('GET', '/admin/manuals').then(r => { const m = (r.manuals || []).find(x => x.video === v.key); if (m && document.contains(mb)) { mb.style.display = ''; mb.addEventListener('click', () => window.openAdminManual(m.key)); } }).catch(() => {});
       const vid = document.getElementById('ahv-video'); if (vid) { const p = vid.play(); if (p && p.catch) p.catch(() => {}); vid.focus(); }
     };
     box.innerHTML = adminGrid(mine); wireGrid();
+    if (open && mine.some(v => v.key === open)) show(open);
+  }
+  // v184: "Watch how it works" on each Admin page, for that page's team video.
+  let ADM = null, PEND = null;
+  // v185: open Admin → Help videos playing one video (from a page's button, or from its manual)
+  window.openAdminVideo = (key) => { PEND = key; selectAdminSection('helpvideos'); };
+  function adminVideoFor(section) {
+    const keys = adminKeys(), isSuper = !!(typeof AUTH !== 'undefined' && AUTH.user && AUTH.user.isSuperAdmin);
+    const fits = (v) => v.explainer && (v.section === section || (v.sections || []).includes(section)) && (isSuper || keys.has(section));
+    return (ADM || []).find(fits) || null;
+  }
+  async function adminChip(section) {
+    if (section === 'helpvideos') return;
+    if (!ADM) { try { ADM = (await apiFetch('GET', '/admin/help-videos')).videos || []; } catch (x) { return; } }
+    const v = adminVideoFor(section); if (!v) return;
+    const main = document.getElementById('admin-main'); if (!main) return;
+    const head = main.querySelector('.dash-header'); if (!head || main.querySelector('[data-admin-help-chip]')) return;
+    let row = main.querySelector('.help-chip-row'); // v185: shared with "📘 Manual" (admin-manuals.js)
+    if (!row) { row = document.createElement('div'); row.className = 'help-chip-row'; head.insertAdjacentElement('afterend', row); }
+    row.style.display = 'flex'; row.style.flexWrap = 'wrap'; row.style.gap = '0 8px';
+    const b = chip(v.key, () => window.openAdminVideo(v.key)); // opens Admin → Help videos, playing this one
+    delete b.dataset.helpChip; b.dataset.adminHelpChip = v.key;
+    row.insertBefore(b, row.firstChild);
   }
   if (typeof getAdminNavItems === 'function') {
     const baseNav = getAdminNavItems;
@@ -206,7 +239,7 @@
   if (typeof ADMIN_SECTIONS === 'object' && ADMIN_SECTIONS) ADMIN_SECTIONS.helpvideos = () => `<div class="dash-header"><div><div class="dash-title">${e(t('Help videos for the team'))}</div><div class="dash-sub">${e(t('How to do each job in Admin: an animated video that explains it simply, and for some, a recording of the real screens. Only admins can watch these.'))}</div></div></div><div class="panel" id="admin-hv-body">${e(t('Loading…'))}</div>`;
   if (typeof selectAdminSection === 'function') {
     const baseSel = selectAdminSection;
-    selectAdminSection = function (key) { const r = baseSel.apply(this, arguments); if (key === 'helpvideos') drawAdminVideos(); return r; };
+    selectAdminSection = function (key) { const r = baseSel.apply(this, arguments); if (key === 'helpvideos') { const o = PEND; PEND = null; drawAdminVideos(o); } else adminChip(key).catch(() => {}); return r; };
   }
 
   // ── "Watch how it works" where people get stuck ─────────────────────
@@ -216,24 +249,62 @@
     ['#deliveries-body', 'deliveries'], ['#verification-action-area', 'verification'], ['#cart-section-body', 'cart'], ['#cart-body', 'cart'], // (not above a chat: on a phone the chat fills the screen down to the keyboard)
     ['#mkf-title', 'sell', true], ['#gf-name', 'stores', true],
   ];
-  function chip(key) {
+  // v184: every page in the menu that has its own video gets the button under its
+  // heading (Tokens, Job Matches, My Contracts, Earnings, My Bookings, Receipts …).
+  // [the menu key, the video]. Pages above that already have a button are left out.
+  const PAGES = {
+    provider: { overview: ['getready', 'score'], matches: 'matches', contracts: 'contracts', earnings: ['earnings', 'payments'], tokens: 'tokens', portfolio: 'profile', business: 'business', receipts: 'receipts', settings: 'privacy', rides: 'driving', verification: 'verification', messages: 'messages' },
+    customer: { overview: 'findpro', bookings: ['bookings', 'problems'], favorites: 'favorites', payments: ['paycash', 'payments'], receipts: 'receipts', quotes: 'quotes', orders: 'orders', settings: 'privacy', verification: 'verification', saved: 'market', messages: 'messages' },
+  };
+  // Where a page has two videos, each button says which video it plays (titles as in the list).
+  const NAMED = { driving: 'Drive for Trothen', rentals: 'Book a place to stay', hosting: 'Rent out your place' };
+  const TITLES = { getready: 'Get ready to take work', score: 'Your Trothen Score and plan', earnings: 'Earnings and cash out', payments: 'Add Mobile Money', bookings: 'My Bookings: from booking to done', problems: 'Report a problem', paycash: 'Protected or cash: two ways to pay' };
+  function chip(key, go, named) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'btn-sm btn-sm-ghost help-chip'; b.dataset.helpChip = key;
-    b.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;padding:6px 12px;border:1px solid var(--border);border-radius:999px;font-size:14px;font-weight:600;color:var(--teal);min-height:44px;';
-    b.innerHTML = `<span aria-hidden="true">▶</span> ${e(t('Watch how it works'))}`;
-    b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); window.openHelpVideos(key); });
+    b.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;padding:6px 12px;border:1px solid var(--border);border-radius:999px;font-size:14px;font-weight:600;color:var(--teal);min-height:44px;max-width:100%;text-align:left;white-space:normal;';
+    b.innerHTML = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" style="flex:none"><circle cx="8" cy="8" r="8" fill="currentColor"/><path d="M6.3 4.8v6.4L11.2 8z" fill="#fff"/></svg> ${e(t((named && TITLES[key]) || NAMED[key] || 'Watch how it works'))}`; // v185: a drawn icon (an emoji doesn't draw the same everywhere)
+    b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (go) go(); else window.openHelpVideos(key); });
     return b;
   }
+  function put(host, key) {
+    const prev = host.previousElementSibling;
+    if (prev && prev.dataset && prev.dataset.helpChip) { if (prev.dataset.helpChip === key) return; prev.remove(); } // the page changed (Rentals → Hosting)
+    host.parentNode.insertBefore(chip(key), host);
+  }
+  function page() {
+    const r = role(); if (r !== 'provider' && r !== 'customer') return;
+    const main = document.getElementById(r + '-main'); if (!main) return;
+    const nav = document.querySelector(`#${r}-nav .dash-nav-item.active`);
+    const m = nav && /\('([a-z0-9-]+)'\)/.exec(nav.getAttribute('onclick') || '');
+    const want = m ? [].concat(PAGES[r][m[1]] || []).filter(k => !(k === 'messages' && !wide())) : []; // on a phone the chat fills the screen down to the keyboard
+    // v193: a row left from the page before (Home's "Find a pro" button stayed on Rides, so Rides showed two buttons)
+    const stale = main.querySelector(':scope > .help-chip-row');
+    if (stale && [...stale.querySelectorAll('[data-help-chip]')].some(b => !want.includes(b.dataset.helpChip))) stale.remove();
+    if (!want.length || want.every(k => main.querySelector(`[data-help-chip="${k}"]`))) return;
+    const head = main.querySelector(':scope > .dash-header'); if (!head) return;
+    const old = main.querySelector(':scope > .help-chip-row'); if (old) old.remove();
+    const box = document.createElement('div'); box.className = 'help-chip-row';
+    box.style.cssText = 'display:flex;flex-wrap:wrap;gap:0 8px;';
+    want.filter(k => !main.querySelector(`[data-help-chip="${k}"]`)).forEach(k => box.appendChild(chip(k, null, want.length > 1)));
+    head.insertAdjacentElement('afterend', box);
+  }
+  // v184: videos that belong to a screen, not a menu page: creating an account, and getting help.
+  function inside(el, key) { if (!el || el.querySelector(`[data-help-chip="${key}"]`)) return; el.insertBefore(chip(key), el.firstChild); }
   function place() {
-    if (role() === 'admin') return; // admins have their own videos, in Admin → Help videos
+    if (role() === 'admin') { document.querySelectorAll('[data-help-chip]').forEach(b => b.remove()); return; } // admins have their own videos, in Admin → Help videos
     for (const [sel, key, inField] of SPOTS) {
       const el = document.querySelector(sel); if (!el) continue;
-      const host = inField ? (el.closest('.form-group') || el) : el;
-      const prev = host.previousElementSibling;
-      if (prev && prev.dataset && prev.dataset.helpChip === key) continue;
-      host.parentNode.insertBefore(chip(key), host);
+      put(inField ? (el.closest('.form-group') || el) : el, key);
     }
+    const rt = document.getElementById('rt-body'); // v184: Rentals, inside the Market
+    if (rt) put(rt, (window.RENTALS && window.RENTALS.part === 'hosting') ? 'hosting' : 'rentals');
+    page();
+    if (!role()) inside(document.getElementById('auth-role-picker'), 'accounts'); // shown with the sign-up form only
+    const cp = document.getElementById('contact-form-panel'); if (cp && cp.parentNode) put(cp, 'support');
   }
+  // Every video a button leads to (the tests check that none is left without one).
+  window.helpVideoLinks = () => [...new Set([...SPOTS.map(x => x[1]), ...Object.values(PAGES).flatMap(o => Object.values(o).flat()), 'rentals', 'hosting', 'accounts', 'support'])];
   let queued = false;
   const later = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; try { place(); } catch (x) {} }); };
   if (typeof MutationObserver === 'function') new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true });

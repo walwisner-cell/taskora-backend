@@ -103,6 +103,7 @@ const ROUTES = [
   ['GET', '/admin/contact-submissions', 'contact', 'view'],
   ['PATCH', '/admin/contact-submissions/:id/status', 'contact', 'status'],
   ['GET', '/admin/careers-inquiries', 'careers', 'view'],
+  ['GET', '/admin/careers-inquiries/:id/resume', 'careers', 'view'], // v190
   ['PATCH', '/admin/careers-inquiries/:id/status', 'careers', 'status'],
   ['GET', '/admin/promotions', 'promotions', 'view'],
   ['POST', '/admin/promotions/image', 'promotions', 'create'],
@@ -169,6 +170,8 @@ const ALWAYS = [
   ['GET', '/admin/permission-areas'],
   ['POST', '/admin/announcements/:id/acknowledge'],
   ['GET', '/admin/help-videos'], // v178: the admin help videos (each admin sees those for the parts they can open)
+  ['GET', '/admin/manuals'], // v185: the team's manuals (the route itself gives each admin those for the parts they can open)
+  ['GET', '/admin/manuals/:key'],
 ].map(([m, p]) => [m, P(p)]);
 
 const isCustom = (u) => !!(u && u.role === 'admin' && !u.isSuperAdmin && u.adminDepartment === 'custom');
@@ -239,7 +242,7 @@ async function customAdminGate(req, res, next) {
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) return next(); // the route's own requireAuth answers
   let payload;
-  try { payload = jwt.verify(token, require('./auth').JWT_SECRET); } catch (e) { return next(); }
+  try { payload = jwt.verify(token, require('./auth').JWT_SECRET, { algorithms: ['HS256'] }); } catch (e) { return next(); }
   if (!payload || payload.role !== 'admin') return next();
   let u;
   try { u = await require('./db').find('users', x => x.id === payload.sub); } catch (e) { return next(); }

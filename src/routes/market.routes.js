@@ -243,10 +243,12 @@ async function readListing(b, me, existing) {
   const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
   if (!existing || has('title')) {
     if (!isNonEmptyString(b.title, { min: 3, max: 80 })) return { error: 'Give the item a title of 3 to 80 characters' };
+    { const r = require('../validators').cleanText(b.title, { label: 'The title', min: 3, max: 80 }); if (r.error) return { error: r.error }; } // v187
     out.title = b.title.trim();
   }
   if (!existing || has('description')) {
     if (b.description && !isNonEmptyString(b.description, { max: 1000 })) return { error: 'The description must be under 1,000 characters' };
+    if (b.description) { const r = require('../validators').cleanText(b.description, { label: 'The description', min: 5, max: 1000, multiline: true }); if (r.error) return { error: r.error }; } // v187
     out.description = b.description ? String(b.description).trim() : '';
   }
   if (!existing || has('category')) {
@@ -266,6 +268,7 @@ async function readListing(b, me, existing) {
     const currencies = await store.currenciesFor(me);
     const code = has('currency') ? b.currency : (existing ? existing.currency : 'USD');
     if (!currencies.some(c => c.code === code)) return { error: `The price can be in ${currencies.map(c => c.code).join(' or ')}` };
+    if (has('price') && (typeof b.price === 'boolean' || (b.price !== null && typeof b.price === 'object'))) return { error: 'Enter the price as a number' }; // v187
     const price = Number(has('price') ? b.price : existing.price);
     const cur = currencies.find(c => c.code === code);
     const usd = code === 'USD' ? price : store.usdFromLocal(price, cur.rate);
@@ -281,6 +284,7 @@ async function readListing(b, me, existing) {
   }
   if (!existing || has('pickupPlace')) {
     if (b.pickupPlace && !isNonEmptyString(b.pickupPlace, { max: 120 })) return { error: 'The pick-up area must be under 120 characters' };
+    if (b.pickupPlace) { const r = require('../validators').cleanText(b.pickupPlace, { label: 'The pick-up area', min: 2, max: 120 }); if (r.error) return { error: r.error }; } // v187
     out.pickupPlace = b.pickupPlace ? String(b.pickupPlace).trim() : '';
   }
   if (has('pickupLocation')) {
@@ -551,6 +555,7 @@ router.post('/market/orders/:id/review', requireAuth, writeLimiter, async (req, 
   const stars = Number((req.body || {}).stars), text = String((req.body || {}).text || '').trim();
   if (!Number.isInteger(stars) || stars < 1 || stars > 5) return res.status(400).json({ error: 'Choose 1 to 5 stars' });
   if (text.length > 500) return res.status(400).json({ error: 'Keep the review under 500 characters' });
+  { const r = require('../validators').cleanText(text, { label: 'Your review', min: 3, max: 500, optional: true, multiline: true }); if (r.error) return res.status(400).json({ error: r.error }); } // v187: words, not only symbols or emoji
   const me = await db.find('users', u => u.id === req.user.sub);
   const review = { id: `mr_${nanoid(10)}`, orderId: order.id, sellerId: order.providerId, buyerId: me.id, buyerName: firstAndInitial(me.name), stars, text, listingId: order.marketListingId || null, createdAt: new Date().toISOString() };
   await db.insert('marketReviews', review);

@@ -4,6 +4,17 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <title>Trothen: local pros you can check before you hire</title>
+<meta name="description" content="Find local pros whose government ID Trothen has checked. Agree the price in writing, and your payment is held until the job is done."/>
+<link rel="canonical" href="https://trothenpro.com/"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="Trothen"/>
+<meta property="og:title" content="Trothen: local pros you can check before you hire"/>
+<meta property="og:description" content="Find local pros whose government ID Trothen has checked. Agree the price in writing, and your payment is held until the job is done."/>
+<meta property="og:url" content="https://trothenpro.com/"/>
+<meta property="og:image" content="https://trothenpro.com/icon-512.png"/>
+<meta property="og:image:width" content="512"/>
+<meta property="og:image:height" content="512"/>
+<meta name="twitter:card" content="summary"/>
 <link rel="manifest" href="/manifest.json"/>
 <meta name="theme-color" content="#0F2640"/>
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png"/>
@@ -435,7 +446,7 @@
   .dash-nav-item { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:6px; font-size:14px; color:rgba(255,255,255,.62); cursor:pointer; font-weight:500; white-space:nowrap; border-left:2px solid transparent; }
   .dash-nav-item:hover { background:rgba(255,255,255,.06); color:#fff; }
   .dash-nav-item.active { background:rgba(176,138,62,.16); color:#E7D3A1; font-weight:600; border-left:2px solid var(--gold); }
-  .dash-main { flex:1; padding:32px; max-width:1200px; width:100%; background:var(--offwhite); }
+  .dash-main { flex:1; padding:32px 32px 96px; max-width:1200px; width:100%; background:var(--offwhite); } /* v186: room under the chat button, so the last button on a page is never hidden behind it */
   .dash-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:22px; flex-wrap:wrap; gap:12px; }
   .dash-title { font-family:var(--font-display); font-size:25px; font-weight:600; color:var(--navy); }
   .dash-sub { color:var(--slate); font-size:14px; margin-top:4px; }
@@ -3175,6 +3186,7 @@
     <div class="modal-body" style="padding-top:28px;">
       <div id="confirm-dialog-message" style="font-size:14.5px;color:var(--navy);line-height:1.6;"></div>
       <textarea id="confirm-dialog-textinput" class="form-input" rows="3" style="display:none;margin-top:14px;resize:vertical;" placeholder="Type the reason here..."></textarea>
+      <input id="confirm-dialog-password" type="password" class="form-input" autocomplete="current-password" aria-label="Current password" style="display:none;margin-top:14px;" maxlength="200">
       <div id="confirm-dialog-textinput-error" style="display:none;color:#C1554D;font-size:13px;margin-top:6px;">A reason is required.</div>
     </div>
     <div class="modal-footer" style="display:flex;gap:10px;padding:0 24px 24px;">
@@ -3743,10 +3755,10 @@
     <button type="button" class="btn-solid" onclick="document.getElementById('install-help').hidden=true" data-i18n="install_ok">Got it</button>
   </div>
 </div>
-<script src="/app/trothen.js?v=965b26f12c" onerror="document.body.insertAdjacentHTML('afterbegin','<div style=&quot;padding:16px;background:#FBF3E4;color:#5C4A12;font:16px sans-serif;text-align:center;&quot;>Trothen is being updated. Please refresh this page in a minute.</div>')"></script>
+<script src="/app/trothen.js?v=6797d0aed4" onerror="document.body.insertAdjacentHTML('afterbegin','<div style=&quot;padding:16px;background:#FBF3E4;color:#5C4A12;font:16px sans-serif;text-align:center;&quot;>Trothen is being updated. Please refresh this page in a minute.</div>')"></script>
 <script src="/app/search-core.js?v=96027037a1"></script>
 <script src="/app/search-ui.js?v=9de633fff3"></script>
-<script src="/app/rides.js?v=2317890616"></script>
+<script src="/app/rides.js?v=04ab404800"></script>
 <script src="/app/tokens.js?v=5697c68ad9"></script>
 <script src="/app/payways.js?v=c511fb7f53"></script>
 <script src="/app/review.js?v=86c2ff86bf"></script>
@@ -3761,7 +3773,8 @@
 <script src="/app/callhealth.js?v=04d5713002"></script>
 <script src="/app/teams.js?v=0a22b63b77"></script>
 <script src="/app/voice.js?v=7554f61733"></script>
-<script src="/app/help-videos.js?v=d02f85b66d"></script>
+<script src="/app/help-videos.js?v=46fd0980ca"></script>
+<script src="/app/admin-manuals.js?v=0c592084a2"></script>
 <script src="/app/specs.js?v=cbeea65ade"></script>
 <script src="/app/market.js?v=145fdfd0e8"></script>
 <script src="/app/market-admin.js?v=55084b907b"></script>
@@ -3778,9 +3791,11 @@
 <script src="/app/price-units.js?v=1d2df9e851"></script>
 <script src="/app/payout-details.js?v=f2e785bbae"></script>
 <script src="/app/paymethods.js?v=497f245785"></script>
-<script src="/app/maps.js?v=c36ded95ec"></script>
+<script src="/app/maps.js?v=4cf8046e21"></script>
 <script src="/app/checks.js?v=83eacc00ae"></script>
-<script src="/app/polish.js?v=7ed5bc4aca"></script>
+<script src="/app/polish.js?v=1b1bf4b33f"></script>
+<script src="/app/skin.js?v=fcb5cff38c"></script>
+<script src="/app/validate.js?v=b26b09c6b5"></script>
 <script src="/app/a11y.js?v=7a13a5f443"></script>
 <script src="/app/es-v152.js?v=0d10554e19"></script>
 <script src="/app/mobile.js?v=d4850238eb"></script>

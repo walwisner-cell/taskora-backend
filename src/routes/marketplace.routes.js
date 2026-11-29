@@ -531,9 +531,14 @@ router.get('/me/readiness', requireAuth, async (req, res) => {
 //  - or MAP_TILE_URL (+ MAP_TILE_ATTRIBUTION) for any other provider;
 //  - otherwise OpenStreetMap's own tiles, with a satellite view from Esri.
 // GET /api/geo/map-credit?zoom=&n=&s=&e=&w= — v166: Google's copyright line for the part of the map shown.
-router.get('/geo/map-credit', async (req, res) => {
+// v194: public (the map's copyright line), so it is throttled and checked: nobody can make Trothen call
+// Google thousands of times by asking for made-up map views.
+const mapCreditLimiter = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many map requests. Please wait a moment.' } });
+router.get('/geo/map-credit', mapCreditLimiter, async (req, res) => {
   const q = req.query, nums = ['zoom', 'n', 's', 'e', 'w'].map(k => Number(q[k]));
   if (nums.some(n => !Number.isFinite(n))) return res.status(400).json({ error: 'Bad map view' });
+  const [z, n, so, ea, we] = nums;
+  if (z < 0 || z > 22 || Math.abs(n) > 90 || Math.abs(so) > 90 || Math.abs(ea) > 180 || Math.abs(we) > 180 || n < so) return res.status(400).json({ error: 'Bad map view' });
   const text = await require('../google-maps').viewportCredit(Math.round(nums[0]), ...nums.slice(1));
   res.set('Cache-Control', 'public, max-age=3600');
   res.json({ credit: text || '' });
@@ -545,7 +550,7 @@ router.get('/geo/map-config', async (req, res) => {
     if (g) {
       const osmFallback = { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' };
       res.set('Cache-Control', 'private, max-age=3600');
-      return res.json({ provider: 'google', street: g.street, satellite: g.satellite || g.street, fallback: osmFallback, routing: true });
+      return res.json({ provider: 'google', street: g.street, satellite: g.satellite || g.street, quiet: g.quiet || g.street, fallback: osmFallback, routing: true });
     }
   } catch (e) { /* the maps below */ }
   const mb = (process.env.MAPBOX_TOKEN || '').trim();
@@ -558,7 +563,10 @@ router.get('/geo/map-config', async (req, res) => {
     labels: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', maxZoom: 19, maxNativeZoom: 18 },
   };
   res.set('Cache-Control', 'public, max-age=3600');
-  res.json({ provider: mb ? 'mapbox' : process.env.MAP_TILE_URL ? 'custom' : 'openstreetmap', street, satellite, fallback: osm, routing: require('../road-route').routingOn() });
+  // v193: the quiet street map for rides and deliveries (see google-maps.js). Mapbox has its own light
+  // style; MAP_TILE_URL_QUIET can name another provider's; otherwise the usual streets, shown in soft greys.
+  const quiet = mb ? mbLayer('light-v11') : process.env.MAP_TILE_URL_QUIET ? { url: process.env.MAP_TILE_URL_QUIET, maxZoom: 19, attribution: process.env.MAP_TILE_ATTRIBUTION || osm.attribution } : { ...street, soften: true };
+  res.json({ provider: mb ? 'mapbox' : process.env.MAP_TILE_URL ? 'custom' : 'openstreetmap', street, satellite, quiet, fallback: osm, routing: require('../road-route').routingOn() });
 });
 // v148: the road between two points, to draw on the map.
 const routeLimiter = require('express-rate-limit')({ windowMs: 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many route requests. Please wait a moment.' } });
@@ -1052,6 +1060,7 @@ function readJobLocation(body) {
   const lm = body && body.landmark;
   if (lm !== undefined && lm !== null && String(lm).trim() !== '') {
     if (typeof lm !== 'string' || lm.trim().length > 200) { out.error = 'The landmark note must be under 200 characters'; return out; }
+    { const r = require('../validators').cleanText(lm, { label: 'The landmark', min: 3, max: 200 }); if (r.error) { out.error = r.error; return out; } } // v187: words, not symbols
     out.landmark = lm.trim();
   }
   return out;
@@ -1084,6 +1093,8 @@ router.post('/jobs', requireAuth, requireRole('customer'), requireCurrentTerms, 
   }
   const preferredDate = typeof (req.body || {}).preferredDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.preferredDate) ? req.body.preferredDate : null;
   const preferredTime = typeof (req.body || {}).preferredTime === 'string' ? req.body.preferredTime.trim().slice(0, 20) || null : null;
+  if (preferredTime) { const why = require('../booking-rules').timeError(preferredTime, 'The time you would like'); if (why) return res.status(400).json({ error: why }); } // v187
+  if ((req.body || {}).preferredDate) { const why = require('../validators').dateError(req.body.preferredDate, { label: 'The date you would like it done', notPast: true, maxYearsAhead: 1 }); if (why) return res.status(400).json({ error: why }); } // v187
   const jobWhere = readJobLocation(req.body); // v92
   if (jobWhere.error) return res.status(400).json({ error: jobWhere.error });
   // v128: a job must say where it is. Without a pin or at least a landmark,
@@ -1132,6 +1143,10 @@ router.post('/jobs', requireAuth, requireRole('customer'), requireCurrentTerms, 
   // real demand for a new category is visible instead of silently lost.
   if (budget && !isNonEmptyString(budget, { max: 40 })) {
     return res.status(400).json({ error: 'Budget must be under 40 characters' });
+  }
+  // v187: a budget has a number in it ("$50", "LD 5,000", "50-80"), never a minus sign or only words
+  if (budget && (typeof budget !== 'string' || !/\d/.test(budget) || /(^|[^\d])-\s*\d/.test(budget.replace(/\d\s*-\s*\d/g, '0')) || !/^[\p{L}\p{N}\p{Sc}\s.,\-–/]+$/u.test(budget))) {
+    return res.status(400).json({ error: 'Budget: write an amount, like 50, $50 or 50-80.' });
   }
   // v144: when, materials and a structured price (src/job-details.js)
   const details = await require('../job-details').readJobDetails(req.body, customer);
@@ -1918,6 +1933,7 @@ router.post('/contracts', requireAuth, requireRole('customer'), requireCurrentTe
   const rules = require('../booking-rules');
   const dateError = rules.bookingDateError(date);
   if (dateError) return res.status(400).json({ error: dateError });
+  { const why = rules.timeError(time, 'The time of the job'); if (why) return res.status(400).json({ error: why }); } // v187: "25:00" was saved
   const timeHM = rules.clockHM(time); // a clock time becomes "HH:MM"; "Morning" stays as words (v159 review)
   const provider = await db.find('users', u => u.id === providerId && u.role === 'provider');
   if (!provider) return res.status(404).json({ error: 'Provider not found' });
@@ -2841,6 +2857,7 @@ router.post('/reviews', requireAuth, requireRole('customer'), async (req, res) =
     ['text', isNonEmptyString(text, { min: 5, max: 500 }), 'Review must be between 5 and 500 characters'],
   ]);
   if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  { const r = require('../validators').cleanText(text, { label: 'Your review', min: 3, max: 500, multiline: true }); if (r.error) return res.status(400).json({ error: r.error }); } // v187: words, not only symbols or emoji
   if (trusted !== undefined && trusted !== null && typeof trusted !== 'boolean') {
     return res.status(400).json({ error: 'trusted must be true, false, or omitted' });
   }
@@ -2900,6 +2917,7 @@ router.post('/disputes', requireAuth, disputeLimiter, async (req, res) => {
     ['reason', isNonEmptyString(reason, { min: 10, max: 500 }), 'Describe the issue in at least 10 characters'],
   ]);
   if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  { const r = require('../validators').cleanText(reason, { label: 'What went wrong', min: 10, max: 500, words: true, multiline: true }); if (r.error) return res.status(400).json({ error: r.error }); } // v187: in words
 
   const contract = await db.find('contracts', c =>
     c.id === contractId && (c.customerId === req.user.sub || c.providerId === req.user.sub)
@@ -3054,7 +3072,7 @@ router.get('/disputes/:id/evidence/:evidenceId/file', requireAuth, async (req, r
   // from what was recorded at upload, limited to the three allowed kinds.
   let buf;
   try { buf = require('../file-crypto').readPossiblyEncrypted(filePath); }
-  catch (e) { return res.status(500).json({ error: e.message }); }
+  catch (e) { console.error('[private-file] could not open:', e.message); return res.status(500).json({ error: 'This file could not be opened. Please try again, or contact support.' }); }
   const type = ['image/jpeg', 'image/png', 'application/pdf'].includes(record.mimeType) ? record.mimeType : 'application/octet-stream';
   res.set('Cache-Control', 'no-store, private');
   res.set('X-Content-Type-Options', 'nosniff');

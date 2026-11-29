@@ -290,7 +290,20 @@ async function finishPaymentNow(e, c, { receipt, amountReceived, confirmedBy, co
 }
 
 // v125: Stripe says a Checkout page was paid. Safe to call more than once.
+// v192: Stripe's webhook and the customer's return page can arrive at the same moment; the same
+// card payment is recorded once, never twice (no double notifications or double receipts).
+const cardSessionsInFlight = new Set();
 async function confirmCardSession(session) {
+  const key = session && session.id;
+  if (!key) return { ok: false, status: 'unpaid' };
+  if (cardSessionsInFlight.has(key)) { // the other one is recording it: wait for it to finish (10 seconds at most)
+    for (let i = 0; i < 50 && cardSessionsInFlight.has(key); i++) await new Promise(r => setTimeout(r, 200));
+    return { ok: true, status: 'already' };
+  }
+  cardSessionsInFlight.add(key);
+  try { return await confirmCardSessionNow(session); } finally { cardSessionsInFlight.delete(key); }
+}
+async function confirmCardSessionNow(session) {
   if (!session || session.payment_status !== 'paid') return { ok: false, status: 'unpaid' };
   const escrowId = session.metadata && session.metadata.escrowId;
   // Trothen's own payment record (named on the Stripe page) first; the page id only as a fallback.

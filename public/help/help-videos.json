@@ -351,7 +351,7 @@
   "title": "Book a ride",
   "tagline": "A motorbike, keke, car or van, with the fare in L$ before you book",
   "audience": "all",
-  "seconds": 109,
+  "seconds": 156,
   "transcript": [
    "In this video, you will book a ride: a motorbike, a keke, a car or a van. You see the fare before you book.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -374,7 +374,7 @@
   "topic": "Rides",
   "computer": {
    "file": "help-rides-computer",
-   "seconds": 102,
+   "seconds": 118,
    "transcript": [
     "In this video, you will book a ride: a motorbike, a keke, a car or a van. You see the fare before you book.",
     "Click Rides in the menu on the left.",

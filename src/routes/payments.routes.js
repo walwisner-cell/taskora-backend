@@ -107,9 +107,9 @@ router.post('/payment-methods', requireAuth, async (req, res) => {
 
   if (methodType === 'card') {
     const errors = validate([
-      ['cardNumber', isNonEmptyString(cardNumber, { min: 4 }), 'Enter a card number (any digits. This is test mode)'],
+      ['cardNumber', require('../validators').isValidCardNumber(cardNumber), 'Enter the card number exactly as it is on the card (12 to 19 digits). Check for a mistyped digit.'], // v187: Luhn check (ISO/IEC 7812); test cards like 4242 4242 4242 4242 still work
       ['expiry', isValidCardExpiry(expiry), 'Enter a valid, non-expired expiry date in MM/YY format'],
-      ['nameOnCard', isNonEmptyString(nameOnCard, { min: 2 }), 'Enter the name on the card'],
+      ['nameOnCard', !require('../validators').cleanBusinessName(nameOnCard, { max: 80 }).error, 'Enter the name on the card, as it is printed on it'],
       ['billingAddress', isNonEmptyString(billingAddress, { min: 3, max: 200 }), 'Enter the billing address'],
       ['billingZip', isValidPostalCode(billingZip, accountHolder && accountHolder.country), postalCodeErrorMessage(accountHolder && accountHolder.country)],
     ]);
@@ -760,12 +760,13 @@ router.post('/contracts/:id/scope-change-request', requireAuth, requireRole('pro
   if (contract.status !== 'active') return res.status(400).json({ error: `This booking is ${contract.status}: additional requests only apply to active jobs` });
 
   const { amount, reason } = req.body || {};
-  if (typeof amount !== 'number' || amount <= 0 || amount > contract.amount * 5) {
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0.01 || amount > contract.amount * 5) { // v187: at least 0.01
     return res.status(400).json({ error: 'Enter a positive additional amount (and a realistic one: under 5x the original job price)' });
   }
   if (!isNonEmptyString(reason, { min: 10, max: 500 })) {
     return res.status(400).json({ error: 'Explain what changed about the job (at least 10 characters). The customer needs a real reason to approve this' });
   }
+  { const r = require('../validators').cleanText(reason, { label: 'What changed about the job', min: 10, max: 500, words: true, multiline: true }); if (r.error) return res.status(400).json({ error: r.error }); } // v187
 
   // v157: where the customer really paid (card, code or wallet), the extra is paid the same way once approved (src/top-ups.js)
   if (await require('../top-ups').pendingExtra(contract.id)) return res.status(400).json({ error: 'Extra work on this job is waiting for the customer\'s payment. Wait for that first.' });
@@ -1468,7 +1469,8 @@ router.get('/escrow/summary', requireAuth, requireRole('admin'), async (req, res
   // v119: commission pros paid from tokens on cash jobs (net of any given back)
   const cashLines = await db.filter('tokenLedger', l => l.refKind === 'cashjob');
   const cashJobCommission = Math.round(-cashLines.reduce((s, l) => s + (Number(l.tokens) || 0), 0) * 100) / 100;
-  res.json({ held, released, count: all.length, commissionRevenue, serviceFeeRevenue, cashJobCommission });
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100; // v189: sums of cents are rounded to cents (0.1 + 0.2 is not 0.30000000000000004 dollars)
+  res.json({ held: r2(held), released: r2(released), count: all.length, commissionRevenue: r2(commissionRevenue), serviceFeeRevenue, cashJobCommission });
 });
 
 // GET /api/admin/financial-by-region — a real, per-city breakdown of escrow
@@ -1569,7 +1571,9 @@ router.get('/admin/financial-by-region', requireAuth, requireRole('admin'), asyn
     transactionCount: acc.transactionCount + r.transactionCount,
   }), { held: 0, released: 0, commissionRevenue: 0, serviceFeeRevenue: 0, transactionCount: 0 });
   total.avgTransaction = total.transactionCount > 0 ? Math.round(((total.held + total.released) / total.transactionCount) * 100) / 100 : 0;
-
+  // v189: every money figure rounded to cents
+  const cents = (o) => { for (const k of ['held', 'released', 'commissionRevenue', 'serviceFeeRevenue']) o[k] = Math.round((Number(o[k]) || 0) * 100) / 100; return o; };
+  regions.forEach(cents); cents(total);
   res.json({ regions, total });
 });
 

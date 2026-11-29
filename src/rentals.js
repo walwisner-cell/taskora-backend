@@ -100,7 +100,9 @@ async function localOf(usd, person) {
 // ── reading a listing from the form ────────────────────────────────────
 function readPrice(raw, label, currencies, required) {
   if (raw === undefined || raw === null || raw === '') return required ? { error: `Enter the price ${label}` } : { value: null };
-  const price = Number(raw.price !== undefined ? raw.price : raw);
+  const rawPrice = raw.price !== undefined ? raw.price : raw;
+  if (typeof rawPrice === 'boolean' || (typeof rawPrice === 'object' && rawPrice !== null)) return { error: `Enter the price ${label} as a number` }; // v187
+  const price = Number(rawPrice);
   const code = raw.currency || 'USD';
   const cur = currencies.find(c => c.code === code);
   if (!cur) return { error: `The price can be in ${currencies.map(c => c.code).join(' or ')}` };
@@ -113,12 +115,13 @@ async function readListing(b, me, existing) {
   const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
   const need = (k) => !existing || has(k);
   const out = {};
-  const text = (k, min, max, msg) => { const v = String(b[k] == null ? '' : b[k]).trim(); if (v.length < min || v.length > max) return msg; out[k] = v; return null; };
+  // v187: plain text with real words (not symbols, emoji or code); the same rules as everywhere else
+  const text = (k, min, max, msg) => { if (b[k] != null && typeof b[k] !== 'string') return msg; const v = String(b[k] == null ? '' : b[k]).trim(); if (v.length < min || v.length > max) return msg; const r = require('./validators').cleanText(v, { min, max, multiline: k === 'description' }); if (r.error) return msg.split(':')[0].split(',')[0] + ': ' + r.error.replace(/^This field:? ?/, ''); out[k] = r.value; return null; };
   let err;
   if (need('title') && (err = text('title', 5, 80, 'Give the place a title of 5 to 80 characters, for example "2-bedroom apartment in Sinkor"'))) return { error: err };
   if (need('description') && (err = text('description', 30, 3000, 'Describe the place in 30 to 3,000 characters: the rooms, the area, and what is nearby'))) return { error: err };
   if (need('propertyType')) { if (!PROPERTY_TYPES[b.propertyType]) return { error: 'Choose what kind of place it is' }; out.propertyType = b.propertyType; }
-  const int = (k, lo, hi, msg) => { const n = Number(b[k]); if (!Number.isInteger(n) || n < lo || n > hi) return msg; out[k] = n; return null; };
+  const int = (k, lo, hi, msg) => { if (typeof b[k] === 'boolean' || b[k] === null || b[k] === '') return msg; const n = Number(b[k]); if (!Number.isInteger(n) || n < lo || n > hi) return msg; out[k] = n; return null; }; // v187: true/false or blank is not a number
   if (need('bedrooms') && (err = int('bedrooms', 0, 20, 'Enter the number of bedrooms, from 0 (a studio) to 20'))) return { error: err };
   if (need('bathrooms') && (err = int('bathrooms', 0, 20, 'Enter the number of bathrooms, from 0 to 20'))) return { error: err };
   if (need('maxGuests') && (err = int('maxGuests', 1, 30, 'Enter how many people can stay, from 1 to 30'))) return { error: err };
@@ -127,13 +130,14 @@ async function readListing(b, me, existing) {
     if (list.some(a => !AMENITIES[a])) return { error: 'Choose what the place has from the list' };
     out.amenities = list;
   }
-  if (need('rules')) { const v = String(b.rules || '').trim(); if (v.length > 1000) return { error: 'Keep the house rules under 1,000 characters' }; out.rules = v; }
+  if (need('rules')) { const v = String(b.rules || '').trim(); if (v.length > 1000) return { error: 'Keep the house rules under 1,000 characters' }; if (v) { const r = require('./validators').cleanText(v, { label: 'The house rules', max: 1000, multiline: true }); if (r.error) return { error: r.error }; } out.rules = v; }
   if (need('community') && (err = text('community', 2, 80, 'Enter the community or area, for example "Sinkor" or "Paynesville, ELWA Junction"'))) return { error: err };
   if (need('city')) { const v = String(b.city || me.city || '').trim(); if (v.length < 2 || v.length > 60) return { error: 'Enter the city or town' }; out.city = v; }
   if (need('address') && (err = text('address', 5, 200, 'Enter the full address or clear directions. Only guests whose booking you accept see it.'))) return { error: err };
   if (has('location')) {
     const { isValidCoordinate } = require('./geo-distance');
     const p = b.location;
+    if (p && !(isValidCoordinate(p.latitude, p.longitude) && !(p.latitude === 0 && p.longitude === 0))) return { error: 'The map pin is not a real place. Put the pin on the place again.' }; // v187: refused, not dropped
     out.location = p && isValidCoordinate(p.latitude, p.longitude) && !(p.latitude === 0 && p.longitude === 0) ? { latitude: Math.round(p.latitude * 1e6) / 1e6, longitude: Math.round(p.longitude * 1e6) / 1e6 } : null;
   }
   if (need('photoUrls')) {
@@ -150,6 +154,9 @@ async function readListing(b, me, existing) {
       const s = b.stay;
       const p = readPrice(s.price === undefined ? null : { price: s.price, currency: s.currency }, 'per night', currencies, true); if (p.error) return { error: p.error };
       const c = s.cleaningFee ? readPrice({ price: s.cleaningFee, currency: s.currency }, 'for cleaning', currencies, false) : { value: null }; if (c.error) return { error: c.error };
+      if ([s.minNights, s.maxNights].some(v => typeof v === 'boolean')) return { error: 'The shortest and longest stay are numbers of nights' };
+      // v187: check-in and check-out times must be real clock times (25:00 was quietly replaced)
+      for (const [v, lbl] of [[s.checkInFrom, 'Check-in from'], [s.checkOutBy, 'Check-out by']]) if (v != null && v !== '' && !require('./validators').isRealTime(String(v))) return { error: `${lbl}: choose a time like 14:00.` };
       const minN = Number(s.minNights || 1), maxN = Number(s.maxNights || 30);
       if (!Number.isInteger(minN) || minN < 1 || minN > 30) return { error: 'The shortest stay must be 1 to 30 nights' };
       if (!Number.isInteger(maxN) || maxN < minN || maxN > LIMITS.maxNights) return { error: `The longest stay must be from the shortest stay up to ${LIMITS.maxNights} nights` };

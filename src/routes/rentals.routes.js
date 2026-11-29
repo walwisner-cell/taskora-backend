@@ -392,6 +392,7 @@ router.post('/rentals/bookings/:id/review', requireAuth, writeLimiter, async (re
   const stars = Number((req.body || {}).stars), text = String((req.body || {}).text || '').trim();
   if (!Number.isInteger(stars) || stars < 1 || stars > 5) return res.status(400).json({ error: 'Choose 1 to 5 stars' });
   if (text.length > 1000) return res.status(400).json({ error: 'Keep the review under 1,000 characters' });
+  { const r = require('../validators').cleanText(text, { label: 'Your review', min: 3, max: 1000, optional: true, multiline: true }); if (r.error) return res.status(400).json({ error: r.error }); } // v187: words, not only symbols or emoji
   const me = await db.find('users', u => u.id === req.user.sub);
   await db.insert('rentalReviews', { id: `rr_${nanoid(10)}`, listingId: c.rental.listingId, bookingId: c.id, guestId: me.id, guestName: firstAndInitial(me.name), hostId: c.providerId, stars, text, createdAt: new Date().toISOString() });
   await db.update('contracts', c.id, { rental: { ...c.rental, reviewed: true } });

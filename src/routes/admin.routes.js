@@ -48,6 +48,30 @@ router.get('/help-videos', async (req, res) => {
   res.json({ videos: hm.adminList().map(v => ({ ...v, ...link(v.file || (v.explainer && v.explainer.file)), explainer: v.explainer && v.explainer.file ? { ...v.explainer, ...link(v.explainer.file) } : undefined })) });
 });
 
+// v185: the manuals for the team (src/admin-manuals.js). Sent as a page to read
+// in Admin, never as a file: not kept by the browser, and each opening logged.
+// A custom admin gets the manuals for the parts of Admin they can open.
+function manualAllowed(u, m) {
+  const P = require('../admin-permissions');
+  if (!P.isCustom(u)) return true; // super admins and the fixed teams (their menu shows their parts)
+  const known = m.sections.filter(s => P.AREA_KEYS.includes(s));
+  return !known.length || known.some(s => P.adminCan(u, s, 'view'));
+}
+router.get('/manuals', async (req, res) => {
+  res.set('Cache-Control', 'no-store'); res.set('X-Robots-Tag', 'noindex');
+  const u = await me(req); if (!u || u.active === false) return res.status(403).json({ error: 'Not allowed' });
+  res.json({ manuals: require('../admin-manuals').list().filter(m => manualAllowed(u, m)) });
+});
+router.get('/manuals/:key', async (req, res) => {
+  res.set('Cache-Control', 'no-store'); res.set('X-Robots-Tag', 'noindex'); res.set('X-Content-Type-Options', 'nosniff');
+  const u = await me(req); if (!u || u.active === false) return res.status(403).json({ error: 'Not allowed' });
+  const m = require('../admin-manuals').page(req.params.key);
+  if (!m) return res.status(404).json({ error: 'There is no manual with that name.' });
+  if (!manualAllowed(u, m)) return res.status(403).json({ error: 'This manual is for a part of Admin your account can\'t open.' });
+  await require('../access-log').logAccess(req, 'admin_manual', m.key);
+  res.json({ manual: m, reader: { name: u.name || '', email: u.email || '', at: new Date().toISOString() } });
+});
+
 // null region = super admin = sees everything. A non-null region scopes
 // every query below to that one city.
 // A department admin (Verification, Disputes, Financial, HR, etc.) is
@@ -203,7 +227,7 @@ async function disputeCustomer(dispute, contractById, customerById) {
 }
 
 function publicAdmin(u, options = {}) {
-  const { passwordHash, ...rest } = u;
+  const { passwordHash, emailChange, ...rest } = u; // v194: never the email-change code
   // v141: payout numbers show as the last 4 digits; the full one is on the payout to send
   if (rest.payoutMobile) rest.payoutMobile = require('../payout-methods').publicMobile(rest.payoutMobile);
   if (rest.payoutBank) rest.payoutBank = require('../payout-methods').publicBank(rest.payoutBank);
@@ -583,7 +607,9 @@ router.get('/providers/leaderboard', async (req, res) => {
 // score recovers. This endpoint is for something a score number alone
 // can't capture — always requires a real reason and a real duration
 // from the admin, never pre-filled from a score bracket.
-router.post('/providers/:id/hold', async (req, res) => {
+router.post('/providers/:id/hold', requireDepartment(['customer_service', 'verification', 'disputes']), async (req, res) => {
+  // v188: only the trust-and-safety teams (customer service, verification, disputes), regional managers
+  // and super admins can suspend or hold an account, not every department (finance, HR, marketing...)
   const region = await myRegion(req);
   const provider = await db.find('users', u => u.id === req.params.id && u.role === 'provider');
   if (!provider) return res.status(404).json({ error: 'Provider not found' });
@@ -600,6 +626,7 @@ router.post('/providers/:id/hold', async (req, res) => {
   const holdUntil = new Date();
   holdUntil.setMonth(holdUntil.getMonth() + months);
 
+  require('../access-log').logAccess(req, 'account_put_on_hold', provider.id).catch(() => {}); // v188
   const updated = await db.update('users', provider.id, {
     onHold: true,
     holdReason: reason.trim(),
@@ -614,14 +641,17 @@ router.post('/providers/:id/hold', async (req, res) => {
 // reactivate a customer or provider account. Location admins can only do
 // this to people in their own city; a super admin can do it to anyone,
 // anytime, overriding whatever a location admin has set.
-router.patch('/users/:id/status', async (req, res) => {
+router.patch('/users/:id/status', requireDepartment(['customer_service', 'verification', 'disputes']), async (req, res) => {
+  // v188: only the trust-and-safety teams (customer service, verification, disputes), regional managers
+  // and super admins can suspend or hold an account, not every department (finance, HR, marketing...)
   const { active } = req.body || {};
   if (typeof active !== 'boolean') return res.status(400).json({ error: 'active must be true or false' });
   const region = await myRegion(req);
   const target = await db.find('users', u => u.id === req.params.id && (u.role === 'customer' || u.role === 'provider'));
   if (!target) return res.status(404).json({ error: 'User not found' });
   if (region && !inRegion(region, target)) return res.status(403).json({ error: 'That user is outside the area you manage' });
-  const updated = await db.update('users', target.id, { active });
+  const updated = await db.update('users', target.id, { active, statusChangedBy: req.user.sub, statusChangedAt: new Date().toISOString() });
+  require('../access-log').logAccess(req, active ? 'account_reactivated' : 'account_suspended', target.id).catch(() => {}); // v188: who did it, and when, in Access Logs
   await notify(target.id, active ? '✅' : '⛔', active ? 'Your account has been reactivated.' : 'Your account has been suspended. Contact support for details.', null, { section: 'settings' });
 
   // A suspended provider's in-progress jobs don't resolve themselves —
@@ -733,9 +763,13 @@ router.post('/providers/:id/commission-rate/:decision', requireSuperAdmin, async
 // without waiting for an automatic flag). This is the actual human
 // decision every hold ultimately routes to — nothing about the hold
 // system can resolve itself.
-router.patch('/users/:id/hold', async (req, res) => {
+router.patch('/users/:id/hold', requireDepartment(['customer_service', 'verification', 'disputes']), async (req, res) => {
+  // v188: only the trust-and-safety teams (customer service, verification, disputes), regional managers
+  // and super admins can suspend or hold an account, not every department (finance, HR, marketing...)
   const { onHold, reason } = req.body || {};
   if (typeof onHold !== 'boolean') return res.status(400).json({ error: 'onHold must be true or false' });
+  if (onHold && reason !== undefined && reason !== null && reason !== '') { const r = require('../validators').cleanText(reason, { label: 'The reason', min: 5, max: 300 }); if (r.error) return res.status(400).json({ error: r.error }); } // v188
+  require('../access-log').logAccess(req, onHold ? 'account_put_on_hold' : 'account_hold_lifted', req.params.id).catch(() => {}); // v188
   const region = await myRegion(req);
   const target = await db.find('users', u => u.id === req.params.id && (u.role === 'customer' || u.role === 'provider'));
   if (!target) return res.status(404).json({ error: 'User not found' });
@@ -1039,7 +1073,7 @@ function sendPrivateIdFile(res, filename) {
   if (!require('fs').existsSync(filePath)) return res.status(404).json({ error: 'The file is missing on disk' });
   let buf;
   try { buf = require('../file-crypto').readPossiblyEncrypted(filePath); }
-  catch (e) { return res.status(500).json({ error: e.message }); }
+  catch (e) { console.error('[private-file] could not open:', e.message); return res.status(500).json({ error: 'This file could not be opened. Please try again, or contact support.' }); }
   const head = buf.subarray(0, 12);
   const type = head.subarray(0, 4).toString('latin1') === '%PDF' ? 'application/pdf'
     : (head[0] === 0x89 && head[1] === 0x50) ? 'image/png'
@@ -2052,6 +2086,17 @@ router.get('/go-live/audit-log', requireSuperAdmin, async (req, res) => {
 
 // POST /api/admin/announcements — create and (unless scheduled for later)
 // send immediately.
+// v187: a date (YYYY-MM-DD) or a date and time that really exists, from now up to a year ahead.
+function futureMomentError(v, label) {
+  const V = require('../validators');
+  const s = String(v || '').trim();
+  const ok = V.isRealDate(s) || V.isRealDateTime(s);
+  if (!ok) return `${label}: choose a real date${/T/.test(s) ? ' and time' : ''} from the calendar.`;
+  const t = V.isRealDate(s) ? Date.parse(s + 'T23:59:59Z') : Date.parse(s);
+  if (t < Date.now() - 5 * 60e3) return `${label} has already passed. Choose a later time.`;
+  if (t > Date.now() + 366 * 864e5) return `${label} is too far ahead: choose a time within a year.`;
+  return null;
+}
 router.post('/announcements', requireSuperAdmin, async (req, res) => {
   const { title, body, priority, targetRegions, scheduledFor } = req.body || {};
   const errors = validate([
@@ -2066,10 +2111,13 @@ router.post('/announcements', requireSuperAdmin, async (req, res) => {
     return res.status(400).json({ error: 'targetRegions must be an array of city names, or omitted for all regions' });
   }
   let scheduledForClean = null;
+  { const V = require('../validators'); // v187: words in the title and body; a real send time from now up to a year ahead
+    const t = V.cleanText(title, { label: 'The title', min: 3, max: 150 }); if (t.error) return res.status(400).json({ error: t.error });
+    const bd = V.cleanText(body, { label: 'The message', min: 3, max: 2000, multiline: true }); if (bd.error) return res.status(400).json({ error: bd.error }); }
   if (scheduledFor) {
-    const parsed = new Date(scheduledFor);
-    if (isNaN(parsed.getTime())) return res.status(400).json({ error: 'scheduledFor must be a valid date/time' });
-    scheduledForClean = parsed.toISOString();
+    const why = futureMomentError(scheduledFor, 'The send time');
+    if (why) return res.status(400).json({ error: why });
+    scheduledForClean = new Date(scheduledFor).toISOString();
   }
 
   const actor = await me(req);
@@ -2579,6 +2627,7 @@ router.post('/homepage-images/:slot/upload', requireSuperAdmin, (req, res) => {
       fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: 'This file is not a valid image. Please upload a photo.' });
     }
+    require('../strip-metadata').stripImageMetadata(req.file.path); // v190: no GPS position, date or phone details in published photos
 
     const url = `/uploads/${req.file.filename}`;
     const existing = await db.find('homepageImages', h => h.slot === req.params.slot);
@@ -2642,6 +2691,7 @@ router.post('/category-images/:categoryId/upload', requireSuperAdmin, (req, res)
       fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: 'This file is not a valid image. Please upload a photo.' });
     }
+    require('../strip-metadata').stripImageMetadata(req.file.path); // v190: no GPS position, date or phone details in published photos
 
     const url = `/uploads/${req.file.filename}`;
     const existing = await db.find('categoryImages', h => h.categoryId === req.params.categoryId);
@@ -3028,6 +3078,8 @@ router.post('/sub-admins', requireAuth, requireRole('admin'), async (req, res) =
     ['country', isNonEmptyString(country), 'Country is required'],
   ]);
   if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  // v185: never the old default that every admin used to start with
+  if (String(password) === 'Welcome123456!') return res.status(400).json({ error: 'Use a new, random starting password for each admin. The form makes one for you.' });
   if (department && !['verification', 'disputes', 'financial', 'accountant', 'controller', 'customer_service', 'legal', 'sales', 'hr', 'custom'].includes(department)) {
     return res.status(400).json({ error: 'department must be verification, disputes, financial, accountant, controller, customer_service, legal, sales, hr or custom' });
   }
@@ -3304,6 +3356,23 @@ router.get('/careers-inquiries', async (req, res) => {
   res.json({ inquiries });
 });
 
+// GET /api/admin/careers-inquiries/:id/resume — v190: the C.V., for the same admins who can see the application
+router.get('/careers-inquiries/:id/resume', async (req, res) => {
+  const m = await me(req);
+  const isPlainRegionalManager = !m.isSuperAdmin && !m.adminDepartment;
+  const asHr = m.adminDepartment === 'hr' || gatePassed(req, m);
+  if (!m.isSuperAdmin && !isPlainRegionalManager && !asHr) return res.status(403).json({ error: 'Only HR, a regional manager, or a super admin can open job applications.' });
+  const inq = await db.find('careersInquiries', x => x.id === req.params.id);
+  if (!inq || !inq.resumeFilename) return res.status(404).json({ error: 'No C.V. on this application' });
+  if ((isPlainRegionalManager || m.regionScoped) && !m.isSuperAdmin && !(await adminCovers(m, inq))) return res.status(403).json({ error: 'This application is outside your area.' });
+  const path = require('path');
+  const fp = path.join(require('../uploads').PRIVATE_UPLOADS_DIR, 'resumes', path.basename(String(inq.resumeFilename)));
+  if (!fs.existsSync(fp)) return res.status(404).json({ error: 'The C.V. file is missing' });
+  require('../access-log').logAccess(req, 'careers_resume', inq.id).catch(() => {});
+  res.set({ 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline; filename="cv.pdf"' });
+  fs.createReadStream(fp).pipe(res);
+});
+
 // PATCH /api/admin/careers-inquiries/:id/status — track an application
 // through new -> reviewed -> contacted -> rejected, same lightweight
 // tracking every other admin queue on this platform already has.
@@ -3467,6 +3536,7 @@ router.post('/promotions/image', async (req, res) => {
       fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: 'This file is not a valid image. Please upload a photo.' });
     }
+    require('../strip-metadata').stripImageMetadata(req.file.path); // v190: no GPS position, date or phone details in published photos
     res.status(201).json({ url: `/uploads/${req.file.filename}` });
   });
 });
@@ -3490,9 +3560,10 @@ router.post('/promotions', async (req, res) => {
   if (imageUrl && !/^\/uploads\/[A-Za-z0-9._-]+$/.test(String(imageUrl))) {
     return res.status(400).json({ error: 'Use the upload button to add a promotion image' });
   }
-  if (expiresAt && (Number.isNaN(new Date(expiresAt).getTime()) || new Date(expiresAt).getTime() < Date.now())) {
-    return res.status(400).json({ error: 'The end date must be a valid future date' });
-  }
+  if (expiresAt) { const why = futureMomentError(expiresAt, 'The end date'); if (why) return res.status(400).json({ error: why }); } // v187: a real date (2026-02-30 rolled into March)
+  { const V = require('../validators');
+    const t = V.cleanText(title, { label: 'The title', min: 2, max: 120 }); if (t.error) return res.status(400).json({ error: t.error });
+    const ms = V.cleanText(message, { label: 'The message', min: 5, max: 500, multiline: true }); if (ms.error) return res.status(400).json({ error: ms.error }); }
 
   const promo = {
     id: `promo_${nanoid(10)}`,
@@ -3522,11 +3593,17 @@ router.post('/promotions', async (req, res) => {
     if (isEmailConfigured()) {
       const roleFilter = promo.audience === 'both' ? (u => u.role === 'customer' || u.role === 'provider') : (u => u.role === promo.audience.slice(0, -1));
       let recipients = await db.filter('users', roleFilter);
-      if (promo.region) recipients = recipients.filter(u => u.city === promo.region);
+      // v185: a country-wide admin's promotion is for their whole country (it used to be matched
+      // against the city only, so nobody was emailed); and nobody who switched Promotions off is
+      // emailed (their choice in Settings → Notifications, as marketing-consent rules require).
+      const same = (x, y) => String(x || '').trim().toLowerCase() === String(y || '').trim().toLowerCase();
+      if (promo.region) recipients = recipients.filter(u => same(u.city, promo.region) || same(u.country, promo.region));
+      recipients = recipients.filter(u => !(u.notifPrefs && u.notifPrefs.promotions === false) && u.active !== false);
       let sent = 0;
       for (const recipient of recipients) {
         if (!recipient.email) continue;
-        const result = await sendEmail(recipient.email, promo.title, `${promo.message}\n\nKind regards,\nThe Trothen Team`);
+        const un = require('../unsubscribe').forPromotion(recipient.id); // v190: how to stop offers, as the law requires
+        const result = await sendEmail(recipient.email, promo.title, `${promo.message}\n\nKind regards,\nThe Trothen Team${un.footer}`, { headers: un.headers });
         if (result.sent) sent += 1;
       }
       await db.update('promotions', promo.id, { emailSentCount: sent });
@@ -3809,7 +3886,7 @@ router.get('/plan-pricing', async (req, res) => {
 router.patch('/plan-pricing/base', requireSuperAdmin, async (req, res) => {
   const { plan, usdPrice } = req.body || {};
   if (!PLAN_KEYS.includes(plan)) return res.status(400).json({ error: 'plan must be starter, pro, or superpro' });
-  if (typeof usdPrice !== 'number' || usdPrice < 0) return res.status(400).json({ error: 'Enter a valid non-negative USD price' });
+  if (typeof usdPrice !== 'number' || !Number.isFinite(usdPrice) || usdPrice < 0 || usdPrice > 10000 || Math.round(usdPrice * 100) !== usdPrice * 100 && Math.abs(Math.round(usdPrice * 100) - usdPrice * 100) > 1e-6) return res.status(400).json({ error: 'Enter a USD price from 0 to 10,000, with at most 2 decimals' }); // v191: an upper limit, so an extra zero is caught
   const existing = await db.find('planPricingBase', r => r.plan === plan);
   if (existing) await db.update('planPricingBase', existing.id, { usdPrice, updatedAt: new Date().toISOString() });
   else await db.insert('planPricingBase', { id: `ppb_${plan}`, plan, usdPrice, updatedAt: new Date().toISOString() });
@@ -3841,7 +3918,7 @@ router.get('/settings/membership-pricing', requireSuperAdmin, async (req, res) =
 router.patch('/settings/membership-pricing', requireSuperAdmin, async (req, res) => {
   const { tier, usdPrice } = req.body || {};
   if (!['plus', 'pro', 'elite'].includes(tier)) return res.status(400).json({ error: 'tier must be plus, pro, or elite' });
-  if (typeof usdPrice !== 'number' || usdPrice < 0) return res.status(400).json({ error: 'Enter a valid non-negative USD price' });
+  if (typeof usdPrice !== 'number' || !Number.isFinite(usdPrice) || usdPrice < 0 || usdPrice > 10000 || Math.round(usdPrice * 100) !== usdPrice * 100 && Math.abs(Math.round(usdPrice * 100) - usdPrice * 100) > 1e-6) return res.status(400).json({ error: 'Enter a USD price from 0 to 10,000, with at most 2 decimals' }); // v191: an upper limit, so an extra zero is caught
   // v167: Plus < Pro < Elite, as each gives a bigger discount.
   { const { resolveMembershipPrice, orderProblem } = require('../membership'); const rows = await db.all('membershipPricingBase');
     const prices = { plus: resolveMembershipPrice('plus', rows), pro: resolveMembershipPrice('pro', rows), elite: resolveMembershipPrice('elite', rows), [tier]: usdPrice };
@@ -3864,7 +3941,7 @@ router.patch('/plan-pricing/override', async (req, res) => {
   }
   const { country, plan, localPrice } = req.body || {};
   if (!PLAN_KEYS.includes(plan)) return res.status(400).json({ error: 'plan must be starter, pro, or superpro' });
-  if (typeof localPrice !== 'number' || localPrice < 0) return res.status(400).json({ error: 'Enter a valid non-negative price' });
+  if (typeof localPrice !== 'number' || !Number.isFinite(localPrice) || localPrice < 0 || localPrice > 100000000) return res.status(400).json({ error: 'Enter a price from 0 up to 100,000,000 in the local currency' }); // v191
   if (!isNonEmptyString(country)) return res.status(400).json({ error: 'country is required' });
   if (!m.isSuperAdmin && country !== m.country) {
     return res.status(403).json({ error: `Your admin account is scoped to ${m.country}. You can't set pricing for other countries.` });
@@ -3928,6 +4005,13 @@ router.patch('/exchange-rates', requireSuperAdmin, async (req, res) => {
   if (!isNonEmptyString(currencyCode)) return res.status(400).json({ error: 'currencyCode is required' });
   if (typeof rateToUsd !== 'number' || rateToUsd <= 0) return res.status(400).json({ error: 'Enter a valid positive rate' });
   const existing = await db.find('exchangeRates', r => r.currencyCode === currencyCode);
+  // v191: a typing slip (an extra zero, a missing digit) would change every local price at once.
+  // A new rate more than 3 times above or below the current one is refused, with the reason.
+  if (!Number.isFinite(rateToUsd) || rateToUsd > 1e7) return res.status(400).json({ error: 'Enter a valid rate' });
+  const cur = existing && existing.rateToUsd > 0 ? existing.rateToUsd : null;
+  if (cur && (rateToUsd > cur * 3 || rateToUsd < cur / 3) && req.body.confirmBigChange !== true) {
+    return res.status(400).json({ code: 'RATE_BIG_CHANGE', error: `${rateToUsd} is more than 3 times different from the current rate (${cur}) for ${currencyCode}. Check the number: every price in ${currencyCode} would change at once.` });
+  }
   const patch = { rateToUsd, source: 'manual', updatedAt: new Date().toISOString() };
   if (existing) await db.update('exchangeRates', existing.id, patch);
   else await db.insert('exchangeRates', { id: `xr_${currencyCode}`, currencyCode, ...patch });

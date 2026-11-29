@@ -6,3 +6,24 @@ uploads/
 taskora-backend/
 taskora-backend-OLD/
 private-uploads/
+
+# v186: copies made in Windows Explorer ("folder - Copy") and old loose files are never part of Trothen
+* - Copy*
+*- Copy.*
+/trothen-v166/
+# old copies of files that live in src/ or public/ (the real ones are there)
+/validators.js
+/trothen.js
+/sync-reference-data.js
+/seed.js
+/platform-settings.js
+/orders.routes.js
+/marketplace.routes.js
+/index.html
+/go-live.js
+/delivery.js
+/db-postgres.js
+/auth.routes.js
+/admin.routes.js
+/account-privacy.js
+/schema.sql

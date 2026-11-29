@@ -41,6 +41,14 @@ async function prepare(root) {
   for (const id of ['u_marcus', 'u_sofia', 'u_aisha', 'u_tom']) await db.update('users', id, { ...L }).catch(() => {});
   // someone who has not sent their ID yet (for the verification video)
   await db.update('users', 'u_chioma', { ...L, verified: false, name: 'Chioma Kollie' }).catch(() => {});
+  // v186: the public video gets its own copy of her, because the Admin videos give u_chioma an ID
+  // waiting for review, and then the "Verify Now" prompt (rightly) no longer appears for her.
+  const ch = await db.find('users', x => x.id === 'u_chioma');
+  if (ch) {
+    for (const v of await db.filter('verifications', x => x.userId === 'u_film_verify')) await db.update('verifications', v.id, { status: 'superseded' });
+    const copy = { ...ch, ...L, id: 'u_film_verify', email: 'film.verify@example.com', verified: false, name: 'Chioma Kollie', termsVersion: CURRENT_TERMS_VERSION };
+    if (await db.find('users', x => x.id === 'u_film_verify')) await db.update('users', 'u_film_verify', copy); else await db.insert('users', copy);
+  }
   await db.update('users', 'u_superadmin', { termsVersion: CURRENT_TERMS_VERSION }).catch(() => {});
   // photos and goods
   const up = process.env.UPLOADS_DIR; fs.mkdirSync(up, { recursive: true });
@@ -81,6 +89,92 @@ async function prepare(root) {
     if (r.error) { console.warn('demo rental place not made:', r.error); continue; }
     await db.insert('rentalListings', { id: body.id, hostId: 'u_marcus', ...r.out, location: r.out.location || null, country: 'Liberia', status: 'live', approvedAt: now, blockedDates: [], reports: [], hostCancels: [], ratingAvg: 4.8, ratingCount: 12, createdAt: now, updatedAt: now });
   }
+  try { await prepareAdmin(); } catch (e) { console.warn('demo Admin cases not made:', e.message); } // v185
 }
 
-module.exports = { prepare, token, MONROVIA };
+// v185: the demo cases for the detailed Admin videos (all invented: test people, test money)
+async function prepareAdmin() {
+  const db = R('db.js');
+  const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const day = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 10);
+  const priv = process.env.PRIVATE_UPLOADS_DIR; fs.mkdirSync(priv, { recursive: true });
+  // Disputes: a painting job, two of three rooms done; photos from both sides; calls between them
+  const job = { id: 'ct_film_paint', customerId: 'u_jordan', providerId: 'u_marcus', service: 'Painting: three rooms', amount: 300, status: 'disputed', payMethod: 'escrow', date: day(4), signedAt: day(6), arrivedAt: ago(96), workDoneAt: ago(50), autoCompleteAt: ago(-22), workDoneNote: 'All rooms painted, two coats.', createdAt: ago(150) };
+  const cash = { id: 'ct_film_cash', customerId: 'u_tom', providerId: 'u_aisha', service: 'Deep clean, 2-bedroom flat', amount: 60, status: 'disputed', payMethod: 'cash', date: day(2), signedAt: day(3), arrivedAt: ago(48), workDoneAt: ago(40), createdAt: ago(80) };
+  for (const c of [job, cash]) { if (await db.find('contracts', x => x.id === c.id)) await db.update('contracts', c.id, c); else await db.insert('contracts', c); }
+  if (!(await db.find('escrowTransactions', e => e.contractId === job.id))) await db.insert('escrowTransactions', { id: 'esc_film_paint', contractId: job.id, amount: 300, status: 'held', createdAt: ago(150) });
+  const jordan = await db.find('users', u => u.id === 'u_jordan'), marcus = await db.find('users', u => u.id === 'u_marcus');
+  const tom = await db.find('users', u => u.id === 'u_tom'), aisha = await db.find('users', u => u.id === 'u_aisha');
+  await db.replaceAll('disputes', [
+    { id: 'dp_film_paint', contractId: job.id, reason: 'Only two of the three rooms were painted. The pro did not come back for the third room.', amount: 300, status: 'open', parties: `${marcus.name} ↔ ${jordan.name}`, createdAt: ago(20) },
+    { id: 'dp_film_cash', contractId: cash.id, reason: 'The kitchen was not cleaned, and I paid the full amount in cash.', amount: 60, status: 'open', parties: `${aisha.name} ↔ ${tom.name}`, createdAt: ago(30) },
+    { id: 'dp_film_late', contractId: 'ct_1039', reason: 'The cleaner arrived three hours late.', amount: 140, status: 'resolved', resolution: 'release_to_provider', parties: 'Aisha Kamara ↔ Jordan Diaz', createdAt: ago(400), resolvedAt: ago(380) },
+  ]);
+  // evidence: a photo from each side
+  const pic = async (name, color, label) => { const b = await productPng(color, label); if (b) fs.writeFileSync(path.join(priv, name), b); };
+  await pic('dispute_ev_film_1.png', '#8C9BAD', 'Room 3: not painted');
+  await pic('dispute_ev_film_2.png', '#3E8E6A', 'Rooms 1 and 2: painted');
+  await db.replaceAll('disputeEvidence', [
+    { id: 'dpev_film_1', disputeId: 'dp_film_paint', uploadedBy: 'u_jordan', uploadedByName: jordan.name, filename: 'dispute_ev_film_1.png', originalName: 'third-room-not-painted.png', mimeType: 'image/png', encrypted: false, createdAt: ago(19) },
+    { id: 'dpev_film_2', disputeId: 'dp_film_paint', uploadedBy: 'u_marcus', uploadedByName: marcus.name, filename: 'dispute_ev_film_2.png', originalName: 'rooms-1-and-2-finished.png', mimeType: 'image/png', encrypted: false, createdAt: ago(16) },
+  ]);
+  const calls = [
+    { id: 'call_film_1', fromId: 'u_jordan', toId: 'u_marcus', video: false, status: 'missed', createdAt: ago(44) },
+    { id: 'call_film_2', fromId: 'u_jordan', toId: 'u_marcus', video: false, status: 'ended', createdAt: ago(30), answeredAt: ago(30), endedAt: new Date(Date.parse(ago(30)) + 134e3).toISOString(), endReason: 'hangup' },
+  ];
+  for (const c of calls) if (!(await db.find('calls', x => x.id === c.id))) await db.insert('calls', c);
+  // Payments: two payouts waiting to be sent (one to an account in another person's name)
+  const pm = R('payout-methods.js');
+  const pay = [
+    { id: 'po_film_1', providerId: 'u_marcus', holder: marcus.name, network: 'MTN Mobile Money', num: '0886123456', gross: 180, rate: 0.13 },
+    { id: 'po_film_2', providerId: 'u_aisha', holder: 'Joseph Kamara', network: 'Orange Money', num: '0777654321', gross: 140, rate: 0.13 },
+  ];
+  for (const x of pay) {
+    if (await db.find('payouts', p => p.id === x.id)) continue;
+    const com = Math.round(x.gross * x.rate * 100) / 100, last4 = x.num.slice(-4);
+    await db.insert('payouts', { id: x.id, providerId: x.providerId, date: day(1), grossAmount: x.gross, commissionRate: x.rate, commissionAmount: com, commissionFromPayout: com, commissionPaidWithTokens: 0, amount: Math.round((x.gross - com) * 100) / 100, payoutCurrency: 'USD', method: 'Mobile Money',
+      destination: `${x.network} •••• ${last4} (${x.holder})`, sendTo: { method: 'Mobile Money', network: x.network, name: x.holder, last4, number: pm.seal(x.num) }, status: 'processing', lineItems: [], createdAt: ago(x.id === 'po_film_1' ? 30 : 26) });
+  }
+  // Verification: an ID to check (name matches), and one whose name doesn't match
+  const card = async (name, color, lines) => { const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="860" height="540"><rect width="860" height="540" rx="28" fill="${color}"/><rect x="40" y="110" width="230" height="290" rx="14" fill="#E9EEF3"/><circle cx="155" cy="215" r="62" fill="#9AA8B6"/><rect x="88" y="290" width="134" height="90" rx="40" fill="#9AA8B6"/><text x="40" y="70" font-family="Arial" font-size="34" font-weight="700" fill="#fff">REPUBLIC OF LIBERIA · NATIONAL ID</text>${lines.map((l, i) => `<text x="310" y="${150 + i * 58}" font-family="Arial" font-size="30" fill="#fff">${l}</text>`).join('')}<text x="40" y="500" font-family="Arial" font-size="22" fill="#fff" opacity=".8">DEMO CARD · NOT A REAL DOCUMENT</text></svg>`; try { fs.writeFileSync(path.join(priv, name), await require('sharp')(Buffer.from(svg)).png().toBuffer()); } catch (e) {} };
+  const face = async (name, color) => { const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="680"><rect width="540" height="680" fill="#D9E2EA"/><circle cx="270" cy="270" r="140" fill="${color}"/><rect x="110" y="430" width="320" height="250" rx="120" fill="${color}"/><text x="270" y="650" font-family="Arial" font-size="24" fill="#fff" text-anchor="middle">DEMO FACE PHOTO</text></svg>`; try { fs.writeFileSync(path.join(priv, name), await require('sharp')(Buffer.from(svg)).png().toBuffer()); } catch (e) {} };
+  await card('ver_film_chioma_front.png', '#2F5D8A', ['Name: CHIOMA KOLLIE', 'Born: 14 MAY 1994', 'No: LBR-0451-7782', 'Expires: 09 JAN 2030']);
+  await card('ver_film_chioma_back.png', '#2F5D8A', ['Address: Sinkor, Monrovia', 'Issued: 10 JAN 2020']);
+  await face('ver_film_chioma_face.png', '#7A5A44');
+  await card('ver_film_ama_front.png', '#5B4A7A', ['Name: AMA OWUSU-MENSAH', 'Born: 02 FEB 1990', 'No: LBR-0333-1029', 'Expires: 11 MAR 2024']);
+  await face('ver_film_ama_face.png', '#6B4A3A');
+  await db.update('users', 'u_ama', { verified: false, country: 'Liberia', city: 'Monrovia', termsVersion: R('terms.js').CURRENT_TERMS_VERSION }).catch(() => {});
+  for (const v of await db.filter('verifications', x => ['u_chioma', 'u_ama'].includes(x.userId) && ['pending', 'review_required', 'in review'].includes(x.status))) await db.update('verifications', v.id, { status: 'superseded' });
+  const vrec = [
+    { id: 'ver_film_chioma', userId: 'u_chioma', docType: 'National ID', idLegalName: 'Chioma Kollie', nameMatch: true, documentFilename: 'ver_film_chioma_front.png', backFilename: 'ver_film_chioma_back.png', selfieFilename: 'ver_film_chioma_face.png', status: 'pending', createdAt: ago(30), reviewDeadline: ago(-18) },
+    { id: 'ver_film_ama', userId: 'u_ama', docType: 'National ID', idLegalName: 'Ama Owusu-Mensah', nameMatch: false, documentFilename: 'ver_film_ama_front.png', backFilename: null, selfieFilename: 'ver_film_ama_face.png', status: 'review_required', createdAt: ago(52), reviewDeadline: ago(4) },
+  ];
+  for (const v of vrec) if (!(await db.find('verifications', x => x.id === v.id))) await db.insert('verifications', { source: 'upload', encrypted: false, rejectionReason: null, ...v });
+  // guarantors for a pro to call
+  const gc = R('guarantor-check.js');
+  await db.update('users', 'u_emeka', { guarantors: [
+    { name: 'Musu Johnson', phone: '0886 214 337', relationship: 'Former employer', status: 'submitted', contactedAt: null },
+    { name: 'Rev. Samuel Toe', phone: '0777 508 112', relationship: 'Pastor', status: 'submitted', contactedAt: null },
+    { name: 'Comfort Nimely', phone: '0886 990 431', relationship: 'Sister', status: 'submitted', contactedAt: null },
+  ].map(g => ({ ...g, phoneIntl: gc.phoneIntl(g.phone, 'Liberia') })) });
+  // Fraud & Safety: a duplicate phone (high: the account is paused) and an unusual price (medium)
+  if (!(await db.find('fraudFlags', f => f.id === 'flag_film_dup'))) {
+    await db.insert('fraudFlags', { id: 'flag_film_dup', type: 'duplicate_identity', severity: 'high', userId: 'u_tom', relatedUserId: 'u_jordan', contractId: null, details: 'This phone number is already registered to another account (Jordan Diaz).', status: 'open', reviewDeadline: ago(-1.5), reviewedAt: null, createdAt: ago(0.5) });
+    await db.insert('fraudFlags', { id: 'flag_film_price', type: 'price_anomaly', severity: 'medium', userId: 'u_jordan', relatedUserId: 'u_marcus', contractId: 'ct_film_paint', details: 'A $900 booking for Painting is more than 3 times the average for that kind of work ($240).', status: 'open', reviewDeadline: null, reviewedAt: null, createdAt: ago(3) });
+    await db.update('users', 'u_tom', { onHold: true, holdReason: 'This phone number is already registered to another account.', holdSince: ago(0.5) });
+  }
+  // Tokens: a pro who says they paid with a code, waiting to be confirmed
+  // Messages to the team (all invented): a contact message, a job application, an advertising request, a sales request
+  const put = async (coll, rec) => { if (!(await db.find(coll, x => x.id === rec.id))) await db.insert(coll, rec); };
+  await put('contactSubmissions', { id: 'cs_film_1', name: 'Grace Wleh', email: 'grace.wleh@example.com', subject: 'My pro has not confirmed my booking', city: 'Monrovia', message: 'I booked a cleaner for Saturday two days ago and she has not confirmed. What should I do?', status: 'new', createdAt: ago(5) });
+  await put('careersInquiries', { id: 'ci_film_1', name: 'Joseph Kpoto', email: 'joseph.kpoto@example.com', phone: '0886 300 112', role: 'Customer Service Agent', city: 'Monrovia', coverLetter: 'I worked three years in customer care at a mobile network. I speak Kpelle and English.', status: 'new', createdAt: ago(20) });
+  await put('advertisingInquiries', { id: 'ai_film_1', companyName: 'Sinkor Hardware Centre', contactName: 'Mary Doe', email: 'mary@sinkorhardware.example', phone: '0777 222 909', targetCity: 'Monrovia', message: 'We want to advertise our building materials to pros in Monrovia for one month.', status: 'new', createdAt: ago(8) });
+  await put('salesInquiries', { id: 'si_film_1', companyName: 'Mamba Point Hotels', contactName: 'Patrick Nagbe', email: 'patrick@mambahotels.example', teamSize: '25', message: 'We need cleaners and repair pros for three hotels, every week.', status: 'new', createdAt: ago(30) });
+  // Customer Payments: a protected booking paid by code, waiting to be confirmed
+  const cpJob = { id: 'ct_film_code', customerId: 'u_jordan', providerId: 'u_aisha', service: 'Deep clean, 3-bedroom house', amount: 80, status: 'awaiting_payment', payMethod: 'escrow', date: day(-3), signedAt: day(0), createdAt: ago(2) };
+  await put('contracts', cpJob);
+  await put('escrowTransactions', { id: 'esc_film_code', contractId: cpJob.id, amount: 80, status: 'awaiting_payment', paidBy: 'code', paymentCode: 'TP4K8W2N', amountDueUsd: 80, amountDue: 15200, dueCurrency: 'LRD', payTo: [], paymentExpiresAt: ago(-20), customerSaysPaidAt: ago(1), customerTransactionId: 'MP261126.1102.A54', createdAt: ago(2) });
+  if (!(await db.find('tokenPurchases', p => p.id === 'tkp_film_code'))) await db.insert('tokenPurchases', { id: 'tkp_film_code', userId: 'u_marcus', packId: 'small', packLabel: 'Small', priceUsd: 10, priceLocal: 1900, currency: 'LRD', amountDue: 1900, tokens: 10, bonus: 0, method: 'mobile_money_code', paymentCode: 'TK7H3M9Q', payTo: [], status: 'customer_says_paid', paymentStatus: 'awaiting_payment', customerTransactionId: 'MP261126.0915.C11', customerSaysPaidAt: ago(1), expiresAt: ago(-46), createdAt: ago(3) });
+}
+
+module.exports = { prepare, prepareAdmin, token, MONROVIA };

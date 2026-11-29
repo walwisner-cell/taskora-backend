@@ -104,7 +104,7 @@ const cspDirectives = {
   baseUri: ["'self'"],
   formAction: ["'self'"],
   frameAncestors: ["'self'"],
-  upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
+  upgradeInsecureRequests: require('./src/go-live').isProduction() ? [] : null,
 };
 // v140: browser features the site may use. Calls need the microphone and
 // camera, maps and deliveries need location, all only for Trothen itself;
@@ -157,6 +157,46 @@ app.use(cors((req, callback) => {
 app.use(express.json({
   verify: (req, res, buf) => { req.rawBody = buf; },
 }));
+// v189: personal answers from the API are never kept in a browser or proxy cache (OWASP): someone
+// using the same computer afterwards can't bring them back with the Back button. A route that sets
+// its own caching (public lists, images) keeps it.
+app.use('/api', (req, res, next) => {
+  if (req.headers.authorization || req.headers.cookie) {
+    const set = res.setHeader.bind(res); let own = false;
+    res.setHeader = (k, v) => { if (String(k).toLowerCase() === 'cache-control') own = true; return set(k, v); };
+    const wh = res.writeHead.bind(res);
+    res.writeHead = (...a) => { if (!own && !res.headersSent) { set('Cache-Control', 'no-store, private'); set('Pragma', 'no-cache'); } return wh(...a); };
+  }
+  next();
+});
+// v187: a first check on everything typed into any form, before any route sees it. HTML tags or
+// scripts, hidden control characters and absurdly long text are refused with a clear sentence.
+// Each route then checks its own fields properly (src/validators.js).
+{
+  const { hasMarkup, hasControlChars } = require('./src/validators');
+  const SKIP_ALL = /^\/api\/(calls\/|push\/|webhooks\/)/; // call set-up data and push keys are machine data
+  const RICH = /^\/api\/admin\/settings\//;                 // admin page editors (terms, homepage): long text allowed
+  const SECRET_KEYS = /password|passcode|secret|token|signature|idToken/i;
+  const label = (k) => String(k || 'a field').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_.\d]+/g, ' ').trim().toLowerCase();
+  app.use('/api', (req, res, next) => {
+    if (!req.body || typeof req.body !== 'object' || SKIP_ALL.test(req.originalUrl)) return next();
+    const rich = RICH.test(req.originalUrl);
+    let problem = null;
+    const walk = (v, key, depth) => {
+      if (problem || depth > 8) return;
+      if (typeof v === 'string') {
+        if (SECRET_KEYS.test(key)) { if (v.length > 4096) problem = `The ${label(key)} is too long.`; return; }
+        if (v.length > (rich ? 200000 : 20000)) problem = `The ${label(key)} is too long. Please shorten it.`;
+        else if (hasControlChars(v)) problem = `The ${label(key)} contains hidden characters. Please type it again.`;
+        else if (!rich && hasMarkup(v)) problem = `Please use plain text in ${label(key)}, without < > tags or code.`;
+      } else if (Array.isArray(v)) { if (v.length > 2000) problem = `Too many items in ${label(key)}.`; else v.forEach((x) => walk(x, key, depth + 1)); }
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (k === '__proto__' || k === 'constructor' || k === 'prototype') { problem = 'That request is not allowed.'; return; } walk(x, k, depth + 1); } // v191: no prototype pollution (OWASP)
+    };
+    walk(req.body, 'body', 0);
+    if (problem) return res.status(400).json({ code: 'INPUT_NOT_ALLOWED', error: problem });
+    next();
+  });
+}
 // v150: send pages, code and data compressed (gzip), about a quarter of the size: much
 // faster on a slow mobile connection. Live updates (event streams) are never
 // compressed, because that would hold them back.
@@ -297,8 +337,33 @@ app.get('/ride-share/:token', (req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.sendFile(path.join(__dirname, 'public', 'ride-share.html'));
 });
+// v186: the standard files search engines and security researchers look for. Before, each of
+// these came back as the app's HTML page.
+{
+  const siteBase = () => require('./src/site-url').siteUrl(); // v191: never from the request's Host
+  app.get('/robots.txt', (req, res) => {
+    res.type('text/plain').set('Cache-Control', 'public, max-age=86400').send(
+      `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /uploads/\nDisallow: /ride-share/\n\nSitemap: ${siteBase(req)}/sitemap.xml\n`);
+  });
+  app.get('/sitemap.xml', (req, res) => {
+    const b = siteBase(req);
+    const urls = ['/', '/privacy', '/terms'].map(p => `  <url><loc>${b}${p}</loc></url>`).join('\n');
+    res.type('application/xml').set('Cache-Control', 'public, max-age=86400').send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+  });
+  // RFC 9116: how to report a security problem. "Expires" is required, so it is always a year ahead.
+  app.get(['/.well-known/security.txt', '/security.txt'], async (req, res) => {
+    let email = 'support@trothenpro.com';
+    try { const s = await require('./src/platform-settings').getSetting('supportEmail'); if (s && /@/.test(s)) email = s; } catch (e) { /* the default stands */ }
+    const expires = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    res.type('text/plain').set('Cache-Control', 'public, max-age=86400').send(
+      `Contact: mailto:${email}\nExpires: ${expires}\nPreferred-Languages: en\nCanonical: ${siteBase(req)}/.well-known/security.txt\n`);
+  });
+}
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api')) return next();
+  // v186: a missing file (a picture, a script) is "not found", not the app's page
+  if (/\.[a-z0-9]{2,5}$/i.test(req.path) && !/\.html?$/i.test(req.path)) return res.status(404).type('text/plain').send('Not found');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
@@ -377,6 +442,19 @@ seedIfEmpty()
 
     // v166: a receipt for every payment, refund, token purchase and payout, emailed at once (src/receipts.js).
     require('./src/receipts').start();
+    setTimeout(() => require('./src/strip-metadata').cleanExistingPhotosOnce(), 30000).unref(); // v190: old photos lose their GPS position too
+    // v190: C.V.s sent before v190 were in the public /uploads folder; move them to the private one
+    setTimeout(async () => {
+      try {
+        const fs = require('fs'), path = require('path'); const { UPLOADS_DIR, PRIVATE_UPLOADS_DIR } = require('./src/uploads'); const db = require('./src/db');
+        const dest = path.join(PRIVATE_UPLOADS_DIR, 'resumes'); fs.mkdirSync(dest, { recursive: true });
+        for (const inq of (await db.all('careersInquiries')).filter(i => /^\/uploads\/resume_[\w-]+\.pdf$/.test(String(i.resumeUrl || '')))) {
+          const name = path.basename(inq.resumeUrl), from = path.join(UPLOADS_DIR, name), to = path.join(dest, name);
+          if (fs.existsSync(from)) { try { fs.renameSync(from, to); } catch (e) { fs.copyFileSync(from, to); fs.unlinkSync(from); } }
+          await db.update('careersInquiries', inq.id, { resumeFilename: name, resumeUrl: `/api/admin/careers-inquiries/${inq.id}/resume` });
+        }
+      } catch (e) { console.warn('[careers] moving old C.V.s will try again at the next start:', e.message); }
+    }, 20000).unref();
 
     // v95: load the one support email, so PDF footers have it from the first request.
     require('./src/platform-settings').publicSupportEmail().catch(() => {});
