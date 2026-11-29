@@ -24,7 +24,7 @@ const safeAll = async (collection) => { try { return await db.all(collection); }
 const strip = (obj, keys) => { const o = { ...obj }; for (const k of keys) delete o[k]; return o; };
 
 // Fields that are Trothen's own working notes or secrets, not the person's data.
-const INTERNAL_USER_FIELDS = ['passwordHash', 'tokenVersion', 'twoFactorSecret', 'onHold', 'holdReason', 'heldBy', 'heldAt',
+const INTERNAL_USER_FIELDS = ['passwordHash', 'emailChange', 'tokenVersion', 'twoFactorSecret', 'onHold', 'holdReason', 'heldBy', 'heldAt',
   'approvedBy', 'statusReviewedBy', 'commissionRateOverride', 'commissionRateOverrideStatus', 'mustChangePassword', 'googleId'];
 
 async function buildExport(userId) {

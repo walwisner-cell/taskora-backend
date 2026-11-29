@@ -89,7 +89,8 @@ const signupLimiter = rateLimit({
 const signupVerifyLocks = new Set();
 
 function publicUser(u) {
-  const { passwordHash, ...rest } = u;
+  const { passwordHash, emailChange, ...rest } = u;
+  if (emailChange && emailChange.email && new Date(emailChange.expiresAt) > new Date()) rest.emailPending = emailChange.email; // v194: never the code
   // v141: payout wallet and bank numbers are only ever shown as the last 4 digits
   if (rest.payoutMobile) rest.payoutMobile = require('../payout-methods').publicMobile(rest.payoutMobile);
   if (rest.payoutBank) rest.payoutBank = require('../payout-methods').publicBank(rest.payoutBank);
@@ -1227,7 +1228,19 @@ router.patch('/me', requireAuth, async (req, res) => {
         if (cpw) currentPwWrong(meE.id);
         return res.status(403).json({ code: 'PASSWORD_NEEDED', error: meE.googleId ? 'To change your email, enter your password, or type CHANGE.' : 'To change your email, enter your current password.' });
       }
-      req.__oldEmail = meE.email;
+      // v194: the new address must be proved before it becomes the sign-in email (OWASP ASVS 2.5 / NIST
+      // SP 800-63B): otherwise a typo locks the person out, or someone else's address is taken, and that
+      // person can no longer open an account with it. A 6-digit code goes to the NEW address; the email
+      // only changes when the code is typed (POST /api/auth/me/email/confirm). Nothing else waits.
+      const { isEmailConfigured, sendEmail } = require('../delivery');
+      if (!isEmailConfigured() && !codesOnScreenAllowed()) return res.status(503).json({ code: 'EMAIL_NOT_SET_UP', error: 'Trothen can\'t send emails yet, so your email can\'t be changed right now. Please try again later.' });
+      const code = generateSixDigitCode();
+      req.__emailChange = { email: patch.email, codeHash: hashResetToken(code), expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(), tries: 0 };
+      let sent = false;
+      if (isEmailConfigured()) sent = !!(await sendEmail(patch.email, 'Confirm your new Trothen email', `Your code to confirm this as your Trothen email is ${code}. It works for 15 minutes.\n\nIf you did not ask for this, ignore this email: nothing changes.`)).sent;
+      if (!sent && !codesOnScreenAllowed()) return res.status(502).json({ error: 'We could not send the code to that address. Check it and try again.' });
+      req.__emailCodeOnScreen = sent ? null : code;
+      delete patch.email;
     }
   }
   if ('phone' in patch) { // v187: a real phone number (8 to 15 digits); it can't be removed, because pros and drivers call it
@@ -1358,12 +1371,36 @@ router.patch('/me', requireAuth, async (req, res) => {
     }
   }
   const updated = await db.update('users', req.user.sub, patch);
-  if (req.__oldEmail && updated) { // v191: tell the old address, in case it wasn't them
-    const { sendEmail } = require('../delivery');
-    sendEmail(req.__oldEmail, 'Your Trothen email was changed', `Hello ${updated.name || ''},\n\nThe email on your Trothen account was changed from ${req.__oldEmail} to ${updated.email} on ${new Date().toUTCString()}.\n\nIf you did this, there is nothing to do.\nIf you did NOT, contact Trothen support at once: someone may have your password.\n\nThe Trothen Team`).catch(() => {});
-    notify(updated.id, '🔒', `Your account email was changed to ${updated.email}. If this wasn't you, contact Trothen support at once.`).catch(() => {});
-  }
   if (!updated) return res.status(404).json({ error: 'User not found' });
+  if (req.__emailChange) {
+    await db.update('users', updated.id, { emailChange: req.__emailChange });
+    return res.json({ user: publicUser({ ...updated, emailChange: req.__emailChange }), emailChange: { pending: true, to: req.__emailChange.email, ...(req.__emailCodeOnScreen ? { testMode: true, code: req.__emailCodeOnScreen } : {}) } });
+  }
+  res.json({ user: publicUser(updated) });
+});
+
+// v194: POST /api/auth/me/email/confirm { code } — the code sent to the new address; only then does
+// the email change. 5 wrong codes and it must be asked for again. The old address is told.
+router.post('/me/email/confirm', requireAuth, otpLimiter, async (req, res) => {
+  const me = await db.find('users', u => u.id === req.user.sub);
+  const ch = me && me.emailChange;
+  if (!ch || !ch.email) return res.status(400).json({ code: 'NO_EMAIL_CHANGE', error: 'There is no email change waiting. Change your email in Settings first.' });
+  if (new Date(ch.expiresAt) < new Date() || (ch.tries || 0) >= 5) {
+    await db.update('users', me.id, { emailChange: null });
+    return res.status(400).json({ code: 'EMAIL_CODE_EXPIRED', error: 'That code has run out. Change your email in Settings again to get a new one.' });
+  }
+  const code = String((req.body || {}).code || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code) || hashResetToken(code) !== ch.codeHash) {
+    await db.update('users', me.id, { emailChange: { ...ch, tries: (ch.tries || 0) + 1 } });
+    return res.status(400).json({ code: 'EMAIL_CODE_WRONG', error: 'That code is not right. Check the email we sent and try again.' });
+  }
+  const conflict = await db.find('users', u => u.id !== me.id && String(u.email || '').toLowerCase() === ch.email.toLowerCase());
+  if (conflict) { await db.update('users', me.id, { emailChange: null }); return res.status(409).json({ error: 'That email is already in use by another account' }); }
+  const old = me.email;
+  const updated = await db.update('users', me.id, { email: ch.email, emailChange: null, emailVerified: true });
+  const { sendEmail } = require('../delivery'); // v191: tell the old address, in case it wasn't them
+  sendEmail(old, 'Your Trothen email was changed', `Hello ${updated.name || ''},\n\nThe email on your Trothen account was changed from ${old} to ${updated.email} on ${new Date().toUTCString()}.\n\nIf you did this, there is nothing to do.\nIf you did NOT, contact Trothen support at once: someone may have your password.\n\nThe Trothen Team`).catch(() => {});
+  notify(updated.id, '🔒', `Your account email was changed to ${updated.email}. If this wasn't you, contact Trothen support at once.`).catch(() => {});
   res.json({ user: publicUser(updated) });
 });
 

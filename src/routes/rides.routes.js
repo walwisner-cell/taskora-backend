@@ -889,7 +889,13 @@ router.get('/ride-share/:token', shareLimiter, async (req, res) => {
   const driver = await db.find('users', u => u.id === c.providerId);
   const rider = await db.find('users', u => u.id === c.customerId);
   const over = c.status === 'completed' || c.status === 'cancelled' || c.status === 'declined' || c.status === 'expired';
-  if (over && c.completedAt && Date.now() - new Date(c.completedAt).getTime() > 3600 * 1000) return res.status(410).json({ error: 'This trip has ended and the link has expired.' });
+  // v194: a cancelled, declined or expired ride has no completedAt, so its link used to stay open for
+  // ever, showing the names, the plate and both addresses. Now every ended trip's link closes an hour
+  // after it ended (or, if that time isn't known, a day after the ride was booked).
+  const endedAt = c.completedAt || c.cancelledAt || c.declinedAt || c.expiredAt || c.ride.endedAt || c.updatedAt || null;
+  const closeAt = endedAt ? new Date(endedAt).getTime() + 3600 * 1000 : new Date(c.createdAt || 0).getTime() + 24 * 3600 * 1000;
+  if (over && Date.now() > closeAt) return res.status(410).json({ error: 'This trip has ended and the link has expired.' });
+  if (!over && c.createdAt && Date.now() - new Date(c.createdAt).getTime() > 3 * 24 * 3600 * 1000 && !['active'].includes(c.status)) return res.status(410).json({ error: 'This trip has ended and the link has expired.' });
   const live = c.status === 'active' && c.ride.live && (Date.now() - new Date(c.ride.live.at).getTime()) < 10 * 60 * 1000 ? c.ride.live : null;
   res.set('Cache-Control', 'no-store');
   res.json({

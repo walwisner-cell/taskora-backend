@@ -6098,6 +6098,18 @@ async function passwordForEmailChange(newEmail) {
   return pw ? { currentPassword: pw } : null;
 }
 
+// v194: a new email is only used once it is proved: the code sent to it is typed here.
+async function finishEmailChange(r) {
+  const ch = r && r.emailChange; if (!ch || !ch.pending) return;
+  for (let i = 0; i < 3; i++) {
+    const msg = trf('We sent a 6-digit code to {email}. Type it here to start using this email. Until then, your old email stays.', { email: ch.to }) + (ch.testMode && ch.code ? ' ' + trf('(Test mode: the code is {code}.)', { code: ch.code }) : '');
+    const code = await confirmDialog(msg, { requireTextInput: true, confirmLabel: tr('Confirm email'), placeholder: '123456' });
+    if (!code) { showToast(tr('Your email was not changed. Your old email stays.')); return; }
+    try { const { user } = await apiFetch('POST', '/auth/me/email/confirm', { code }); AUTH.user = user; showToast(tr('Your new email is confirmed.')); return; }
+    catch (e) { showToast(e.message || tr('That code is not right.')); if (e.data && ['EMAIL_CODE_EXPIRED', 'NO_EMAIL_CHANGE'].includes(e.data.code)) return; }
+  }
+}
+
 async function saveCustomerSettings() {
   const name = document.getElementById('set-cust-name').value.trim();
   const email = document.getElementById('set-cust-email').value.trim();
@@ -6110,10 +6122,11 @@ async function saveCustomerSettings() {
   if (!BACKEND_AVAILABLE) return showToast('Settings saved (demo mode)');
   const pwc = await passwordForEmailChange(email); if (!pwc) return;
   try {
-    const { user } = await apiFetch('PATCH', '/auth/me', { name, email, phone, address, zipCode, ...pwc });
-    AUTH.user = user;
+    const resp = await apiFetch('PATCH', '/auth/me', { name, email, phone, address, zipCode, ...pwc });
+    AUTH.user = resp.user;
     updateCustomerSidebar();
     showToast('Settings saved to your account');
+    await finishEmailChange(resp);
   } catch (e) { showToast(e.message || 'Could not save settings'); }
 }
 
@@ -7091,10 +7104,11 @@ async function saveProviderSettings() {
   if (!BACKEND_AVAILABLE) return showToast('Settings saved (demo mode)');
   const pwc = await passwordForEmailChange(email); if (!pwc) return;
   try {
-    const { user } = await apiFetch('PATCH', '/auth/me', { name, email, ...pwc });
-    AUTH.user = user;
+    const resp = await apiFetch('PATCH', '/auth/me', { name, email, ...pwc });
+    AUTH.user = resp.user;
     updateProviderSidebar();
     showToast('Settings saved to your account');
+    await finishEmailChange(resp);
   } catch (e) { showToast(e.message || 'Could not save settings'); }
 }
 
@@ -7106,10 +7120,11 @@ async function saveAdminSettings() {
   if (!BACKEND_AVAILABLE) return showToast('Settings saved (demo mode)');
   const pwc = await passwordForEmailChange(email); if (!pwc) return;
   try {
-    const { user } = await apiFetch('PATCH', '/auth/me', { name, email, ...pwc });
-    AUTH.user = user;
+    const resp = await apiFetch('PATCH', '/auth/me', { name, email, ...pwc });
+    AUTH.user = resp.user;
     updateAdminSidebar();
     showToast('Settings saved to your account');
+    await finishEmailChange(resp);
   } catch (e) { showToast(e.message || 'Could not save settings'); }
 }
 
