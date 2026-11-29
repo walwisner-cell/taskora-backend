@@ -212,8 +212,11 @@ function protectionFeeFor(price, s) {
 
 // A good is on the shelf when a manager approved it, the pro hasn't
 // hidden it, and it isn't sold out.
+// v189: and it hasn't passed its expiry date. Expired goods (food, medicine, cosmetics) leave the shelf
+// by themselves the day after their expiry date, and can't be bought.
+function isExpired(g) { return !!(g && g.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(g.expiryDate) && g.expiryDate < new Date().toISOString().slice(0, 10)); }
 function isOnShelf(g) {
-  return g.forSale !== false && g.status === 'approved' && g.hidden !== true;
+  return g.forSale !== false && g.status === 'approved' && g.hidden !== true && !isExpired(g);
 }
 function inStock(g, qty = 1, variantId) {
   const st = stockOf(g, variantId);
@@ -396,6 +399,7 @@ async function priceBasket(providerId, rawItems, opts = {}) {
     const [goodId, variantRaw] = key.split('|'); const variantId = variantRaw || null;
     if (qty > MAX_QTY_PER_LINE) return { error: `Choose a quantity between 1 and ${MAX_QTY_PER_LINE} for each good.` };
     const g = goods.find(x => x.id === goodId);
+    if (g && isExpired(g)) return { error: `"${g.name}" has passed its expiry date, so it can't be sold.` }; // v189
     if (!g || !isOnShelf(g)) return { error: 'One of the goods you picked is no longer in the store. Open the store and pick again.' };
     const hasVariants = Array.isArray(g.variants) && g.variants.length > 0;
     const v = variantOf(g, variantId);
@@ -531,6 +535,7 @@ function hasSkill(user, category) {
 }
 
 module.exports = {
+  isExpired,
   goodsFeeFor, protectionFeeFor,
   STORE_DEFAULTS, DEFAULT_STORE_RULES, MAX_PHOTOS_PER_GOOD, MAX_QTY_PER_LINE, MAX_EXTRA_SKILLS, MAX_EXTRA_SKILLS_BUSINESS, maxExtraSkillsFor, money,
   storeSettings, storeSettingsCached, saveStoreSettings,

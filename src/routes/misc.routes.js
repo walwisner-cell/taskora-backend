@@ -47,6 +47,26 @@ const publicFormLimiter = rateLimit({
 // v178: an admin help video or its picture, through a private link that expires (see src/help-media.js).
 router.get('/help-media/:exp/:sig/:file', (req, res) => require('../help-media').serve(req, res));
 
+
+// v187: the forms anyone can send (contact, careers, advertising, sales) get the same real checks
+// as the rest of Trothen: a real name, a real email and phone, and a message in words.
+function formProblem(b, spec) {
+  const V = require('../validators');
+  for (const [key, kind, label, optional] of spec) {
+    const v = (b || {})[key];
+    const empty = v === undefined || v === null || (typeof v === 'string' && !v.trim());
+    if (empty && optional) continue;
+    if (kind === 'person') { const r = V.cleanPersonName(v, { label }); if (r.error) return r.error; }
+    else if (kind === 'business') { const r = V.cleanBusinessName(v, { label, max: 150 }); if (r.error) return r.error; }
+    else if (kind === 'email') { if (typeof v !== 'string' || !V.isValidEmail(v)) return `${label}: enter a real email address, like name@example.com.`; }
+    else if (kind === 'phone') { if (typeof v !== 'string' || !V.isValidPhone(v)) return `${label}: 8 to 15 digits, with the country code if you have one (for example +231 886 123 456).`; }
+    else if (kind === 'message') { const r = V.cleanText(v, { label, min: 10, max: 5000, words: true, multiline: true }); if (r.error) return r.error; }
+    else if (kind === 'text') { const r = V.cleanText(v, { label, min: 2, max: 200 }); if (r.error) return r.error; }
+    else if (kind === 'city') { const r = V.cleanText(v, { label, min: 2, max: 100 }); if (r.error) return r.error; if (/\d{3,}/.test(r.value)) return `${label}: the name of a city or town.`; }
+    else if (kind === 'count') { if (typeof v === 'string' && /-\s*\d/.test(v) && !/\d\s*-\s*\d/.test(v)) return `${label}: a number of people, for example 25.`; const m = typeof v === 'number' ? v : (typeof v === 'string' && v.length <= 40 && !V.hasMarkup(v) ? Number((v.match(/\d[\d,]*/) || [''])[0].replace(/,/g, '')) : NaN); if (!(Number.isInteger(m) && m >= 1 && m <= 100000)) return `${label}: a number of people, for example 25.`; }
+  }
+  return null;
+}
 router.post('/contact', publicFormLimiter, async (req, res) => {
   const { name, email, subject, message, city } = req.body || {};
   const errors = validate([
@@ -56,6 +76,7 @@ router.post('/contact', publicFormLimiter, async (req, res) => {
     ['message', isNonEmptyString(message, { min: 10, max: 3000 }), 'Message must be at least 10 characters'],
   ]);
   if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  { const fp = formProblem(req.body, [['name', 'person', 'Your name'], ['email', 'email', 'Your email'], ['subject', 'text', 'The subject'], ['message', 'message', 'Your message'], ['city', 'city', 'Your city', true]]); if (fp) return res.status(400).json({ error: fp }); } // v187
 
   const submission = {
     id: `contact_${nanoid(10)}`,
@@ -96,8 +117,11 @@ router.post('/contact', publicFormLimiter, async (req, res) => {
 // admin if no HR department admin has been set up yet (see
 // GET /admin/careers-inquiries below for where these actually get
 // reviewed).
+// v190: a C.V. holds a person's address, phone and work history, so it is kept in the PRIVATE folder
+// (only HR, regional managers and super admins open it, through the admin page), never in /uploads.
+const RESUME_DIR = () => { const d = require('path').join(require('../uploads').PRIVATE_UPLOADS_DIR, 'resumes'); fs.mkdirSync(d, { recursive: true }); return d; };
 const resumeStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, UPLOADS_DIR),
+  destination: (req, file, cb) => { try { cb(null, RESUME_DIR()); } catch (e) { cb(e); } },
   filename: (req, file, cb) => cb(null, `resume_${nanoid(16)}.pdf`),
 });
 const resumeFileFilter = (req, file, cb) => {
@@ -124,6 +148,7 @@ router.post('/careers-inquiry', publicFormLimiter, (req, res, next) => {
     if (req.file) fs.unlink(req.file.path, () => {}); // don't leave an orphaned file if the rest of the form is invalid
     return res.status(400).json({ error: errors[0], errors });
   }
+  { const fp = formProblem(req.body, [['name', 'person', 'Your name'], ['email', 'email', 'Your email'], ['phone', 'phone', 'Your phone'], ['city', 'city', 'Your city', true], ['role', 'text', 'The role'], ['coverLetter', 'message', 'About you']]); if (fp) { if (req.file) fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: fp }); } } // v187
 
   let resumeUrl = null;
   if (req.file) {
@@ -131,11 +156,13 @@ router.post('/careers-inquiry', publicFormLimiter, (req, res, next) => {
       fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: 'That file doesn\'t look like a real PDF. Please upload an actual PDF resume' });
     }
-    resumeUrl = `/uploads/${req.file.filename}`;
+    resumeUrl = req.file.filename; // v190: set to the admin-only address below, once the id is known
   }
 
+  const submissionId = `career_${nanoid(10)}`;
+  if (resumeUrl) resumeUrl = `/api/admin/careers-inquiries/${submissionId}/resume`;
   const submission = {
-    id: `career_${nanoid(10)}`,
+    id: submissionId, resumeFilename: req.file ? req.file.filename : null,
     name: name.trim(), email: email.trim(), phone: phone.trim(), city: (city || '').trim() || null, role: role.trim(), coverLetter: coverLetter.trim(),
     resumeUrl,
     status: 'new',
@@ -317,6 +344,7 @@ router.post('/advertising-inquiry', publicFormLimiter, async (req, res) => {
     ['message', isNonEmptyString(message, { min: 10, max: 3000 }), 'Tell us a bit about what you have in mind (at least 10 characters)'],
   ]);
   if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  { const fp = formProblem(req.body, [['companyName', 'business', 'Your company name'], ['contactName', 'person', 'Your name'], ['email', 'email', 'Your email'], ['phone', 'phone', 'Your phone', true], ['message', 'message', 'Your message'], ['targetCity', 'city', 'The city', true]]); if (fp) return res.status(400).json({ error: fp }); } // v187
 
   // targetCity is optional — an empty/missing value means "platform-wide",
   // which only a super admin can approve (see admin.routes.js). Any
@@ -372,6 +400,7 @@ router.post('/sales-inquiry', publicFormLimiter, async (req, res) => {
     ['message', isNonEmptyString(message, { min: 10, max: 3000 }), 'Tell us a bit about what you need (at least 10 characters)'],
   ]);
   if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  { const fp = formProblem(req.body, [['companyName', 'business', 'Your company name'], ['contactName', 'person', 'Your name'], ['email', 'email', 'Your email'], ['teamSize', 'count', 'Expected team size', true], ['message', 'message', 'Your message']]); if (fp) return res.status(400).json({ error: fp }); } // v187
 
   const submission = {
     id: `sales_${nanoid(10)}`,
@@ -407,8 +436,9 @@ router.get('/notifications/mine', requireAuth, async (req, res) => {
     const cleared = mine.filter(n => n.clearedAt).sort((a, b) => String(b.clearedAt).localeCompare(String(a.clearedAt))).slice(0, 200);
     return res.json({ notifications: cleared });
   }
-  const notifications = mine.filter(n => !n.clearedAt).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  res.json({ notifications, clearedCount: mine.length - notifications.length });
+  const open = mine.filter(n => !n.clearedAt).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const notifications = open.slice(0, 500); // v190: the newest 500, so a busy account still opens fast
+  res.json({ notifications, total: open.length, clearedCount: mine.length - open.length });
 });
 
 // v109.2: clearing a notification puts it away instead of deleting it.
@@ -493,6 +523,21 @@ router.post('/push/subscribe', requireAuth, async (req, res) => {
 // POST /api/push/unsubscribe — removes a subscription by endpoint (not
 // by ID — the frontend only ever has the endpoint the browser gave it,
 // the same value used to look it up when the subscription was created).
+// v190: GET /api/email/unsubscribe?u=&s= (the link in an offer email) and POST (one-click, RFC 8058).
+// Stops offers and promotions only. The page it shows says so, in plain words.
+async function emailUnsubscribe(req, res) {
+  const un = require('../unsubscribe');
+  const u = String((req.query && req.query.u) || ''), sig = String((req.query && req.query.s) || '');
+  const page = (title, body) => res.status(200).type('html').set('Cache-Control', 'no-store').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:12vh auto;padding:0 20px;color:#1B2A3A;line-height:1.5}h1{font-size:22px}a{color:#0F766E}</style></head><body><h1>${title}</h1><p>${body}</p><p><a href="/">Go to Trothen</a></p></body></html>`);
+  if (!un.valid(u, sig)) return req.method === 'POST' ? res.status(400).json({ error: 'This link is not valid' }) : page('This link is not valid', 'Open Trothen and turn off offers in Settings → Notifications instead.');
+  const user = await db.find('users', x => x.id === u);
+  if (user) await db.update('users', u, { notifPrefs: { ...(user.notifPrefs || {}), promotions: false }, promotionsOffAt: new Date().toISOString() });
+  if (req.method === 'POST') return res.status(200).json({ ok: true });
+  page('You won\'t get offers by email any more', 'Trothen has stopped sending you offers and promotions. Messages about your bookings, payments and account keep coming. You can turn offers back on at any time in Settings → Notifications.');
+}
+router.get('/email/unsubscribe', emailUnsubscribe);
+router.post('/email/unsubscribe', express.urlencoded({ extended: false }), emailUnsubscribe);
+
 router.post('/push/unsubscribe', requireAuth, async (req, res) => {
   const { endpoint } = req.body || {};
   const existing = await db.find('pushSubscriptions', s => s.endpoint === endpoint && s.userId === req.user.sub);
@@ -1153,9 +1198,15 @@ router.post('/provider/guarantors', requireAuth, requireRole('provider'), async 
     return res.status(400).json({ error: 'guarantors must be a list of up to 3' });
   }
   for (const g of guarantors) {
-    if (!isNonEmptyString(g.name, { min: 2, max: 100 }) || !isNonEmptyString(g.phone, { min: 7, max: 30 })) {
+    if (!g || typeof g !== 'object' || !isNonEmptyString(g.name, { min: 2, max: 100 }) || !isNonEmptyString(g.phone, { min: 7, max: 30 })) {
       return res.status(400).json({ error: 'Each guarantor needs at least a real name and phone number' });
     }
+    // v187: a real person's name, a real number, and a short plain answer for how they know the pro
+    const V = require('../validators');
+    const nm = V.cleanPersonName(g.name, { label: 'The guarantor\'s name' }); if (nm.error) return res.status(400).json({ error: nm.error });
+    if (!V.isValidPhone(String(g.phone))) return res.status(400).json({ error: `${nm.value}'s phone number: 8 to 15 digits, with the country code if you have one.` });
+    const rel = V.cleanText(g.relationship, { label: `How ${nm.value} knows you`, min: 3, max: 60 }); if (rel.error) return res.status(400).json({ error: rel.error });
+    g.name = nm.value; g.relationship = rel.value;
   }
   // v167: a guarantor the team can really call: a full name, a complete
   // number for the pro's country (or with its own +country code), and how

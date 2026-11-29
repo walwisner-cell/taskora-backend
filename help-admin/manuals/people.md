@@ -3,7 +3,7 @@ key: people
 title: Customers & Providers
 sections: people
 video: people
-updated: 2026-11-26
+updated: 2026-11-29
 ---
 ## What this part of Admin is for
 
@@ -17,8 +17,8 @@ updated: 2026-11-26
 |---|---|
 | See the directory | Admins whose role covers people: regional admins, super admins, the teams whose menu shows it, and custom admins with "Customers & Providers". |
 | `🔓 Reveal Contact Info` | All of the above **except** the Customer service, Sales and HR teams. Every reveal is in the **Access Logs**. |
-| `⏸️ Place on Hold` / `▶️ Release Hold` | Admins who can manage the person. |
-| `Suspend Account` / `Reactivate Account` | Admins who can manage the person. |
+| `⏸️ Place on Hold` / `▶️ Release Hold` | Super admins, regional managers, and the Customer Service, Verification and Disputes teams, for people in their area. |
+| `Suspend Account` / `Reactivate Account` | The same: super admins, regional managers, and the Customer Service, Verification and Disputes teams. Other teams (Finance, HR, Marketing...) can't. |
 | `Reset password` | **Super admins only.** |
 | `💲 Propose Custom Commission Rate` | Regional admins and super admins. **Only a super admin can approve it.** |
 | `Grant VIP` / `Revoke VIP` | **Super admins only.** |
@@ -74,6 +74,9 @@ Use a hold for a **present risk you are still looking into**. A hold that is for
 - `Reactivate Account` restores it.
 
 > **Policy:** When to suspend, and who may decide, is for Trothen to set. Until it is set, suspend only with a super admin's agreement, and write the reason in your team's notes.
+
+
+Every suspension, reactivation, hold and release is written in **Access Logs** with the admin's name and the time, and the account keeps who last changed its status.
 
 ### Reset password (super admin)
 

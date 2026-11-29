@@ -37,7 +37,7 @@ function markSeen(userId) {
 }
 
 function appUrl() {
-  return String(process.env.APP_URL || 'https://trothenpro.com').replace(/\/+$/, '');
+  return require('./site-url').siteUrl();
 }
 
 function subjectFrom(text) {

@@ -93,6 +93,7 @@ router.post('/job-photos/upload', requireAuth, requireRole('customer'), (req, re
       fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: `This file is not a valid ${isVideo ? 'video' : 'image'}. Please upload a ${isVideo ? 'video' : 'photo'}.` });
     }
+    if (!isVideo) require('../strip-metadata').stripImageMetadata(req.file.path); // v190: no GPS position, date or phone details in published photos
 
     res.status(201).json({ url: `/uploads/${req.file.filename}`, isVideo });
   });
@@ -132,6 +133,7 @@ router.post('/portfolio/upload', requireAuth, requireRole('provider'), (req, res
       fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: 'This file is not a valid image. Please upload a photo.' });
     }
+    require('../strip-metadata').stripImageMetadata(req.file.path); // v190: no GPS position, date or phone details in published photos
 
     const existing = await db.filter('portfolioPhotos', p => p.providerId === req.user.sub);
     if (existing.length >= MAX_PHOTOS_PER_PROVIDER) {
@@ -193,6 +195,7 @@ router.post('/profile-photo/upload', requireAuth, (req, res) => {
       fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: 'This file is not a valid image. Please upload a photo.' });
     }
+    require('../strip-metadata').stripImageMetadata(req.file.path); // v190: no GPS position, date or phone details in published photos
 
     const user = await db.find('users', u => u.id === req.user.sub);
     const oldFilename = user && user.profilePhotoUrl ? user.profilePhotoUrl.split('/').pop() : null;

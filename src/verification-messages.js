@@ -25,7 +25,7 @@ const { notify } = require('./notify');
 const db = require('./db');
 
 const SUPPORT = 'support@trothenpro.com';
-const base = () => (process.env.APP_URL || 'https://trothenpro.com').trim().replace(/\/$/, '');
+const base = () => require('./site-url').siteUrl();
 const firstName = (u) => String((u && u.name) || '').trim().split(/\s+/)[0] || 'there';
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

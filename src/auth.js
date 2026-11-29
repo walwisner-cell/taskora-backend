@@ -120,13 +120,14 @@ async function requireAuth(req, res, next) {
   if (!token) return res.status(401).json({ error: 'Missing bearer token' });
   let payload;
   try {
-    payload = jwt.verify(token, JWT_SECRET);
+    payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }); // v192: only the one kind of signature Trothen makes (RFC 8725)
   } catch (e) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
+  let current;
   try {
     const db = require('./db');
-    const current = await db.find('users', u => u.id === payload.sub);
+    current = await db.find('users', u => u.id === payload.sub);
     if (!current || current.active === false) {
       if (current && current.closedByOwner) return res.status(403).json({ error: 'This account was closed at its owner\'s request.' });
       return res.status(403).json({ error: 'This account has been suspended. Contact support for details.' });
@@ -186,12 +187,15 @@ async function requireAuth(req, res, next) {
       }
     }
   } catch (e) {
-    // A database hiccup here shouldn't lock every single request out — log
-    // it and fall back to trusting the JWT's own signature/expiry, same
-    // safety net the app already had before this check existed.
+    // v192: if the account can't be checked (a database hiccup), the request waits instead of going
+    // through on the token alone. Before, a suspended account or a signed-out device could still act
+    // for as long as the hiccup lasted (OWASP: fail closed).
     console.error('requireAuth: could not verify current account status', e);
+    return res.status(503).json({ code: 'TRY_AGAIN', error: 'Trothen is busy for a moment. Please try again.' });
   }
-  req.user = payload; // { sub, role, email }
+  // v192: the role and email come from the account as it is now, not as it was when the token was
+  // made, so a changed role or email takes effect at once.
+  req.user = { ...payload, role: current.role, email: current.email }; // { sub, role, email }
   next();
 }
 

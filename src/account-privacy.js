@@ -153,6 +153,23 @@ async function eraseAccount(closure, adminId) {
     removeFileQuietly(require('path').join(PRIVATE_UPLOADS_DIR, 'voice'), m.voice.file);
     try { await db.update('messages', m.id, { text: 'Voice message deleted', voice: { ...m.voice, deletedAt: new Date().toISOString() } }); } catch (e) { /* skip */ }
   }
+  // v190: their rental places come down too (photos, exact address and map pin), as Market listings do (v139).
+  for (const l of (await safeAll('rentalListings')).filter(l => (l.hostId === user.id || l.providerId === user.id) && l.status !== 'deleted')) {
+    for (const u of (l.photoUrls || [])) removeFileQuietly(UPLOADS_DIR, String(u).split('/').pop());
+    try { await db.update('rentalListings', l.id, { status: 'deleted', title: 'Removed', description: '', rules: '', photoUrls: [], address: null, location: null, deletedAt: new Date().toISOString() }); } catch (e) { /* skip */ }
+  }
+  // v190: the photos they added to their own job requests (often inside their home)
+  for (const j of (await safeAll('jobs')).filter(j => j.customerId === user.id && Array.isArray(j.photoUrls) && j.photoUrls.length)) {
+    for (const u of j.photoUrls) removeFileQuietly(UPLOADS_DIR, String(u).split('/').pop());
+    try { await db.update('jobs', j.id, { photoUrls: [] }); } catch (e) { /* skip */ }
+  }
+  // v190: a driver's licence, insurance and vehicle papers (private files)
+  if (user.rideDriver && user.rideDriver.docs) for (const d of Object.values(user.rideDriver.docs)) if (d && d.filename) removeFileQuietly(PRIVATE_UPLOADS_DIR, d.filename);
+  // v190: a C.V. sent through the careers form with their email
+  for (const c of (await safeAll('careersInquiries')).filter(c => c.email && user.email && String(c.email).toLowerCase() === String(user.email).toLowerCase())) {
+    if (c.resumeFilename) removeFileQuietly(require('path').join(PRIVATE_UPLOADS_DIR, 'resumes'), c.resumeFilename);
+    try { await db.update('careersInquiries', c.id, { resumeFilename: null, resumeUrl: null, phone: null, coverLetter: '' }); } catch (e) { /* skip */ }
+  }
   for (const coll of ['proTools', 'proDocs']) {
     for (const r of (await safeAll(coll)).filter(r => r.providerId === user.id)) { try { await db.remove(coll, r.id); } catch (e) { /* skip */ } }
   }

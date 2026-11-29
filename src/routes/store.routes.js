@@ -40,6 +40,7 @@ function handlePhotoUpload(uploader, req, res) {
       fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: 'This file is not a valid photo. Please choose a photo.' });
     }
+    require('../strip-metadata').stripImageMetadata(req.file.path); // v190: no GPS position, date or phone details in published photos
     res.status(201).json({ url: `/uploads/${req.file.filename}` });
   });
 }
@@ -102,7 +103,7 @@ function publicSkill(s) {
 // v143: the product details, sizes or colours, and the sale, for both views.
 function goodDetails(g) {
   return {
-    brand: g.brand || '', condition: g.condition || 'new', shelf: g.shelf || '', size: g.size || null, expiryDate: g.expiryDate || null, marketCategory: g.marketCategory || null, guessedCategory: g.marketCategory ? null : require('../market').guessCategory(`${g.name} ${g.description || ''} ${g.shelf || ''}`),
+    brand: g.brand || '', condition: g.condition || 'new', shelf: g.shelf || '', size: g.size || null, expiryDate: g.expiryDate || null, expired: require('../store').isExpired(g), marketCategory: g.marketCategory || null, guessedCategory: g.marketCategory ? null : require('../market').guessCategory(`${g.name} ${g.description || ''} ${g.shelf || ''}`),
     variantName: g.variantName || '', salePercent: store.saleOn(g) || 0, saleEndsAt: g.saleEndsAt || null,
     sizeChart: g.sizeChart || null, // v176
     ...goodSpecs(g), // v177
@@ -162,6 +163,7 @@ router.put('/store/mine', requireAuth, requireRole('provider'), async (req, res)
   const { name, description, open, agreeRules, options } = req.body || {};
   const settings = await store.storeSettings();
   if (!isNonEmptyString(name, { min: 3, max: 60 }) || !looksLikeName(name)) return res.status(400).json({ error: 'Give your store a name of 3 to 60 characters, in letters' });
+  if (description) { const r = require('../validators').cleanText(description, { label: 'The store description', min: 5, max: 300 }); if (r.error) return res.status(400).json({ error: r.error }); } // v187
   if (description !== undefined && description !== null && description !== '' && !isNonEmptyString(description, { max: 300 })) return res.status(400).json({ error: 'The store description must be under 300 characters' });
   const banned = await bannedReason(name, description);
   if (banned) return res.status(400).json({ error: `A store can't be about ${banned}. That can't be sold on Trothen.` });
@@ -268,6 +270,7 @@ function readGoodBody(body, userId, existing, currencies) {
   if (has('description')) {
     // v176: a real description (material, fit, measurements, care) needs room and lines, as on Jumia or Amazon.
     if (b.description && !isNonEmptyString(b.description, { max: 2000 })) return { error: 'The description must be under 2,000 characters' };
+    if (b.description) { const r = require('../validators').cleanText(b.description, { label: 'The description', min: 5, max: 2000, multiline: true }); if (r.error) return { error: r.error }; } // v187
     out.description = b.description ? String(b.description).replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
   }
   if (!existing || has('price') || has('currency')) {
@@ -276,7 +279,7 @@ function readGoodBody(body, userId, existing, currencies) {
     const cur = (currencies || []).find(c => c.code === code);
     if (!cur) return { error: `Prices can be in ${(currencies || []).map(c => c.code).join(' or ') || 'USD'}.` };
     const amount = has('price') ? b.price : (existing ? (code === 'USD' ? existing.price : existing.priceLocal) : undefined);
-    if (typeof amount !== 'number' || !(amount > 0)) return { error: 'Enter a price above zero' };
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || !(amount >= 0.01)) return { error: 'Enter a price of at least 0.01' }; // v187: 0.001 was saved as a price of 0
     if (code === 'USD') {
       if (amount > 100000) return { error: 'The price is too high. The most is $100,000.' };
       out.price = money(amount); out.priceCurrency = 'USD'; out.priceLocal = null;
@@ -319,6 +322,7 @@ function readGoodBody(body, userId, existing, currencies) {
   for (const [k, max, label] of [['brand', 40, 'The brand'], ['shelf', 40, 'The section of your store'], ['variantName', 20, 'The name for the options (like Size or Colour)']]) {
     if (has(k)) {
       if (b[k] && (typeof b[k] !== 'string' || b[k].trim().length > max)) return { error: `${label} must be under ${max} characters` };
+      if (b[k]) { const r = require('../validators').cleanText(b[k], { label, max, min: 1, letters: false }); if (r.error) return { error: r.error }; if (!/[\p{L}\p{N}]/u.test(r.value)) return { error: `${label}: use letters or numbers.` }; } // v187
       out[k] = b[k] ? String(b[k]).trim() : '';
     }
   }
@@ -330,7 +334,8 @@ function readGoodBody(body, userId, existing, currencies) {
   if (has('condition')) { if (!['new', 'used', 'refurbished'].includes(b.condition)) return { error: 'Condition is new, used or refurbished' }; out.condition = b.condition; }
   if (has('size')) { if (b.size !== null && !['small', 'medium', 'large', 'bulky'].includes(b.size)) return { error: 'Size is small, medium, large or bulky' }; out.size = b.size || null; }
   if (has('expiryDate')) {
-    if (b.expiryDate && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.expiryDate))) return { error: 'The expiry date must be a date' };
+    // v187: a real date, and goods that have already expired can't be sold
+    if (b.expiryDate) { const why = require('../validators').dateError(b.expiryDate, { label: 'The expiry date', notPast: true, maxYearsAhead: 20 }); if (why) return { error: why.replace('has already passed. Choose today or a later day.', 'has passed: expired goods can\'t be sold.') }; }
     out.expiryDate = b.expiryDate || null;
   }
   if (has('salePercent')) {
@@ -627,7 +632,7 @@ router.post('/skills/licence/upload', requireAuth, requireRole('provider'), uplo
     const real = req.file.mimetype === 'application/pdf' ? verifyPdfMagicBytes(req.file.path) : verifyImageMagicBytes(req.file.path, req.file.mimetype);
     if (!real) { drop(); return res.status(400).json({ error: 'This file does not appear to be a real photo or PDF.' }); }
     const { category, expiry } = req.body || {};
-    if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) { drop(); return res.status(400).json({ error: 'Enter the expiry date as a valid date' }); }
+    if (expiry) { const why = require('../validators').dateError(expiry, { label: 'The licence expiry date', maxYearsAhead: 20 }); if (why && !/passed/.test(why)) { drop(); return res.status(400).json({ error: why }); } } // v187: a real date
     if (expiry && expiry <= new Date().toISOString().slice(0, 10)) { drop(); return res.status(400).json({ error: 'That licence has already expired.' }); }
     const me = await freshUser(req);
     const skills = Array.isArray(me.extraSkills) ? me.extraSkills.slice() : [];
@@ -1070,6 +1075,7 @@ router.post('/store/goods/:id/reviews', requireAuth, rateLimitReviews(), async (
   if (!line) return res.status(400).json({ error: 'That good wasn\'t in this order.' });
   if (!(Number.isInteger(stars) && stars >= 1 && stars <= 5)) return res.status(400).json({ error: 'Choose 1 to 5 stars' });
   if (text && (typeof text !== 'string' || text.length > 600)) return res.status(400).json({ error: 'A review is up to 600 characters' });
+  { const r = require('../validators').cleanText(text, { label: 'Your review', min: 3, max: 600, optional: true, multiline: true }); if (r.error) return res.status(400).json({ error: r.error }); } // v187: words, not only symbols or emoji
   if (await db.find('goodReviews', r => r.goodId === req.params.id && r.orderId === order.id)) return res.status(409).json({ error: 'You\'ve already reviewed this good for this order.' });
   if (text) { const banned = await bannedReason(text); if (banned) return res.status(400).json({ error: `That review can't be posted (${banned}).` }); }
   const me = await freshUser(req);

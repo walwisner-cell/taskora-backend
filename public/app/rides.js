@@ -209,16 +209,66 @@
   // v147: the way ride apps in Africa do it: search a landmark by name
   // (Trothen's own list of known places first), or tap Home, Work or a
   // recent place, or use GPS, or choose on a map. Then a note for the driver.
+  // v193: Walter, with a ride app's screens: "Can the app look like this". The two places are one
+  // box, as in the ride apps: a dot for the pick-up, a square for where you are going, joined by a
+  // line. The places you saved and used last are a list under each one, and "Use my location" and
+  // "Choose on a map" are small links. Everything the form did before is still here.
+  const IC = (d, size) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size || 18}" height="${size || 18}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;vertical-align:-3px;">${d}</svg>`;
+  const ICONS = {
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    person: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    pin: '<path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    map: '<path d="M14.1 5.6a2 2 0 0 0 1.8 0l3.7-1.9A1 1 0 0 1 21 4.6v12.8a1 1 0 0 1-.6.9l-4.5 2.3a2 2 0 0 1-1.8 0l-4.2-2.1a2 2 0 0 0-1.8 0l-3.7 1.9A1 1 0 0 1 3 19.4V6.6a1 1 0 0 1 .6-.9l4.5-2.3a2 2 0 0 1 1.8 0z"/><path d="M15 5.8v15M9 3.2v15"/>',
+    star: '<path d="M11.5 2.3a.5.5 0 0 1 1 0l2.3 4.7a2 2 0 0 0 1.6 1.2l5.2.7a.5.5 0 0 1 .3.9l-3.7 3.6a2 2 0 0 0-.6 1.9l.9 5.1a.5.5 0 0 1-.8.6l-4.6-2.4a2 2 0 0 0-2 0l-4.6 2.4a.5.5 0 0 1-.8-.6l.9-5.1a2 2 0 0 0-.6-1.9L2.2 9.8a.5.5 0 0 1 .3-.9l5.2-.8a2 2 0 0 0 1.6-1.1z"/>',
+  };
+  function rqCss() {
+    if (el('rq-css')) return;
+    document.head.insertAdjacentHTML('beforeend', `<style id="rq-css">
+      .rq{padding:18px 16px;overflow:visible !important;}
+      .rq-title{font:700 26px/1.2 var(--font-display,inherit);color:var(--navy,#0F2640);margin:0 0 12px;}
+      html.dark .rq-title{color:#E6EDF5;}
+      .rq-opts{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
+      .rq-chip{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:22px;background:var(--offwhite,#F2F4F6);font-weight:600;font-size:15px;border:0;color:inherit;}
+      .rq-chip select{border:0;background:transparent;font:inherit;color:inherit;padding:0 2px;cursor:pointer;}
+      .rq-box{border:2px solid var(--text,#0E1A26);border-radius:16px;padding:4px 14px 4px 0;margin-bottom:14px;background:var(--card,#fff);}
+      .rq-stop{position:relative;padding:8px 0 8px 44px;}
+      .rq-stop + .rq-stop{border-top:1px solid var(--border,#C3CCD6);}
+      .rq-ic{position:absolute;left:14px;top:22px;width:16px;height:16px;}
+      .rq-ic.dot{border-radius:50%;background:var(--text,#0E1A26);box-shadow:inset 0 0 0 5px var(--text,#0E1A26),inset 0 0 0 8px #fff;}
+      .rq-ic.sq{background:var(--text,#0E1A26);border-radius:3px;box-shadow:inset 0 0 0 5px var(--text,#0E1A26),inset 0 0 0 8px #fff;}
+      .rq-stop.from::after{content:"";position:absolute;left:21px;top:42px;bottom:-24px;width:2px;background:var(--text,#0E1A26);z-index:1;}
+      .rq-in{width:100%;border:0;background:transparent;font:500 17px var(--font-body,inherit);color:inherit;padding:10px 0;outline:none;}
+      .rq-in:focus-visible{outline:2px solid var(--teal,#1D5FA8);outline-offset:2px;border-radius:6px;}
+      .rq-links{display:flex;gap:4px 14px;flex-wrap:wrap;margin:2px 0 4px;}
+      .rq-link{display:inline-flex;align-items:center;gap:5px;border:0;background:none;padding:6px 0;font:600 13.5px var(--font-body,inherit);color:var(--teal,#1D5FA8);cursor:pointer;min-height:36px;}
+      .rq-sub{width:100%;border:0;border-bottom:1px dashed var(--border,#C3CCD6);background:transparent;font:15px var(--font-body,inherit);color:inherit;padding:8px 0;margin-top:2px;outline:none;}
+      .rq-sub:focus{border-bottom-color:var(--teal,#1D5FA8);}
+      .rq-places{display:block !important;margin-top:4px !important;}
+      .rq-places .btn-sm{display:flex !important;width:100%;justify-content:flex-start;gap:12px;border:0 !important;border-bottom:1px solid var(--border,#C3CCD6) !important;border-radius:0 !important;background:none !important;padding:12px 2px !important;font-size:15px !important;font-weight:600;color:inherit !important;text-align:left;min-height:44px;}
+      .rq-places .btn-sm:last-child{border-bottom:0 !important;}
+      #ride-choose-map .leaflet-top.leaflet-right{top:70px;}
+      .rq-pill{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:500;max-width:78%;background:#fff;color:#111;border-radius:22px;padding:8px 20px;box-shadow:0 2px 10px rgba(0,0,0,.2);text-align:center;font-size:14px;line-height:1.35;pointer-events:none;}
+      .rq-pill div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .rq-pill .to{font-weight:700;font-size:16px;}
+      .rq-bar{padding:8px 0 4px;}
+      body.has-mtab .rq-bar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:900;background:var(--card,#fff);padding:10px 16px;box-shadow:0 -4px 16px rgba(0,0,0,.12);}
+      body.has-mtab .ride-choose{padding-bottom:84px;}
+      body:has(.modal-overlay.open) .rq-bar, body:has(#track-overlay) .rq-bar{display:none;}
+      .ride-opt:not(.on):hover{background:var(--offwhite,#F2F4F6) !important;}
+      .rq-go{width:100%;font-size:17px !important;padding:15px !important;border-radius:12px !important;background:var(--navy,#0F2640) !important;}
+    </style>`);
+  }
   function pinBox(prefix, label) {
-    return `<div class="form-group"><label class="form-label" for="${prefix}-q">${e(tr(label))}</label>
-      <input class="form-input" id="${prefix}-q" type="search" autocomplete="off" placeholder="${e(tr('Search a place, e.g. ELWA Junction, Red Light, JFK'))}" oninput="ridesPlaceSearch('${prefix}')"/>
-      <div id="${prefix}-hits" style="margin-top:6px;"></div>
-      <div id="${prefix}-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" class="btn-sm btn-sm-outline" id="${prefix}-pin-btn" onclick="pinJobLocation('${prefix}')">📍 ${e(tr('Use my location'))}</button><button type="button" class="btn-sm btn-sm-outline" onclick="openMapPicker('${prefix}')">🗺️ ${e(tr('Choose on a map'))}</button></div>
-      <div id="${prefix}-pin-status" style="font-size:13.5px;margin-top:8px;" aria-live="polite"></div>
-      <input class="form-input" id="${prefix}-name" maxlength="120" placeholder="${e(tr('Name of the place, e.g. Red Light Market'))}" style="margin-top:8px;"/>
-      ${prefix === 'ridefrom' ? `<input class="form-input" id="ridefrom-note" maxlength="140" placeholder="${e(tr('Note for the driver (optional), e.g. blue gate, I\'m wearing red'))}" style="margin-top:8px;"/>` : ''}
-      <button type="button" class="btn-sm btn-sm-ghost" style="margin-top:6px;" onclick="ridesSavePlace('${prefix}')">☆ ${e(tr('Save this place'))}</button></div>`;
+    const from = prefix === 'ridefrom';
+    return `<div class="rq-stop ${from ? 'from' : 'to'}"><span class="rq-ic ${from ? 'dot' : 'sq'}" aria-hidden="true"></span>
+      <label class="sr-only" for="${prefix}-q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">${e(tr(label))}</label>
+      <input class="rq-in" id="${prefix}-q" type="search" autocomplete="off" placeholder="${e(tr(from ? 'Pick-up: search a place, e.g. ELWA Junction' : 'Where to? Search a place, e.g. Red Light'))}" oninput="ridesPlaceSearch('${prefix}')"/>
+      <div id="${prefix}-hits"></div>
+      <div class="rq-links"><button type="button" class="rq-link" id="${prefix}-pin-btn" onclick="pinJobLocation('${prefix}')">${IC(ICONS.pin, 16)} ${e(tr('Use my location'))}</button><button type="button" class="rq-link" onclick="openMapPicker('${prefix}')">${IC(ICONS.map, 16)} ${e(tr('Choose on a map'))}</button><button type="button" class="rq-link" onclick="ridesSavePlace('${prefix}')">${IC(ICONS.star, 16)} ${e(tr('Save this place'))}</button></div>
+      <div id="${prefix}-pin-status" style="font-size:13.5px;" aria-live="polite"></div>
+      <input class="rq-sub" id="${prefix}-name" maxlength="120" placeholder="${e(tr('Name of the place, e.g. Red Light Market'))}" aria-label="${e(tr('Name of the place'))}"/>
+      ${from ? `<input class="rq-sub" id="ridefrom-note" maxlength="140" placeholder="${e(tr('Note for the driver (optional), e.g. blue gate, I\'m wearing red'))}" aria-label="${e(tr('Note for the driver'))}"/>` : ''}
+      <div id="${prefix}-chips" class="rq-places"></div></div>`;
   }
   R.places = null;
   async function loadMyPlaces() {
@@ -275,11 +325,12 @@
   function renderPins() { for (const p of ['ridefrom', 'rideto']) if (typeof renderJobPin === 'function') renderJobPin(p); }
   function riderForm() {
     if (R.cfg && !R.cfg.availableHere) return `<div class="panel"><div class="ver-note">${e(tr('Rides are not available in your country yet.'))}</div></div>`;
-    return `<div class="panel"><div class="panel-title">${e(tr('Where to?'))}</div>
-      <div class="ver-note" style="margin-bottom:12px;">${e(tr('Your money is held safely and is only paid to the driver when you confirm you arrived. You get a 4-digit PIN: give it to the driver only when you have checked the plate number.'))}</div>
-      ${pinBox('ridefrom', 'Pick me up at')}${pinBox('rideto', 'Take me to')}
-      <div class="form-group"><label class="form-label" for="ride-pax">${e(tr('Passengers'))}</label><select class="form-input form-select" id="ride-pax">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select></div>
-      <button class="confirm-btn" onclick="ridesFindDrivers()">${e(tr('Find drivers near me'))}</button>
+    rqCss();
+    return `<div class="panel rq"><h2 class="rq-title">${e(tr('Where to?'))}</h2>
+      <div class="rq-opts"><span class="rq-chip">${IC(ICONS.clock)} ${e(tr('Now'))}</span><label class="rq-chip" for="ride-pax">${IC(ICONS.person)} <span>${e(tr('Passengers'))}</span><select id="ride-pax">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select></label></div>
+      <div class="rq-box">${pinBox('ridefrom', 'Pick me up at')}${pinBox('rideto', 'Take me to')}</div>
+      <button class="confirm-btn rq-go" onclick="ridesFindDrivers()">${e(tr('Find drivers near me'))}</button>
+      <div class="ver-note" style="margin-top:10px;">${e(tr('Your money is held safely and is only paid to the driver when you confirm you arrived. You get a 4-digit PIN: give it to the driver only when you have checked the plate number.'))}</div>
       <div id="ride-drivers" style="margin-top:14px;"></div></div>`;
   }
   // v166: take the rider to one pin to set it again: the search box first,
@@ -378,6 +429,7 @@
     return opts;
   }
   function chooserHTML(r) {
+    rqCss();
     const q = R.quote || {};
     const opts = rideOptions(r);
     const first = opts.find(o => o.pick);
@@ -385,7 +437,7 @@
     const card = (o) => {
       const on = R.choose.vehicle === o.v, can = !!o.pick;
       const badge = (t, c) => `<span style="display:inline-block;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:${c};color:#fff;margin-left:6px;">${e(tr(t))}</span>`;
-      return `<button type="button" class="ride-opt${on ? ' on' : ''}" ${can ? '' : 'disabled'} aria-pressed="${on}" onclick="ridesPick('${o.v}')" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 14px;margin-bottom:8px;border-radius:14px;border:${on ? '2px solid var(--navy)' : '1px solid var(--border)'};background:var(--white);cursor:${can ? 'pointer' : 'default'};opacity:${can ? 1 : 0.55};">
+      return `<button type="button" class="ride-opt${on ? ' on' : ''}" ${can ? '' : 'disabled'} aria-pressed="${on}" onclick="ridesPick('${o.v}')" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:12px 14px;margin-bottom:8px;border-radius:14px;border:${on ? '2.5px solid var(--text,#0E1A26)' : '1px solid transparent'};background:var(--card,#fff);cursor:${can ? 'pointer' : 'default'};opacity:${can ? 1 : 0.55};">
         <span style="width:52px;flex:0 0 52px;display:flex;justify-content:center;">${SVG(VEH_SVG[o.v], 48)}</span>
         <span style="flex:1;min-width:0;"><span style="display:block;font-weight:700;font-size:16px;color:var(--navy);">${e(tr(VEH_NAME[o.v]))} <span style="font-weight:400;font-size:13px;color:var(--slate);" title="${e(tr('seats'))}">${PERSON} ${VEH_SEATS[o.v]}</span>${o.fastest ? badge('Fastest', '#1A73E8') : ''}${o.cheapest ? badge('Cheapest', '#1E7A55') : ''}</span>
           <span style="display:block;font-size:13.5px;color:var(--slate);">${can ? `${e(o.pick.etaMin)} ${e(tr('min away'))} · ${e(tr('there by'))} ${e(clock(o.pick.etaMin + (r.tripMinutes || 0)))}${o.count > 1 ? ` · ${e(o.count)} ${e(tr('drivers'))}` : ''}` : e(tr('No driver nearby right now'))}</span></span>
@@ -396,16 +448,17 @@
     const payBtn = (k, label, ok) => `<button type="button" class="btn-sm ${R.choose.pay === k ? 'btn-sm-primary' : 'btn-sm-outline'}" ${ok ? '' : 'disabled'} aria-pressed="${R.choose.pay === k}" onclick="ridesPay('${k}')">${label}</button>`;
     if (o && o.pick && R.choose.pay === 'cash' && !o.cashOk && r.appPay !== false) R.choose.pay = 'app';
     return `<div class="ride-choose">
-      <div id="ride-choose-map" style="height:clamp(260px,42vh,440px);border-radius:14px;overflow:hidden;border:1px solid var(--border);margin-bottom:6px;background:#E8ECEF;"></div>
+      <div style="position:relative;"><div id="ride-choose-map" style="height:clamp(260px,42vh,440px);border-radius:14px;overflow:hidden;border:1px solid var(--border);margin-bottom:6px;background:#E8ECEF;"></div>
+        <div class="rq-pill" aria-hidden="true"><div><span style="color:#1A73E8;">●</span> ${e(q.an || tr('Pick-up'))}</div><div class="to">${e(q.bn || tr('Destination'))}</div></div></div>
       <div id="ride-choose-mapnote" style="font-size:12px;color:var(--slate);margin-bottom:8px;min-height:14px;"></div>
       <div style="display:flex;gap:10px;align-items:flex-start;margin-bottom:10px;font-size:14px;">
         <div style="flex:1;min-width:0;"><div><span style="color:#1A73E8;">●</span> ${e(q.an || tr('Pick-up'))}</div><div><span style="color:var(--navy);">■</span> <strong>${e(q.bn || tr('Destination'))}</strong></div></div>
         <div style="text-align:right;color:var(--slate);white-space:nowrap;">${e(km(r.tripKm))}${r.tripMinutes ? `<br>${e(r.tripMinutes)} ${e(tr('min trip'))}` : ''}</div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><span class="btn-sm btn-sm-primary" style="cursor:default;">${e(tr('Pick-up now'))}</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><span class="rq-chip">${IC(ICONS.clock)} ${e(tr('Pick-up now'))}</span><span class="rq-chip">${IC(ICONS.person)} ${e(q.pax || 1)}</span></div>
       <div role="radiogroup" aria-label="${e(tr('Choose a ride'))}">${opts.map(card).join('')}</div>
       ${o && o.pick ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;font-size:14px;"><span style="color:var(--slate);">${e(tr('Pay'))}:</span>${payBtn('app', e(tr(r.payMode === 'card' ? 'By card' : 'In the app')), r.appPay !== false)}${payBtn('cash', e(tr('Cash to the driver')), o.cashOk)}</div>
-      <button type="button" class="confirm-btn" style="width:100%;font-size:17px;padding:14px;" onclick="ridesChoose()">${e(tr('Choose'))} ${e(tr(VEH_NAME[o.v]))} · ${e(priceOf(o.pick))}</button>
+      <div class="rq-bar"><button type="button" class="confirm-btn rq-go" onclick="ridesChoose()">${e(tr('Choose'))} ${e(tr(VEH_NAME[o.v]))} · ${e(priceOf(o.pick))}</button></div>
       <div style="font-size:12.5px;color:var(--slate);margin-top:6px;text-align:center;">${e(tr(R.choose.pay === 'cash' ? 'You pay the driver this fare in cash at the end. No Trothen fee.' : 'Your money is held by Trothen and only paid to the driver when you arrive. Trothen adds a small fee, shown before you pay.'))}</div>`
       : `<div class="ver-note">${e(tr('No drivers are online near you right now. Try again in a few minutes.'))}</div>`}
     </div>`;
@@ -436,7 +489,7 @@
     if (!window.L || !box.isConnected) { box.style.display = 'none'; return; }
     try {
       const map = L.map(box, { zoomControl: false, attributionControl: true });
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap', trothenQuiet: true }).addTo(map);
       const a = [q.a.latitude, q.a.longitude], b = [q.b.latitude, q.b.longitude];
       const tip = (dir) => ({ permanent: true, direction: dir, offset: dir === 'top' ? [0, -10] : [0, 10], className: 'ride-map-label', opacity: 1 });
       const ta = L.circleMarker(a, { radius: 8, color: '#fff', weight: 3, fillColor: '#1A73E8', fillOpacity: 1 }).addTo(map).bindTooltip('', tip(q.a.latitude >= q.b.latitude ? 'top' : 'bottom')).getTooltip();
@@ -595,7 +648,7 @@
     if (!window.L && typeof loadLeaflet === 'function') { try { await loadLeaflet(); } catch (x) {} }
     if (!window.L || !box.isConnected) { box.style.display = 'none'; return; }
     RL.map = L.map(box, { zoomControl: true });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(RL.map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap', trothenQuiet: true }).addTo(RL.map);
     RL.map.setView([6.3156, -10.8074], 14);
     await refreshRiderLive();
     RL.timer = setInterval(() => { if (!el('rlv-map')) return stopRiderLive(); refreshRiderLive(); }, 6000);
@@ -747,7 +800,7 @@
       const r = (R.list || []).find(x => x.id === box.dataset.ride); if (!r) continue;
       try {
         const map = L.map(box, { zoomControl: true, attributionControl: true });
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap', trothenQuiet: true }).addTo(map);
         const a = [r.pickup.latitude, r.pickup.longitude], b = [r.dropoff.latitude, r.dropoff.longitude];
         if (!r.startedAt && r.pickup.accuracyM > 30 && r.pickup.accuracyM < 2000) L.circle(a, { radius: r.pickup.accuracyM, color: '#1A73E8', weight: 1, fillOpacity: 0.08, interactive: false }).addTo(map); // v172: where the rider may really be
         L.circleMarker(a, { radius: 9, color: '#fff', weight: 3, fillColor: '#1A73E8', fillOpacity: 1 }).addTo(map).bindTooltip(tr('Pick-up'), { permanent: !r.startedAt, direction: 'top', offset: [0, -8], className: 'ride-map-label' });
@@ -1235,81 +1288,333 @@
     clearInterval(T.timer); T.timer = null;
     if (T.map) { try { T.map.remove(); } catch (x) {} }
     T.map = null; T.layer = null; T.fitted = false; T.m = null; T.framePts = null;
+    if (T.esc) { document.removeEventListener('keydown', T.esc); T.esc = null; }
+    v105Close('tq-help');
     v105Close('track-overlay');
   };
   function norm(kind, j) {
-    if (kind === 'ride') { const r = j.ride; return { title: 'Ride #' + r.number, phase: r.phase, driver: r.driver, vehicle: r.driver && r.driver.vehicle, live: r.live, stale: r.stale, pickup: r.pickup, dropoff: r.dropoff, remainingKm: r.remainingKm, etaMinutes: r.etaMinutes, trail: r.trail, contacts: { driver: r.role === 'rider' ? r.contact : null, rider: r.role === 'driver' ? r.contact : null }, viewer: r.role }; }
-    return { title: 'Order #' + j.orderNumber, phase: j.phase, driver: j.driver, vehicle: j.driver && j.driver.vehicle, live: j.live, stale: j.stale, pickup: j.pickup, dropoff: j.dropoff, remainingKm: j.remainingKm, etaMinutes: j.etaMinutes, trail: j.trail, contacts: j.contacts || {}, viewer: j.viewer };
+    if (kind === 'ride') { const r = j.ride; return { arrivedAt: r.driverArrivedAt || null, pin: r.pin || null, shareUrl: r.shareUrl || null, status: r.status, title: 'Ride #' + r.number, phase: r.phase, driver: r.driver, vehicle: r.driver && r.driver.vehicle, live: r.live, stale: r.stale, pickup: r.pickup, dropoff: r.dropoff, remainingKm: r.remainingKm, etaMinutes: r.etaMinutes, trail: r.trail, contacts: { driver: r.role === 'rider' ? r.contact : null, rider: r.role === 'driver' ? r.contact : null }, viewer: r.role }; }
+    return { dropoffCode: j.dropoffCode || null, status: j.phase === 'delivered' ? 'completed' : 'active', title: 'Order #' + j.orderNumber, phase: j.phase, driver: j.driver, vehicle: j.driver && j.driver.vehicle, live: j.live, stale: j.stale, pickup: j.pickup, dropoff: j.dropoff, remainingKm: j.remainingKm, etaMinutes: j.etaMinutes, trail: j.trail, contacts: j.contacts || {}, viewer: j.viewer };
   }
   const PHASE_WORDS = {
     waiting_driver: 'Waiting for the driver to accept', to_store: 'The driver is heading to the store to collect it', to_customer: 'On the way with your goods', to_pickup: 'The driver is coming to pick up the rider', to_destination: 'On the way to the destination',
     delivered: 'Delivered', completed: 'Finished', cancelled: 'Cancelled', none: 'No delivery driver on this order',
   };
+  // v193: Walter: "Can the app look like this for the rides and delivery" (a ride app's trip
+  // screen). The live tracking is now one full screen, like the ride apps people know:
+  //   - the map fills the screen: the road to where the driver goes next, drawn in black, the
+  //     driver's vehicle moving and turning with the road, and "3 min away" on the meeting point;
+  //   - a sheet at the bottom: what is happening in a few words, the time of arrival as a clock
+  //     time, a 5-step progress bar, the driver (photo, name, plate, vehicle, rating), one tap to
+  //     call or message, and the trip or delivery details (PIN, drop-off code, places).
+  // It is Trothen's own design (colours, words and icons), not a copy of another app.
+  function tripCss() {
+    if (el('tq-css')) return;
+    document.head.insertAdjacentHTML('beforeend', `<style id="tq-css">
+      .tq-wrap{position:fixed;inset:0;z-index:5200;background:rgba(10,20,32,.55);display:flex;align-items:center;justify-content:center;}
+      .tq-panel{position:relative;width:100%;height:100%;background:var(--offwhite,#F2F4F6);overflow:hidden;}
+      @media (min-width:720px){.tq-panel{width:min(460px,96vw);height:min(880px,94vh);border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.35);}}
+      .tq-map{position:absolute;inset:0;z-index:0;background:#E8ECEF;}
+      .tq-fab{position:absolute;z-index:700;top:max(14px,env(safe-area-inset-top));height:46px;min-width:46px;border-radius:23px;border:0;background:#fff;color:#111;box-shadow:0 2px 10px rgba(0,0,0,.22);font:600 16px var(--font-body,inherit);display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;cursor:pointer;}
+      .tq-close{left:14px;padding:0;font-size:20px;}
+      .tq-help{right:14px;}
+      .tq-recenter{right:14px;top:auto;bottom:calc(var(--tq-sheet-h,300px) + 14px);display:none;}
+      .tq-sheet{position:absolute;left:0;right:0;bottom:0;z-index:650;background:var(--card,#fff);color:var(--text,#0E1A26);border-radius:20px 20px 0 0;box-shadow:0 -4px 22px rgba(0,0,0,.18);padding:6px 18px calc(16px + env(safe-area-inset-bottom));max-height:58%;overflow:auto;transition:max-height .25s ease;}
+      .tq-sheet.open{max-height:88%;}
+      .tq-grip{display:block;width:100%;height:22px;border:0;background:none;cursor:pointer;position:relative;}
+      .tq-grip::after{content:"";position:absolute;left:50%;top:8px;width:46px;height:5px;margin-left:-23px;border-radius:3px;background:#C9CED4;}
+      .tq-title{font:700 24px/1.2 var(--font-display,inherit);text-align:center;margin:2px 0 4px;color:var(--navy,#0F2640);}
+      html.dark .tq-title{color:#E6EDF5;}
+      .tq-eta{text-align:center;font-size:16px;color:var(--muted,#56616D);margin-bottom:12px;}
+      .tq-eta .ok{color:var(--success,#1F7A55);font-weight:600;}
+      .tq-eta .late{color:#8C6423;font-weight:600;}
+      .tq-steps{display:flex;gap:8px;margin:0 0 16px;}
+      .tq-steps span{flex:1;height:5px;border-radius:3px;background:#E3E6EA;overflow:hidden;position:relative;}
+      .tq-steps span i{position:absolute;inset:0 auto 0 0;background:var(--gold,#8A6510);border-radius:3px;transition:width .6s ease;}
+      .tq-steps span.now i{animation:tqPulse 1.6s ease-in-out infinite;}
+      @keyframes tqPulse{50%{opacity:.55}}
+      @media (prefers-reduced-motion:reduce){.tq-steps span.now i{animation:none}.tq-sheet{transition:none}}
+      .tq-driver{display:flex;gap:14px;align-items:center;margin:4px 0 14px;}
+      .tq-face{position:relative;flex:none;width:78px;height:78px;}
+      .tq-face img,.tq-face .ini{width:78px;height:78px;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.2);}
+      .tq-face .ini{display:flex;align-items:center;justify-content:center;font:700 26px var(--font-display,inherit);color:#fff;background:var(--teal,#1D5FA8);}
+      .tq-face .rate{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);background:#fff;color:#111;border-radius:12px;padding:1px 8px;font-size:13px;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.2);white-space:nowrap;}
+      .tq-veh{flex:none;width:64px;height:64px;border-radius:50%;background:var(--offwhite,#F2F4F6);display:flex;align-items:center;justify-content:center;font-size:36px;margin-left:-28px;border:3px solid var(--card,#fff);}
+      .tq-who{min-width:0;}
+      .tq-who .nm{font:700 20px var(--font-display,inherit);color:var(--success,#1F7A55);}
+      .tq-who .pl{font:700 19px var(--font-display,inherit);color:var(--text,#0E1A26);letter-spacing:.03em;}
+      .tq-who .mk{font-size:17px;margin-top:2px;}
+      .tq-badge{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:2px 9px;border-radius:7px;background:#FFF4D6;color:#5E4508;font-size:13.5px;font-weight:600;}
+      .tq-acts{display:flex;gap:10px;align-items:center;margin:2px 0 14px;}
+      .tq-round{flex:none;width:52px;height:52px;border-radius:50%;border:0;background:var(--offwhite,#F2F4F6);font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:inherit;text-decoration:none;}
+      .tq-pill{flex:1;min-width:0;height:52px;border-radius:26px;border:0;background:var(--offwhite,#F2F4F6);font:500 16px var(--font-body,inherit);text-align:left;padding:0 18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:inherit;}
+      .tq-side{flex:none;height:52px;border-radius:26px;border:0;background:var(--offwhite,#F2F4F6);font:600 15px var(--font-body,inherit);padding:0 16px;white-space:nowrap;cursor:pointer;color:inherit;}
+      .tq-box{border:1.5px solid var(--border,#C3CCD6);border-radius:14px;padding:12px 14px;margin-bottom:12px;}
+      .tq-box summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;}
+      .tq-box summary::-webkit-details-marker{display:none}
+      .tq-box .lbl{font-size:13px;color:var(--muted,#56616D);}
+      .tq-box .big{font-size:17px;font-weight:600;}
+      .tq-row{display:flex;gap:10px;align-items:flex-start;margin-top:10px;}
+      .tq-row .dot{width:12px;height:12px;border-radius:50%;flex:none;margin-top:5px;}
+      .tq-code{font-size:26px;font-weight:700;letter-spacing:6px;}
+      .tq-map .leaflet-top.leaflet-right{top:66px;}
+      .tq-map .leaflet-bottom{bottom:calc(var(--tq-sheet-h,300px) + 2px);}
+      .tq-there{background:#fff;border:0;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.25);font:700 16px var(--font-body,inherit);color:#111;padding:6px 10px;}
+      .tq-there::before{display:none;}
+    </style>`);
+  }
+  const STEP_WORDS = {
+    ride: ['Driver accepted', 'Coming to you', 'Driver is here', 'On the way', 'Arrived'],
+    order: ['Driver accepted', 'Collecting your order', 'Picked up', 'Heading your way', 'Delivered'],
+  };
+  function headline(n) {
+    const v = n.viewer;
+    if (n.phase === 'cancelled') return tr('Cancelled');
+    if (T.kind === 'ride') {
+      if (n.phase === 'delivered') return tr(v === 'driver' ? 'Trip finished' : 'You have arrived');
+      if (n.phase === 'to_destination') return tr(v === 'driver' ? 'Take the rider to the drop-off' : 'Heading to your destination…');
+      if (n.phase === 'to_pickup') return n.arrivedAt ? tr(v === 'driver' ? 'You are at the pick-up' : 'Your driver is here') : tr(v === 'driver' ? 'Head to the pick-up' : 'Heading your way…');
+      return tr(PHASE_WORDS[n.phase] || n.phase);
+    }
+    if (n.phase === 'waiting_driver') return tr('Finding your driver…');
+    if (n.phase === 'to_store') return tr(v === 'seller' ? 'The driver is coming to collect it' : 'Picking up your order…');
+    if (n.phase === 'to_customer') return tr(v === 'seller' ? 'On the way to the customer' : 'Heading your way…');
+    return tr(PHASE_WORDS[n.phase] || n.phase);
+  }
+  // Which of the 5 steps is happening, and how far into it (0 to 1).
+  function stepOf(n) {
+    if (n.phase === 'delivered') return [5, 0];
+    if (T.kind === 'ride') {
+      if (n.phase === 'to_pickup') return n.arrivedAt ? [3, 0] : [1, progressIn(n)];
+      if (n.phase === 'to_destination') return [3, progressIn(n)];
+      return [0, 0.3];
+    }
+    if (n.phase === 'waiting_driver') return [0, 0.3];
+    if (n.phase === 'to_store') return [1, progressIn(n)];
+    if (n.phase === 'to_customer') return [3, progressIn(n)];
+    return [0, 0];
+  }
+  function progressIn(n) {
+    if (n.remainingKm == null) return 0.15;
+    const key = n.phase;
+    if (!T.startKm || T.startKm.phase !== key || n.remainingKm > T.startKm.km) T.startKm = { phase: key, km: Math.max(n.remainingKm, 0.05) };
+    return Math.max(0.08, Math.min(0.95, 1 - n.remainingKm / T.startKm.km));
+  }
+  function stepsHTML(n) {
+    const [at, part] = stepOf(n);
+    const words = STEP_WORDS[T.kind === 'ride' ? 'ride' : 'order'];
+    return words.map((w, i) => {
+      const fill = i < at ? 1 : i === at ? part : 0;
+      return `<span class="${i === at && n.phase !== 'delivered' ? 'now' : ''}" title="${e(tr(w))}"><i style="width:${Math.round(fill * 100)}%"></i></span>`;
+    }).join('') + `<span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">${e(tr('Step'))} ${Math.min(5, at + 1)} / 5: ${e(tr(words[Math.min(4, at)]))}</span>`;
+  }
+  function clockIn(min) {
+    try { return new Date(Date.now() + min * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (x) { return ''; }
+  }
+  function etaHTML(n) {
+    if (['delivered', 'cancelled'].includes(n.phase)) return '';
+    if (n.phase === 'waiting_driver') return `<span>${e(tr('A driver will accept soon'))}</span>`;
+    if (!n.live) return `<span class="late">${e(tr('Waiting for the driver\'s location'))}</span>`;
+    if (n.stale) return `<span class="late">${e(tr('Last seen'))} ${n.live.secondsAgo < 3600 ? Math.max(1, Math.round(n.live.secondsAgo / 60)) + ' ' + e(tr('min ago')) : e(tr('a while ago'))}</span>`;
+    if (T.kind === 'ride' && n.arrivedAt && n.phase === 'to_pickup') return `<span class="ok">${e(tr(n.viewer === 'driver' ? 'Waiting for the rider' : 'Meet your driver at the pick-up'))}</span>`;
+    const bits = [`<span class="ok">${e(tr('Live'))}</span>`];
+    if (n.etaMinutes) bits.push(`${e(tr('Arrives'))} ${e(clockIn(n.etaMinutes))}`);
+    if (n.remainingKm != null) bits.push(e(km(n.remainingKm)));
+    return bits.join(' · ');
+  }
+  function driverHTML(n) {
+    const d = n.driver; if (!d) return '';
+    if (n.viewer === 'driver') return ''; // the driver doesn't need their own card
+    const first = String(d.name || '').trim().split(/\s+/)[0] || tr('Driver');
+    const face = d.profilePhotoUrl ? `<img src="${e(d.profilePhotoUrl)}" alt="${e(first)}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'ini',textContent:${e(JSON.stringify((d.initials || first[0] || '?').slice(0, 2)))}}))">` : `<div class="ini" aria-hidden="true">${e((d.initials || first[0] || '?').slice(0, 2))}</div>`;
+    const rating = d.rating ? `<span class="rate">★ ${e(Number(d.rating).toFixed(1))}</span>` : '';
+    const top = d.rating >= 4.8 && (d.jobs || 0) >= 20 ? `<div class="tq-badge">🏅 ${e(tr('Top-rated driver'))}</div>` : (d.jobs ? `<div class="tq-badge" style="background:var(--offwhite,#F2F4F6);color:var(--slate,#3A4652);">${e(d.jobs)} ${e(tr(T.kind === 'ride' ? 'trips' : 'jobs'))}</div>` : '');
+    const vWord = { motorbike: 'Motorbike', keke: 'Keke', car: 'Car', van: 'Van', truck: 'Truck', bicycle: 'Bicycle', 'on foot': 'On foot' }[n.vehicle] || '';
+    return `<div class="tq-driver"><div class="tq-face">${face}${rating}</div><div class="tq-veh" aria-hidden="true">${VEH_SVG[n.vehicle] ? SVG(VEH_SVG[n.vehicle], 46) : (VEH[n.vehicle] || '🚗')}</div>
+      <div class="tq-who"><div><span class="nm">${e(first.toUpperCase())}</span>${d.plate ? ` <span class="pl">· ${e(d.plate)}</span>` : ''}</div>
+      <div class="mk">${e(d.make || tr(vWord))}</div>${top}</div></div>`;
+  }
+  // The one person this viewer talks to most: the rider talks to the driver, the driver to the rider or customer.
+  function mainContact(n) {
+    const cs = n.contacts || {};
+    if (n.viewer === 'driver') return cs.rider || cs.customer || null;
+    return cs.driver || (n.viewer === 'customer' ? cs.seller : cs.customer) || null;
+  }
+  function actionsHTML(n) {
+    const c = mainContact(n);
+    const ph = c && c.phone ? c.phone.replace(/[^\d+]/g, '') : '';
+    const call = c && c.id ? `<button type="button" class="tq-round" aria-label="${e(tr('Call'))}" onclick="startCall(${jsArg(c.id)}, false, ${jsArg(c.name || '')})">📞</button>`
+      : ph ? `<a class="tq-round" aria-label="${e(tr('Call'))}" href="tel:${e(ph)}">📞</a>` : '';
+    const msg = c && c.id ? `ridesChat(${jsArg(c.id)})` : 'ridesOpenMessages()';
+    const side = T.kind === 'ride' && n.shareUrl ? `<button type="button" class="tq-side" onclick="ridesShare(${jsArg(n.shareUrl)})">↗ ${e(tr('Share trip'))}</button>` : '';
+    if (!c && !side) return '';
+    return `<div class="tq-acts">${call}<button type="button" class="tq-pill" onclick="${msg}">${e(tr('Send a message'))}</button>${side}</div>`;
+  }
+  function placeRow(color, label, p) {
+    if (!p) return '';
+    const words = p.place || p.address || p.name || '';
+    return `<div class="tq-row"><span class="dot" style="background:${color};"></span><div><div class="lbl">${e(tr(label))}</div><div>${e(words || tr('Pin on the map'))}</div>${p.note ? `<div class="lbl">📝 ${e(p.note)}</div>` : ''}</div></div>`;
+  }
+  function detailsHTML(n) {
+    const ride = T.kind === 'ride';
+    const head = ride ? (n.viewer === 'driver' ? 'Trip details' : n.pin ? 'Your PIN and trip details' : 'Trip details') : 'Delivery details';
+    const first = ride ? (n.pin ? `${tr('Your PIN')}: ${n.pin}` : (n.dropoff && (n.dropoff.address || n.dropoff.place)) || '') : (n.dropoffCode ? `${tr('Drop-off code')}: ${n.dropoffCode}` : (n.dropoff && n.dropoff.place) || '');
+    const code = ride && n.pin ? `<div class="tq-row"><span class="dot" style="background:var(--gold,#8A6510);"></span><div><div class="lbl">${e(tr('Your PIN: give it to the driver when you get in, after checking the plate.'))}</div><div class="tq-code">${e(n.pin)}</div></div></div>`
+      : !ride && n.dropoffCode ? `<div class="tq-row"><span class="dot" style="background:var(--gold,#8A6510);"></span><div><div class="lbl">${e(tr('Give this to the driver only when you have your goods in your hands.'))}</div><div class="tq-code">${e(n.dropoffCode)}</div></div></div>` : '';
+    const cs = n.contacts || {};
+    const more = [['driver', 'Driver'], ['rider', 'Rider'], ['customer', 'Customer'], ['seller', 'Seller']].filter(([k]) => cs[k]).map(([k, l]) => contactRow(cs[k], tr(l), ride ? T.id : null)).join('');
+    const sos = ride && n.status === 'active' && n.viewer === 'rider' ? `<button type="button" class="btn-sm btn-sm-outline" style="margin-top:12px;color:#B3423A;border-color:#B3423A;" onclick="ridesSOS(${jsArg(T.id)})">🆘 ${e(tr('Emergency'))}</button>` : '';
+    return `<details class="tq-box" id="tq-details-box"${T.detailsOpen ? ' open' : ''} ontoggle="ridesTripDetails(this.open)"><summary><div style="min-width:0;"><div class="lbl">${e(tr(head))}</div><div class="big" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e(first || n.title)}</div></div><span aria-hidden="true" style="font-size:18px;">⌄</span></summary>
+      ${code}${placeRow('#2E8C6F', ride ? 'Pick-up' : 'Store', n.pickup)}${placeRow('#111', ride ? 'Destination' : 'Delivery to', n.dropoff)}
+      <div class="tq-row"><span class="dot" style="background:#C3CCD6;"></span><div><div class="lbl">${e(tr(ride ? 'Ride' : 'Order'))}</div><div>${e(n.title)}</div></div></div>
+      ${more ? `<div style="border-top:1px solid var(--border,#C3CCD6);margin-top:12px;padding-top:4px;"><div class="lbl" style="margin-top:8px;">${e(tr('More ways to reach them'))}</div>${more}</div>` : ''}
+      ${sos}
+      <div class="ver-note" style="margin-top:10px;">${e(tr('The position comes from the driver\'s phone while this is open and their Trothen page is on. It stops when the trip or delivery ends.'))}</div></details>`;
+  }
+  window.ridesTripDetails = function (open) { T.detailsOpen = !!open; if (open) { const s = el('tq-sheet'); if (s) s.classList.add('open'); setTimeout(sheetResized, 260); } };
+  window.ridesTripSheet = function () { const s = el('tq-sheet'); if (!s) return; s.classList.toggle('open'); setTimeout(sheetResized, 260); };
+  window.ridesTripHelp = function () {
+    const ride = T.kind === 'ride', id = T.id;
+    v105Overlay('tq-help', `<div class="modal-header"><button class="modal-close" onclick="v105Close('tq-help')" aria-label="${e(tr('Close'))}">✕</button><h3>${e(tr('Help with this'))} ${e(tr(ride ? 'ride' : 'delivery'))}</h3></div>
+      <div class="modal-body" style="display:grid;gap:10px;">
+        ${ride ? `<button class="btn-sm btn-sm-outline" style="justify-content:flex-start;padding:12px 14px;color:#B3423A;" onclick="v105Close('tq-help');ridesSOS(${jsArg(id)})">🆘 ${e(tr('Emergency: alert the Trothen team'))}</button>
+        <button class="btn-sm btn-sm-outline" style="justify-content:flex-start;padding:12px 14px;" onclick="v105Close('tq-help');ridesReport(${jsArg(id)})">⚠️ ${e(tr('Report a problem with this ride'))}</button>` : ''}
+        <button class="btn-sm btn-sm-outline" style="justify-content:flex-start;padding:12px 14px;" onclick="v105Close('tq-help');ridesOpenMessages()">💬 ${e(tr('Open Messages'))}</button>
+        ${typeof toggleSupportChat === 'function' ? `<button class="btn-sm btn-sm-outline" style="justify-content:flex-start;padding:12px 14px;" onclick="v105Close('tq-help');closeTrack();toggleSupportChat()">❓ ${e(tr('Ask Trothen support'))}</button>` : ''}
+        ${!ride ? `<div class="ver-note">${e(tr('For a problem with the goods, open the order in My Orders and choose Report a problem.'))}</div>` : ''}
+      </div>`, 420);
+    const o = el('tq-help'); if (o) o.style.zIndex = 5300;
+  };
+  function sheetResized() {
+    const s = el('tq-sheet'), p = el('track-overlay'); if (!s || !p) return;
+    p.style.setProperty('--tq-sheet-h', s.offsetHeight + 'px'); p.style.setProperty('--trip-sheet-h', s.offsetHeight + 'px');
+    frameTrip(false);
+  }
+  function carSvg(vehicle, style) {
+    return `<svg viewBox="0 0 40 40" width="40" height="40" style="${style}" aria-hidden="true"><ellipse cx="20" cy="21" rx="10" ry="17" fill="rgba(0,0,0,.22)"/><rect x="11" y="3" width="18" height="34" rx="7" fill="#fff" stroke="#9AA3AD" stroke-width="1"/><rect x="13" y="9" width="14" height="7" rx="2.5" fill="#2B3440"/><rect x="13.5" y="18" width="13" height="10" rx="2" fill="${vehicle === 'car' ? '#1F7A55' : '#1D5FA8'}"/><rect x="13" y="29" width="14" height="5" rx="2" fill="#2B3440"/><rect x="12" y="35" width="4" height="2" rx="1" fill="#E0533D"/><rect x="24" y="35" width="4" height="2" rx="1" fill="#E0533D"/></svg>`;
+  }
+  // A vehicle seen from above, turned the way it is going (a car or van), or its icon in a circle.
+  function vehicleIcon(vehicle, deg) {
+    const big = ['car', 'van', 'truck'].includes(vehicle);
+    const html = big
+      ? `<div class="tq-car" style="transform:rotate(${Math.round(deg || 0)}deg);transition:transform .8s ease;width:40px;height:40px;">${carSvg(vehicle, '')}</div>`
+      : `<div style="width:40px;height:40px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:24px;">${VEH[vehicle] || '🚚'}</div>`;
+    return L.divIcon({ className: '', iconSize: [40, 40], iconAnchor: [20, 20], html });
+  }
+  function bearing(a, b) {
+    const r = Math.PI / 180, y = Math.sin((b[1] - a[1]) * r) * Math.cos(b[0] * r);
+    const x = Math.cos(a[0] * r) * Math.sin(b[0] * r) - Math.sin(a[0] * r) * Math.cos(b[0] * r) * Math.cos((b[1] - a[1]) * r);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  }
+  function frameTrip(force) {
+    if (!T.map || !T.framePts || !T.framePts.length) return;
+    if (!T.follow && !force) return;
+    const s = el('tq-sheet'); const sh = s ? s.offsetHeight : 260;
+    const b = L.latLngBounds(T.framePts);
+    try {
+      if (b.getNorthEast().equals(b.getSouthWest())) T.map.setView(b.getCenter(), Math.max(T.map.getZoom(), 16), { animate: true });
+      else T.map.fitBounds(b, { paddingTopLeft: [40, 84], paddingBottomRight: [40, sh + 30], maxZoom: 17, animate: true });
+    } catch (x) { /* the map is closing */ }
+  }
+  window.ridesTripRecenter = function () { T.follow = true; const b = el('tq-recenter'); if (b) b.style.display = 'none'; frameTrip(true); };
   window.openTrack = async function (kind, id) {
     closeTrack();
-    T.kind = kind; T.id = id;
-    v105Overlay('track-overlay', `<div class="modal-header"><button class="modal-close" onclick="closeTrack()" aria-label="Close">✕</button><h3>${e(tr('Live tracking'))}</h3><p id="trk-title"></p></div>
-      <div class="modal-body" style="overflow:auto;flex:1 1 auto;min-height:0;"><div id="trk-status" style="font-weight:700;color:var(--navy);margin-bottom:6px;"></div><div id="trk-sub" style="font-size:14px;color:var(--slate);margin-bottom:8px;"></div>
-      <div id="trk-map" style="height:min(48vh,380px);border-radius:10px;background:var(--offwhite);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--slate);">${e(tr('Loading the map…'))}</div><div id="trk-contacts"></div>
-      <div class="ver-note" style="margin-top:10px;">${e(tr('The position comes from the driver\'s phone while this delivery is open and their Trothen page is on. It stops when the delivery ends.'))}</div></div>
-      <div class="modal-footer"><button class="btn-sm btn-sm-outline" style="width:100%;" onclick="closeTrack()">${e(tr('Close'))}</button></div>`, 640);
+    tripCss();
+    T.kind = kind; T.id = id; T.follow = true; T.detailsOpen = false; T.startKm = null; T.lastLive = null; T.deg = 0;
+    document.body.insertAdjacentHTML('beforeend', `<div id="track-overlay" class="tq-wrap" role="dialog" aria-modal="true" aria-label="${e(tr(kind === 'ride' ? 'Your ride, live' : 'Your delivery, live'))}" onclick="if(event.target===this)closeTrack()">
+      <div class="tq-panel">
+        <div id="trk-map" class="tq-map" aria-label="${e(tr('Map'))}"></div>
+        <button type="button" class="tq-fab tq-close" onclick="closeTrack()" aria-label="${e(tr('Close'))}">✕</button>
+        <button type="button" class="tq-fab tq-help" onclick="ridesTripHelp()"><span aria-hidden="true" style="display:inline-flex;width:22px;height:22px;border:2px solid #111;border-radius:50%;align-items:center;justify-content:center;font-size:13px;">?</span>${e(tr('Help'))}</button>
+        <button type="button" class="tq-fab tq-recenter" id="tq-recenter" onclick="ridesTripRecenter()" aria-label="${e(tr('Re-centre'))}">◎</button>
+        <div class="tq-sheet" id="tq-sheet">
+          <button type="button" class="tq-grip" onclick="ridesTripSheet()" aria-label="${e(tr('Show more or less'))}"></button>
+          <h3 class="tq-title" id="trk-status" aria-live="polite">${e(tr('Loading…'))}</h3>
+          <div class="tq-eta" id="trk-sub"></div>
+          <div class="tq-steps" id="tq-steps"></div>
+          <div id="tq-driver"></div>
+          <div id="tq-actions"></div>
+          <div id="trk-contacts"></div>
+          <p id="trk-title" style="display:none;"></p>
+        </div>
+      </div></div>`);
     if (!R.cfg) await loadConfig();
     const ok = await loadLeaflet(); const box = el('trk-map'); if (!box) return;
-    if (!ok) { box.textContent = tr("The map couldn't load. The status above still updates."); }
-    else { box.textContent = ''; box.style.display = 'block'; T.map = L.map(box, { zoomControl: true }).setView([6.3156, -10.8074], 13); L.tileLayer((R.cfg && R.cfg.tileUrl) || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: (R.cfg && R.cfg.tileAttribution) || '&copy; OpenStreetMap contributors' }).addTo(T.map); T.layer = L.layerGroup().addTo(T.map); setTimeout(() => { if (T.map) T.map.invalidateSize(); }, 80); }
+    if (!ok) { box.innerHTML = `<div style="padding:90px 20px;text-align:center;color:var(--slate);">${e(tr("The map couldn't load. The status below still updates."))}</div>`; }
+    else {
+      T.map = L.map(box, { zoomControl: false, attributionControl: true }).setView([6.3156, -10.8074], 14);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: (R.cfg && R.cfg.tileAttribution) || '&copy; OpenStreetMap contributors', trothenQuiet: true }).addTo(T.map);
+      T.layer = L.layerGroup().addTo(T.map);
+      const stop = () => { if (!T.follow) return; T.follow = false; const b = el('tq-recenter'); if (b) b.style.display = 'flex'; };
+      T.map.on('dragstart', stop); T.map.on('zoomstart', (ev) => { if (ev && ev.originalEvent) stop(); });
+      box.addEventListener('wheel', stop, { passive: true });
+      setTimeout(() => { if (T.map) T.map.invalidateSize(); }, 80);
+    }
     await refreshTrack();
     T.timer = setInterval(refreshTrack, 6000);
+    document.addEventListener('keydown', T.esc = (ev) => { if (ev.key === 'Escape' && !el('tq-help')) closeTrack(); });
   };
   async function refreshTrack() {
     if (!el('trk-status')) return closeTrack();
-    let n;
-    try { n = norm(T.kind, await apiFetch('GET', T.kind === 'ride' ? `/rides/${encodeURIComponent(T.id)}` : `/store/orders/${encodeURIComponent(T.id)}/track`)); } catch (x) { el('trk-status').textContent = x.message || tr('Could not load'); return; }
-    el('trk-title').textContent = n.title + (n.driver ? ' · ' + n.driver.name : '');
-    let status = tr(PHASE_WORDS[n.phase] || n.phase);
-    if (n.phase === 'to_customer' && n.viewer === 'seller') status = tr('On the way to the customer');
-    el('trk-status').textContent = status;
-    const bits = [];
-    if (n.live && n.remainingKm != null) bits.push(km(n.remainingKm) + ' ' + tr('to go'));
-    if (n.etaMinutes) bits.push(tr('about') + ' ' + n.etaMinutes + ' ' + tr('min'));
-    if (n.live) bits.push(tr('updated') + ' ' + (n.live.secondsAgo < 60 ? n.live.secondsAgo + 's' : Math.round(n.live.secondsAgo / 60) + ' ' + tr('min')) + ' ' + tr('ago'));
-    if (n.live && n.live.accuracyM && n.live.accuracyM > 150) bits.push(tr('rough position'));
-    let sub = bits.join(' · ');
-    if (!n.live && ['to_store', 'to_customer', 'to_pickup', 'to_destination'].includes(n.phase)) sub = tr('Waiting for the driver\'s phone to send a location. It starts when the driver opens Trothen.');
-    if (n.stale) sub += ' ⚠️ ' + tr('No update for over 2 minutes. The driver may be in a weak signal area or the page may be closed.');
-    el('trk-sub').innerHTML = e(sub);
-    const cs = n.contacts || {};
-    el('trk-contacts').innerHTML = [['driver', 'Driver'], ['rider', 'Rider'], ['customer', 'Customer'], ['seller', 'Seller']].filter(([k]) => cs[k]).map(([k, l]) => contactRow(cs[k], tr(l), T.kind === 'ride' ? T.id : null)).join('');
+    let j, n;
+    try { j = await apiFetch('GET', T.kind === 'ride' ? `/rides/${encodeURIComponent(T.id)}` : `/store/orders/${encodeURIComponent(T.id)}/track`); n = norm(T.kind, j); }
+    catch (x) { el('trk-sub').innerHTML = `<span class="late">${e(x.message || tr('Could not load'))}</span>`; return; }
+    if (!el('trk-status')) return;
+    el('trk-title').textContent = n.title;
+    el('trk-status').textContent = headline(n);
+    el('trk-sub').innerHTML = etaHTML(n);
+    el('tq-steps').innerHTML = stepsHTML(n);
+    el('tq-driver').innerHTML = driverHTML(n);
+    el('tq-actions').innerHTML = actionsHTML(n);
+    el('trk-contacts').innerHTML = detailsHTML(n);
+    sheetResized();
     if (!T.map || !T.layer) return;
-    // v148: the markers stay and move (they used to be redrawn every few seconds), the
-    // road route is drawn, and the map follows the trip until you move it yourself.
-    const dot = (c) => L.divIcon({ className: '', iconSize: [18, 18], iconAnchor: [9, 9], html: `<div style="width:18px;height:18px;border-radius:50%;background:${c};border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.45);"></div>` });
     const M = T.m || (T.m = {});
+    const ring = (fill, edge) => L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: `<div style="width:22px;height:22px;border-radius:50%;background:${edge};display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.4);"><div style="width:8px;height:8px;border-radius:50%;background:${fill};"></div></div>` });
+    const toPickup = ['to_pickup', 'to_store', 'waiting_driver'].includes(n.phase);
     const put = (key, p, make) => {
       if (!p || p.latitude == null) { if (M[key]) { T.layer.removeLayer(M[key]); M[key] = null; } return null; }
       const ll = [p.latitude, p.longitude];
       if (!M[key]) M[key] = make(ll).addTo(T.layer); else if (window.TrothenMap) TrothenMap.glide(M[key], ll); else M[key].setLatLng(ll);
       return ll;
     };
+    // the place the driver is heading to now is the black ring; the other one is small and grey
+    const pk = put('pickup', n.pickup, (ll) => L.marker(ll, { icon: ring('#fff', toPickup ? '#111' : '#2E8C6F') }));
+    const dp = put('dropoff', n.dropoff, (ll) => L.marker(ll, { icon: ring('#fff', toPickup ? '#8C96A0' : '#111') }));
+    if (M.pickup) M.pickup.setIcon(ring('#fff', toPickup ? '#111' : '#2E8C6F'));
+    if (M.dropoff) M.dropoff.setIcon(ring('#fff', toPickup ? '#8C96A0' : '#111'));
+    if (M.trail) { T.layer.removeLayer(M.trail); M.trail = null; } // the road ahead matters, not where they have been
+    // the vehicle, turned the way it is going
+    let lv = null;
+    if (n.live) {
+      const ll = [n.live.latitude, n.live.longitude];
+      const prev = T.lastLive || (n.trail && n.trail.length > 1 ? n.trail[n.trail.length - 2] : null);
+      if (prev && L.latLng(prev).distanceTo(L.latLng(ll)) > 8) T.deg = bearing(prev, ll);
+      T.lastLive = ll;
+      if (!M.driver) M.driver = L.marker(ll, { zIndexOffset: 900, icon: vehicleIcon(n.vehicle, T.deg), keyboard: false }).addTo(T.layer);
+      else { if (window.TrothenMap) TrothenMap.glide(M.driver, ll); else M.driver.setLatLng(ll); const c = M.driver.getElement && M.driver.getElement(); const car = c && c.querySelector('.tq-car'); if (car) car.style.transform = `rotate(${Math.round(T.deg)}deg)`; }
+      lv = ll;
+    } else if (M.driver) { T.layer.removeLayer(M.driver); M.driver = null; }
+    // "3 min away" on the place they are heading to
+    const next = toPickup ? pk : dp, nextM = toPickup ? M.pickup : M.dropoff, otherM = toPickup ? M.dropoff : M.pickup;
+    if (otherM && otherM.getTooltip()) otherM.unbindTooltip();
+    let tip = null;
+    if (n.phase === 'delivered') tip = null;
+    else if (T.kind === 'ride' && n.arrivedAt && n.phase === 'to_pickup') tip = tr('Driver is here');
+    else if (n.etaMinutes && n.live && !n.stale) tip = trf('{n} min away', { n: n.etaMinutes });
+    if (nextM) { if (tip) { if (nextM.getTooltip()) nextM.setTooltipContent(e(tip)); else nextM.bindTooltip(e(tip), { permanent: true, direction: 'right', offset: [14, 0], className: 'tq-there' }).openTooltip(); } else if (nextM.getTooltip()) nextM.unbindTooltip(); }
     const pts = [];
-    const pk = put('pickup', n.pickup, (ll) => L.marker(ll, { icon: dot('#2E8C6F') }).bindTooltip(tr('Pick-up'), { direction: 'top', offset: [0, -8] }));
-    const dp = put('dropoff', n.dropoff, (ll) => L.marker(ll, { icon: dot('#C0392B') }).bindTooltip(tr('Drop-off'), { direction: 'top', offset: [0, -8] }));
-    if (n.trail && n.trail.length > 1) { if (!M.trail) M.trail = L.polyline(n.trail, { color: '#5B6B82', weight: 4, opacity: 0.55 }).addTo(T.layer); else M.trail.setLatLngs(n.trail); }
-    const lv = put('driver', n.live, (ll) => L.marker(ll, { zIndexOffset: 900, icon: L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 18], html: `<div style="font-size:26px;line-height:36px;text-align:center;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5));">${VEH[n.vehicle] || '🚚'}</div>` }) }));
-    if (n.live && n.live.accuracyM && n.live.accuracyM < 500) { const ll = [n.live.latitude, n.live.longitude]; if (!M.acc) M.acc = L.circle(ll, { radius: n.live.accuracyM, color: '#1F5FBF', weight: 1, fillOpacity: 0.08, interactive: false }).addTo(T.layer); else { M.acc.setLatLng(ll); M.acc.setRadius(n.live.accuracyM); } }
-    else if (M.acc) { T.layer.removeLayer(M.acc); M.acc = null; }
-    // What matters now: the driver and where they are heading next.
-    const toPickup = ['to_pickup', 'to_store', 'waiting', 'arrived'].includes(n.phase);
-    const next = toPickup ? pk : dp;
     if (lv) pts.push(lv);
     if (next) pts.push(next);
     if (!lv) { if (pk) pts.push(pk); if (dp) pts.push(dp); }
+    T.framePts = pts;
     if (window.TrothenMap) {
-      if (pk && dp) TrothenMap.drawRoute(T.map, n.pickup, n.dropoff, { slot: 'trip', color: '#1A73E8', vehicle: n.vehicle });
-      if (n.live && toPickup && n.pickup && n.pickup.latitude != null) TrothenMap.drawRoute(T.map, n.live, n.pickup, { slot: 'approach', color: '#2E8C6F', vehicle: n.vehicle });
-      const f = TrothenMap.follow(T.map, () => (T.framePts && T.framePts.length ? L.latLngBounds(T.framePts) : null));
-      T.framePts = pts;
-      if (!T.fitted) { f.frame(true); T.fitted = true; } else f.frame(false);
-    } else if (pts.length && !T.fitted) { try { T.map.fitBounds(L.latLngBounds(pts), { padding: [34, 34], maxZoom: 17 }); T.fitted = true; } catch (x) {} }
+      if (lv && next && n.phase !== 'delivered') TrothenMap.drawRoute(T.map, n.live, toPickup ? n.pickup : n.dropoff, { slot: 'approach', color: '#111', vehicle: n.vehicle });
+      else if (T.map.__routes && T.map.__routes.approach) { T.map.removeLayer(T.map.__routes.approach.layer); delete T.map.__routes.approach; }
+      if (!lv && pk && dp) TrothenMap.drawRoute(T.map, n.pickup, n.dropoff, { slot: 'trip', color: '#111', vehicle: n.vehicle });
+      else if (T.map.__routes && T.map.__routes.trip) { T.map.removeLayer(T.map.__routes.trip.layer); delete T.map.__routes.trip; }
+    }
+    if (!T.fitted) { frameTrip(true); T.fitted = true; } else frameTrip(false);
   }
 
   // ── DRIVER BEACON: sends this phone's position while a job is open ────

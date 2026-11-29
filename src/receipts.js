@@ -184,7 +184,7 @@ async function pdfFor(rec) {
 
 // The email: a short summary, the PDF attached.
 function emailParts(rec, user) {
-  const appUrl = String(process.env.APP_URL || 'https://trothenpro.com').replace(/\/+$/, '');
+  const appUrl = require('./site-url').siteUrl();
   const amount = rec.local ? `${rec.local} (${usd(rec.amountUsd)})` : usd(rec.amountUsd);
   const lead = { payment: `Thank you. Your payment of ${amount} for ${rec.title} was received.`, cash: `Your ${rec.title} is complete: ${amount}, paid in cash.`, refund: `${usd(rec.amountUsd)} is being refunded to you for ${rec.title}.`, tokens: `Your token purchase of ${amount} went through.`, pass: `Your ${rec.title} (${amount}) is paid.`, ad: `Your ad (${amount}) is paid.`, payout: `${amount} was sent to you.` }[rec.kind] || '';
   const subject = { payment: `Your Trothen receipt ${rec.number}: ${amount}`, cash: `Your Trothen receipt ${rec.number}: ${amount}`, refund: `Trothen refund ${rec.number}: ${usd(rec.amountUsd)}`, tokens: `Your Trothen receipt ${rec.number}: tokens`, pass: `Your Trothen receipt ${rec.number}: Driver Pass`, ad: `Your Trothen receipt ${rec.number}: ad`, payout: `Trothen payout statement ${rec.number}: ${amount}` }[rec.kind];
@@ -222,7 +222,7 @@ async function send(rec) {
     } catch (e) { patch.emailError = String(e.message || e).slice(0, 200); }
     patch.emailTries = (rec.emailTries || 0) + 1;
   } else if (!user.email && user.phone && delivery.isSmsConfigured()) {
-    const appUrl = String(process.env.APP_URL || 'https://trothenpro.com').replace(/\/+$/, '');
+    const appUrl = require('./site-url').siteUrl();
     const amount = rec.local || usd(rec.amountUsd);
     const r = await delivery.sendSms(user.phone, `Trothen ${TITLES[rec.kind] || 'receipt'} ${rec.number}: ${amount}, ${rec.title}. ${appUrl}/?go=receipts`.slice(0, 300));
     if (r.sent) patch.smsAt = new Date().toISOString();
@@ -264,6 +264,7 @@ function kick(ms = 3000) {
   if (kickTimer.unref) kickTimer.unref();
 }
 function start() {
+  startTime().catch(() => {}); // v186: fix the start time now, so a payment in the first seconds after the very first start still gets its receipt
   setTimeout(() => sweep().catch(e => console.error('[receipts] sweep:', e.message)), Math.min(SWEEP_MS, 8000));
   setInterval(() => sweep().catch(e => console.error('[receipts] sweep:', e.message)), SWEEP_MS);
 }

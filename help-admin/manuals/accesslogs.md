@@ -3,11 +3,11 @@ key: accesslogs
 title: Access Logs: who looked at what
 sections: accesslogs
 video: locations
-updated: 2026-11-26
+updated: 2026-11-29
 ---
 ## What this part of Admin is for
 
-The **Access Logs** are a permanent record of **which admin viewed sensitive information, and when**. Knowing who *could* see something is not enough; data protection rules expect Trothen to know who *did*.
+The **Access Logs** are a permanent record of **which admin viewed sensitive information, or suspended or held an account, and when**. Knowing who *could* see something is not enough; data protection rules expect Trothen to know who *did*.
 
 Super admins and the Legal team can open them.
 
@@ -22,7 +22,8 @@ Every time an admin:
 - views **financial** data: transactions, the funds by region, token balances, payment codes;
 - presses **Show full number** on a payout, marks a payout **sent**, sends by MTN, or reports a problem;
 - confirms or rejects a **token** or **customer payment**, records a payment or adjusts a balance;
-- opens an **Admin manual**.
+- opens an **Admin manual**;
+- **suspends** or **reactivates** an account, or puts it **on hold** or lifts the hold.
 
 ## The page
 

@@ -15,7 +15,7 @@
 // letters (josé@correo.es, user@münchen.de). Any provider and any domain
 // ending were already accepted; this was the one kind of real address
 // being turned away. \p{L} is "any letter", \p{N} is "any digit".
-const EMAIL_RE = /^[\p{L}\p{N}.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?)+$/u;
+const EMAIL_RE = /^[\p{L}\p{N}.!#$%&'*+/=?^_`{|}~-]+@[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?)*\.(?:\p{L}{2,63}|xn--[a-z0-9-]{2,59})$/u; // v186: the last part (.com, .lr) is at least 2 letters
 
 function isValidEmail(email) {
   if (typeof email !== 'string') return false;
@@ -43,9 +43,11 @@ function isNonEmptyString(value, { min = 1, max = 500 } = {}) {
 // acceptance means a nonsense job sits in the system generating
 // nonsense "AI match" notifications for real providers, which is worse.
 function looksLikeRealText(str) {
+  if (typeof str !== 'string') return false;
   const words = str.trim().split(/\s+/).filter(w => w.length > 0);
   if (words.length < 2) return false;
-  const wordLikeCount = words.filter(w => /[a-zA-Z]{3,}/.test(w) && /[aeiouAEIOU]/.test(w)).length;
+  // v187: words in any alphabet count (Arabic, Chinese...); a Latin word still needs a vowel
+  const wordLikeCount = words.filter(w => /\p{L}{3,}/u.test(w) && (!/^[\x00-\x7F]+$/.test(w) || /[aeiouyAEIOUY]/.test(w))).length;
   return wordLikeCount >= 2;
 }
 
@@ -84,6 +86,7 @@ function isValidPassword(password) {
   if (typeof password !== 'string') return false;
   if (password.length < 8 || password.length > 72) return false;
   if (COMMON_WEAK_PASSWORDS.has(password.toLowerCase())) return false;
+  if (/^(.)\1+$/su.test(password)) return false; // v187: one character repeated (8 spaces, "aaaaaaaa") is not a password
   return true;
 }
 
@@ -422,7 +425,150 @@ function namesLikelyMatch(accountName, idLegalName) {
   return overlap / b.length >= 0.5;
 }
 
+
+// ── v187: one set of rules for dates, times, text, numbers and codes ─────────
+// Used by every form, so the same mistake gets the same answer everywhere.
+
+// A real calendar date written YYYY-MM-DD (ISO 8601). "2026-02-30" is NOT a
+// date: JavaScript would quietly turn it into 2 March, so it is checked by
+// writing it back out.
+function isRealDate(d) {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = Date.parse(d + 'T00:00:00Z');
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d;
+}
+// "Today" depends on where you are. A date is not "in the past" while it is
+// still that day somewhere on Earth (UTC-12), and not "in the future" once it
+// has started somewhere (UTC+14).
+const DAY_MS = 864e5;
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+function earliestToday() { return isoDay(Date.now() - 12 * 3600e3); }
+function latestToday() { return isoDay(Date.now() + 14 * 3600e3); }
+function addYears(day, years) { const d = new Date(day + 'T00:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() + years); return d.toISOString().slice(0, 10); }
+// The one date check every form uses. Returns an error sentence, or null.
+//   notPast / notFuture: the date can't be before today / after today
+//   minDay / maxDay: other limits (YYYY-MM-DD), e.g. "not before the invoice date"
+//   maxYearsAhead / maxYearsBack: how far from today it may be (defaults: 30 years either way)
+function dateError(d, { label = 'The date', required = true, notPast = false, notFuture = false, minDay = null, maxDay = null, maxYearsAhead = 30, maxYearsBack = 30, minLabel = null, maxLabel = null } = {}) {
+  if (d === undefined || d === null || d === '') return required ? `${label}: choose a date.` : null;
+  if (!isRealDate(d)) return `${label}: choose a real date from the calendar (year-month-day).`;
+  const lo = earliestToday(), hi = latestToday();
+  if (notPast && d < lo) return `${label} has already passed. Choose today or a later day.`;
+  if (notFuture && d > hi) return `${label} can't be in the future.`;
+  if (d > addYears(lo, maxYearsAhead)) return `${label} is too far ahead: choose a date within ${maxYearsAhead} year${maxYearsAhead === 1 ? '' : 's'}.`;
+  if (d < addYears(hi, -maxYearsBack)) return `${label} is too long ago: choose a date within the last ${maxYearsBack} years.`;
+  if (minDay && d < minDay) return `${label} can't be before ${minLabel || minDay}.`;
+  if (maxDay && d > maxDay) return `${label} can't be after ${maxLabel || maxDay}.`;
+  return null;
+}
+// A clock time "HH:MM", 24-hour (ISO 8601): 00:00 to 23:59.
+function isRealTime(t) { return typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t.trim()); }
+// A date and time: "2026-12-01T09:30" (from a date-and-time picker) or a full ISO 8601 time with zone.
+function isRealDateTime(v) {
+  if (typeof v !== 'string') return false;
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?$/.exec(v.trim());
+  return !!(m && isRealDate(m[1]) && isRealTime(m[2]) && Number.isFinite(Date.parse(v)));
+}
+
+// HTML tags, scripts and invisible direction-changing characters are never
+// part of what a person types into a form. They are refused, not removed, so
+// nothing is changed behind the person's back.
+const MARKUP_RE = /<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>|<[!?][^<>]*>|<\s*\/?\s*(script|iframe|object|embed|svg|img|style|link|meta|form|input|a)\b|javascript\s*:|\bon[a-z]+\s*=\s*["']?[^"'\s>]*\(/i;
+const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F‪-‮⁦-⁩]/;
+function hasMarkup(s) { return typeof s === 'string' && MARKUP_RE.test(s); }
+function hasControlChars(s) { return typeof s === 'string' && CONTROL_RE.test(s); }
+// Has at least one letter (any alphabet).
+function hasLetters(s, n = 1) { return typeof s === 'string' && new RegExp(`(\\p{L}.*){${n}}`, 'u').test(s); }
+
+// The one text check. Returns { value } (trimmed, spaces tidied) or { error }.
+//   min/max: length; optional: may be left empty; words: needs real words
+//   (two or more, like a description); letters: needs at least 2 letters
+//   (not only numbers, symbols or emoji); multiline: keeps line breaks.
+function cleanText(v, { label = 'This field', min = 1, max = 200, optional = false, words = false, letters = true, multiline = false } = {}) {
+  if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return optional ? { value: '' } : { error: `${label}: please fill this in.` };
+  if (typeof v !== 'string') return { error: `${label}: please type it as text.` };
+  let s = v.normalize('NFC');
+  if (hasControlChars(s)) return { error: `${label} contains hidden characters. Please type it again.` };
+  if (hasMarkup(s)) return { error: `${label}: please use plain text, without < > tags or code.` };
+  s = multiline ? s.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : s.replace(/\s+/g, ' ').trim();
+  if (s.length < min) return { error: `${label} is too short: at least ${min} characters.` };
+  if (s.length > max) return { error: `${label} is too long: at most ${max} characters (now ${s.length}).` };
+  if (letters && !hasLetters(s, 2)) return { error: `${label}: please use words, not only numbers, symbols or emoji.` };
+  if (/^(.)\1{3,}$/u.test(s.replace(/\s/g, ''))) return { error: `${label}: please type something real.` };
+  if (words && !looksLikeRealText(s)) return { error: `${label}: please describe it in a few real words.` };
+  return { value: s };
+}
+// A person's name (see isValidName), tidied. Returns { value } or { error }.
+function cleanPersonName(v, { label = 'Name', optional = false, max = 100 } = {}) {
+  if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return optional ? { value: '' } : { error: `${label}: please fill this in.` };
+  if (typeof v !== 'string') return { error: `${label}: please type it as text.` };
+  const s = v.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (!isValidName(s, { min: 2, max })) return { error: `${label}: use letters only (spaces, hyphens and apostrophes are fine), 2 to ${max} characters.` };
+  if (!/\p{L}{2,}/u.test(s) || /^(.)\1+$/u.test(s.replace(/[\s'.\-]/g, ''))) return { error: `${label}: please enter a real name.` };
+  return { value: s };
+}
+// A business, company or store name: needs letters; digits and & . , ' - / ( ) + are fine ("24/7 Plumbing").
+function cleanBusinessName(v, opts = {}) {
+  const r = cleanText(v, { max: 80, ...opts, label: opts.label || 'Name' });
+  if (r.error || !r.value) return r;
+  if (!/^[\p{L}\p{N}\s&.,'’\-/()+#@!:]+$/u.test(r.value)) return { error: `${opts.label || 'Name'}: letters, numbers, spaces and & . , ' - / ( ) only.` };
+  return r;
+}
+// A code people copy from a document: a registration, licence, plate, serial or tax number.
+function cleanCode(v, { label = 'Number', min = 2, max = 40, optional = false } = {}) {
+  if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return optional ? { value: '' } : { error: `${label}: please fill this in.` };
+  if (typeof v !== 'string' && typeof v !== 'number') return { error: `${label}: please type it as text.` };
+  const s = String(v).replace(/\s+/g, ' ').trim().toUpperCase();
+  if (s.length < min || s.length > max || !/^[A-Z0-9][A-Z0-9 ./\-]*$/.test(s) || !/[A-Z0-9]{2,}/.test(s.replace(/[ ./\-]/g, ''))) return { error: `${label}: letters, numbers, spaces, dots, dashes and slashes only, ${min} to ${max} characters.` };
+  if (/^(.)\1+$/.test(s.replace(/[ ./\-]/g, ''))) return { error: `${label}: please enter the real number.` };
+  return { value: s };
+}
+// Money or another amount. Returns { value } (rounded) or { error }.
+function cleanAmount(v, { label = 'The amount', min = 0.01, max = 10000000, decimals = 2, optional = false, integer = false } = {}) {
+  if (v === undefined || v === null || v === '') return optional ? { value: null } : { error: `${label}: please enter it.` };
+  const n = typeof v === 'number' ? v : (typeof v === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? Number(v) : NaN);
+  if (!Number.isFinite(n)) return { error: `${label} must be a number.` };
+  if (integer && !Number.isInteger(n)) return { error: `${label} must be a whole number.` };
+  if (n < min) return { error: min <= 0.01 && min > 0 ? `${label} must be more than zero.` : `${label} must be at least ${min}.` };
+  if (n > max) return { error: `${label} is too large: at most ${max.toLocaleString('en-US')}.` };
+  const f = Math.pow(10, decimals);
+  return { value: Math.round(n * f) / f };
+}
+// A card number: 12 to 19 digits that pass the Luhn check (ISO/IEC 7812).
+function isValidCardNumber(v) {
+  const d = String(v || '').replace(/[\s-]/g, '');
+  if (!/^\d{12,19}$/.test(d) || /^(\d)\1+$/.test(d)) return false;
+  let sum = 0;
+  for (let i = 0; i < d.length; i++) { let x = Number(d[d.length - 1 - i]); if (i % 2) { x *= 2; if (x > 9) x -= 9; } sum += x; }
+  return sum % 10 === 0;
+}
+// An IBAN (ISO 13616): country letters, check digits, then the account, checked with mod 97.
+function isValidIban(v) {
+  const s = String(v || '').replace(/[\s-]/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false;
+  const r = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, c => String(c.charCodeAt(0) - 55));
+  let m = 0; for (const ch of r) m = (m * 10 + Number(ch)) % 97;
+  return m === 1;
+}
+// A bank account number: an IBAN, or 5 to 20 digits (spaces and dashes allowed).
+function isValidAccountNumber(v) {
+  const s = String(v || '').replace(/[\s-]/g, '');
+  if (/^[A-Za-z]{2}\d{2}/.test(s)) return isValidIban(s);
+  return /^\d{5,20}$/.test(s) && !/^(\d)\1+$/.test(s);
+}
+// A US bank routing (ABA) number: 9 digits with the ABA checksum.
+function isValidAbaRouting(v) {
+  const d = String(v || '').replace(/\D/g, '');
+  if (!/^\d{9}$/.test(d)) return false;
+  const n = d.split('').map(Number);
+  return (3 * (n[0] + n[3] + n[6]) + 7 * (n[1] + n[4] + n[7]) + (n[2] + n[5] + n[8])) % 10 === 0;
+}
+// A SWIFT/BIC code (ISO 9362): 8 or 11 letters and numbers.
+function isValidSwift(v) { return /^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(String(v || '').replace(/\s/g, '').toUpperCase()); }
+
 module.exports = {
+  isRealDate, dateError, earliestToday, latestToday, addYears, isRealTime, isRealDateTime, hasMarkup, hasControlChars, hasLetters,
+  cleanText, cleanPersonName, cleanBusinessName, cleanCode, cleanAmount, isValidCardNumber, isValidIban, isValidAccountNumber, isValidAbaRouting, isValidSwift,
   looksLikeName,
   isValidEmail, isNonEmptyString, isValidPassword, isValidPhone, isValidPostalCode,
   isValidName, isValidCardExpiry, isValidLabel, validate, EMAIL_RE, postalCodeErrorMessage,

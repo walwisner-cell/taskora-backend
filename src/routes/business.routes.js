@@ -25,7 +25,10 @@ const { isNonEmptyString } = require('../validators');
 const router = express.Router();
 const pro = [requireAuth, requireRole('provider')];
 const money = (n) => Math.round(Number(n) * 100) / 100;
-const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + 'T00:00:00Z').getTime());
+const V = require('../validators'); // v187: the shared rules
+const isDay = (s) => V.isRealDate(s); // v187: a real calendar date (2026-02-30 was let through)
+// v187: an optional text field: plain text, letters, a length limit; refused (not cut) when wrong
+const opt = (b, k, label, max, out, extra = {}) => { const r = V.cleanText(b[k], { label, max, optional: true, ...extra }); if (r.error) return r.error; out[k] = r.value; return null; };
 const today = () => new Date().toISOString().slice(0, 10);
 const text = (v, max) => (v === undefined || v === null) ? '' : String(v).trim().slice(0, max);
 const csvCell = (v) => {
@@ -48,11 +51,14 @@ router.put('/business/settings', pro, async (req, res) => {
   const b = req.body || {};
   const rate = Number(b.taxRatePct);
   if (!Number.isFinite(rate) || rate < 0 || rate > 50) return res.status(400).json({ error: 'The tax rate must be between 0 and 50 percent' });
+  { const o = {}; const why = opt(b, 'taxLabel', 'The tax name', 20, o) || opt(b, 'footerNote', 'The note at the bottom', 300, o, { multiline: true }) || opt(b, 'contactLine', 'The contact line', 120, o, { letters: false });
+    if (why) return res.status(400).json({ error: why });
+    if (b.taxId) { const c = V.cleanCode(b.taxId, { label: 'The tax number', max: 40 }); if (c.error) return res.status(400).json({ error: c.error }); } }
   const next = {
     ...businessOf(me),
     taxRatePct: Math.round(rate * 100) / 100,
     taxLabel: text(b.taxLabel, 20) || 'Tax',
-    taxId: text(b.taxId, 40),
+    taxId: b.taxId ? V.cleanCode(b.taxId, { max: 40 }).value : '',
     trothenPricesIncludeTax: b.trothenPricesIncludeTax === true,
     footerNote: text(b.footerNote, 300),
     contactLine: text(b.contactLine, 120),
@@ -66,13 +72,14 @@ const TOOL_CONDITIONS = ['good', 'needs_service', 'broken', 'lost'];
 function readTool(b, existing) {
   const out = {};
   const has = (k) => Object.prototype.hasOwnProperty.call(b || {}, k);
-  if (!existing || has('name')) { if (!isNonEmptyString(b.name, { min: 2, max: 80 })) return { error: 'Give the tool a name of 2 to 80 characters' }; out.name = b.name.trim(); }
-  if (has('serial')) out.serial = text(b.serial, 60);
-  if (has('location')) out.location = text(b.location, 80);
-  if (has('notes')) out.notes = text(b.notes, 300);
+  if (!existing || has('name')) { const r = V.cleanText(b.name, { label: 'The tool\'s name', min: 2, max: 80 }); if (r.error) return { error: r.error }; out.name = r.value; }
+  if (has('serial')) { if (b.serial) { const c = V.cleanCode(b.serial, { label: 'The serial number', max: 60 }); if (c.error) return { error: c.error }; out.serial = c.value; } else out.serial = ''; }
+  { const why = (has('location') && opt(b, 'location', 'Where it is kept', 80, out)) || (has('notes') && opt(b, 'notes', 'The notes', 300, out, { multiline: true })); if (why) return { error: why }; }
   if (has('condition')) { if (!TOOL_CONDITIONS.includes(b.condition)) return { error: 'Choose the tool\'s condition from the list' }; out.condition = b.condition; }
   if (has('value')) { if (b.value === null || b.value === '') out.value = null; else if (typeof b.value !== 'number' || b.value < 0 || b.value > 10000000) return { error: 'The value must be zero or more' }; else out.value = money(b.value); }
-  for (const k of ['boughtOn', 'serviceDue']) if (has(k)) { if (!b[k]) out[k] = null; else if (!isDay(b[k])) return { error: 'Enter the date as a valid date' }; else out[k] = b[k]; }
+  // v187: bought on a real day, not in the future; the next service on a real day, not before it was bought
+  if (has('boughtOn')) { if (!b.boughtOn) out.boughtOn = null; else { const why = V.dateError(b.boughtOn, { label: 'The day you bought it', notFuture: true, maxYearsBack: 60 }); if (why) return { error: why }; out.boughtOn = b.boughtOn; } }
+  if (has('serviceDue')) { if (!b.serviceDue) out.serviceDue = null; else { const bought = has('boughtOn') ? out.boughtOn : existing && existing.boughtOn; const why = V.dateError(b.serviceDue, { label: 'The next service date', maxYearsAhead: 20, maxYearsBack: 5, minDay: bought || null, minLabel: 'the day you bought it' }); if (why) return { error: why }; out.serviceDue = b.serviceDue; } }
   return { out };
 }
 router.get('/business/tools', pro, async (req, res) => {
@@ -116,17 +123,17 @@ router.post('/business/receipt/upload', pro, (req, res) => {
     if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That photo is too big. The limit is 12MB.' : (err.message || 'Upload failed') });
     if (!req.file) return res.status(400).json({ error: 'No photo was provided' });
     if (!verifyImageMagicBytes(req.file.path, req.file.mimetype)) { fs.unlink(req.file.path, () => {}); return res.status(400).json({ error: 'This file is not a valid photo.' }); }
+    require('../strip-metadata').stripImageMetadata(req.file.path); // v190: no GPS position, date or phone details in published photos
     res.status(201).json({ url: `/uploads/${req.file.filename}` });
   });
 });
 function readExpense(b, userId, existing) {
   const out = {};
   const has = (k) => Object.prototype.hasOwnProperty.call(b || {}, k);
-  if (!existing || has('amount')) { if (typeof b.amount !== 'number' || !(b.amount > 0) || b.amount > 10000000) return { error: 'Enter the amount spent, above zero' }; out.amount = money(b.amount); }
-  if (!existing || has('date')) { if (!isDay(b.date) || b.date > today()) return { error: 'Enter the day it was spent (not a day in the future)' }; out.date = b.date; }
+  if (!existing || has('amount')) { if (typeof b.amount !== 'number' || !(b.amount >= 0.01) || b.amount > 10000000) return { error: 'Enter the amount spent: at least 0.01' }; out.amount = money(b.amount); }
+  if (!existing || has('date')) { const why = V.dateError(b.date, { label: 'The day it was spent', notFuture: true, maxYearsBack: 10 }); if (why) return { error: why }; out.date = b.date; }
   if (!existing || has('kind')) { if (!EXPENSE_KINDS.includes(b.kind)) return { error: 'Choose what kind of expense it was' }; out.kind = b.kind; }
-  if (has('vendor')) out.vendor = text(b.vendor, 80);
-  if (has('note')) out.note = text(b.note, 200);
+  { const why = (has('vendor') && opt(b, 'vendor', 'Where you bought it', 80, out)) || (has('note') && opt(b, 'note', 'The note', 200, out)); if (why) return { error: why }; }
   if (has('receiptUrl')) {
     if (!b.receiptUrl) out.receiptUrl = null;
     else if (typeof b.receiptUrl !== 'string' || !new RegExp(`^/uploads/receipt_${String(userId).replace(/[^\w-]/g, '')}_[\\w-]+\\.(jpe?g|png|webp|gif)$`, 'i').test(b.receiptUrl)) return { error: 'Add the receipt photo again on this page' };
@@ -181,15 +188,14 @@ function readDoc(b, existing, business) {
   const has = (k) => Object.prototype.hasOwnProperty.call(b || {}, k);
   if (!existing) { if (!DOC_TYPES[b.type]) return { error: 'Choose quotation, estimate or invoice' }; out.type = b.type; }
   const type = existing ? existing.type : out.type;
-  if (!existing || has('customerName')) { if (!isNonEmptyString(b.customerName, { min: 2, max: 80 })) return { error: 'Enter who it is for (2 to 80 characters)' }; out.customerName = b.customerName.trim(); }
-  if (has('customerContact')) out.customerContact = text(b.customerContact, 120);
-  if (has('title')) out.title = text(b.title, 120);
-  if (has('notes')) out.notes = text(b.notes, 600);
+  if (!existing || has('customerName')) { const r = V.cleanBusinessName(b.customerName, { label: 'Who it is for', max: 80 }); if (r.error) return { error: r.error }; out.customerName = r.value; }
+  { const why = (has('customerContact') && opt(b, 'customerContact', 'The customer\'s contact', 120, out, { letters: false })) || (has('title') && opt(b, 'title', 'The title', 120, out)) || (has('notes') && opt(b, 'notes', 'The notes', 600, out, { multiline: true })); if (why) return { error: why }; }
   if (!existing || has('items')) {
     if (!Array.isArray(b.items) || !b.items.length || b.items.length > 40) return { error: 'Add between 1 and 40 lines' };
     const items = [];
     for (const it of b.items) {
-      if (!it || !isNonEmptyString(it.description, { min: 1, max: 120 })) return { error: 'Every line needs a description (up to 120 characters)' };
+      if (!it || typeof it !== 'object') return { error: 'Every line needs a description, a quantity and a price' };
+      { const r = V.cleanText(it.description, { label: 'Each line\'s description', min: 2, max: 120 }); if (r.error) return { error: r.error }; it.description = r.value; }
       const qty = Number(it.qty), unitPrice = Number(it.unitPrice);
       if (!(qty > 0) || qty > 100000) return { error: `The quantity on "${String(it.description).slice(0, 30)}" must be above zero` };
       if (!Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > 10000000) return { error: `The price on "${String(it.description).slice(0, 30)}" must be zero or more` };
@@ -205,11 +211,20 @@ function readDoc(b, existing, business) {
   if (!existing || has('discount')) {
     const d = b.discount === undefined || b.discount === null || b.discount === '' ? 0 : Number(b.discount);
     if (!Number.isFinite(d) || d < 0) return { error: 'The discount must be zero or more' };
+    const items = out.items || (existing && existing.items) || [];
+    const sub = money(items.reduce((s2, i) => s2 + (i.lineTotal || 0), 0));
+    if (d > sub) return { error: `The discount can't be more than the total of the lines (${sub.toFixed(2)}).` }; // v187
     out.discount = money(d);
   }
-  for (const k of ['date', 'dueOrValidUntil']) if (has(k)) { if (!b[k]) out[k] = null; else if (!isDay(b[k])) return { error: 'Enter the date as a valid date' }; else out[k] = b[k]; }
+  // v187: the document's date is required and real; "due" / "valid until" can't be before it; "paid on" can't be before it or in the future
+  if (has('date') || !existing) {
+    if (!b.date && existing) return { error: 'The document needs its date' };
+    if (b.date) { const why = V.dateError(b.date, { label: 'The document\'s date', maxYearsBack: 10, maxYearsAhead: 1 }); if (why) return { error: why }; out.date = b.date; }
+  }
+  const docDay = out.date || (existing && existing.date) || today();
+  if (has('dueOrValidUntil')) { if (!b.dueOrValidUntil) out.dueOrValidUntil = null; else { const why = V.dateError(b.dueOrValidUntil, { label: type === 'invoice' ? 'The due date' : 'The valid-until date', maxYearsAhead: 3, maxYearsBack: 10, minDay: docDay, minLabel: 'the document\'s date' }); if (why) return { error: why }; out.dueOrValidUntil = b.dueOrValidUntil; } }
   if (has('status')) { if (!DOC_STATUSES[type].includes(b.status)) return { error: 'That status doesn\'t apply to this kind of document' }; out.status = b.status; }
-  if (has('paidOn')) { if (!b.paidOn) out.paidOn = null; else if (!isDay(b.paidOn)) return { error: 'Enter the day it was paid as a valid date' }; else out.paidOn = b.paidOn; }
+  if (has('paidOn')) { if (!b.paidOn) out.paidOn = null; else { const why = V.dateError(b.paidOn, { label: 'The day it was paid', notFuture: true, maxYearsBack: 10, minDay: docDay, minLabel: 'the invoice\'s date' }); if (why) return { error: why }; out.paidOn = b.paidOn; } }
   return { out };
 }
 async function nextDocNumber(userId, type) {

@@ -527,7 +527,10 @@ router.get('/store/orders/:id/track', requireAuth, trackLimiter, async (req, res
   const viewerIsSeller = !iAmCustomer;
   res.set('Cache-Control', 'no-store');
   res.json({
-    phase, driver: driverUser ? { name: driverUser.name, vehicle, profilePhotoUrl: driverUser.profilePhotoUrl || null, initials: driverUser.initials || null } : null,
+    // v193: the trip screen shows the driver as the ride screen does: rating, vehicle and plate (plate only once they have accepted)
+    phase, driver: driverUser ? { name: driverUser.name, vehicle, profilePhotoUrl: driverUser.profilePhotoUrl || null, initials: driverUser.initials || null, rating: driverUser.rating || null, jobs: driverUser.jobs || 0, make: (driverUser.rideDriver && driverUser.rideDriver.make) || null, plate: d && d.status === 'active' && driverUser.rideDriver && driverUser.rideDriver.plate ? driverUser.rideDriver.plate : null } : null,
+    // v193: the customer's drop-off code, on the trip screen too (the same rule as on the order card)
+    dropoffCode: iAmCustomer && d && ['active', 'pending_provider_confirmation'].includes(d.status) && !droppedOff ? ((await db.find('deliveryCodes', x => x.contractId === d.id)) || {}).dropoffCode || null : null,
     live: live ? { latitude: live.latitude, longitude: live.longitude, accuracyM: live.accuracyM, speedKmh: live.speedKmh, secondsAgo: ageS } : null,
     stale: ageS != null && ageS > 120,
     pickup: pickup ? { latitude: pickup.latitude, longitude: pickup.longitude, place: order.pickupPlace || opt.pickupPlace || '' } : null,

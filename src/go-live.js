@@ -37,7 +37,13 @@ function isDemoAccount(u) {
 }
 
 function isProduction() {
-  return process.env.NODE_ENV === 'production';
+  // v192: Render sets RENDER=true on every service it runs. If NODE_ENV was left out when the
+  // service was set up by hand, the live site must still never act like a developer's machine
+  // (for example by showing sign-up or reset codes on the screen). Only an explicit
+  // NODE_ENV=development (or test) on Render turns that off.
+  if (process.env.NODE_ENV === 'production') return true;
+  if (String(process.env.RENDER || '').toLowerCase() === 'true' && !['development', 'test'].includes(process.env.NODE_ENV)) return true;
+  return false;
 }
 
 async function usesDemoPassword(user) {
@@ -206,7 +212,8 @@ async function readinessReport(requestingUser) {
       demoUsers.length ? `${demoUsers.length} demo account(s) still present. They appear in search and some can sign in with a published password.` : 'None'),
     item('jwt', 'Sign-in secret is set', !!(process.env.TROTHEN_JWT_SECRET || process.env.TASKORA_JWT_SECRET),
       process.env.TROTHEN_JWT_SECRET ? 'Set' : 'Not set: everyone is signed out on every restart.'),
-    item('production', 'Running in production mode', isProduction(), `NODE_ENV=${process.env.NODE_ENV || '(not set)'}`),
+    item('production', 'Running in production mode', isProduction() && process.env.NODE_ENV === 'production', process.env.NODE_ENV === 'production' ? 'NODE_ENV=production' : isProduction() ? 'NODE_ENV is not set. Trothen acts as the live site because it runs on Render, but set NODE_ENV=production.' : `NODE_ENV=${process.env.NODE_ENV || '(not set)'}`),
+    item('codes', 'Sign-up and phone codes are never shown on the screen', !(isProduction() && String(process.env.TROTHEN_SHOW_CODES_ON_SCREEN || '').toLowerCase() === 'yes'), String(process.env.TROTHEN_SHOW_CODES_ON_SCREEN || '').toLowerCase() === 'yes' ? 'TROTHEN_SHOW_CODES_ON_SCREEN=yes is set: remove it on Render before real people sign up' : 'Off'), // v189
     item('turn', 'Calls work on every network (a relay server is set)', !!(process.env.TURN_API_URL || (process.env.TURN_URLS && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL)), process.env.TURN_API_URL || process.env.TURN_URLS ? 'Relay set' : 'Set TURN_API_URL (for example Metered Open Relay, free 20 GB a month) on Render, or calls fail on some networks and VPNs'),
     item('datastore', 'Data is stored on a permanent disk or database', usingPostgres || !!process.env.DATA_DIR,
       usingPostgres ? 'Postgres (DATABASE_URL)' : (process.env.DATA_DIR ? `JSON files at ${process.env.DATA_DIR}` : 'DATA_DIR not set: data is lost on every deploy')),

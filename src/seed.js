@@ -411,7 +411,7 @@ const contracts = [
   { id: 'ct_1042', customerId: 'u_jordan', providerId: 'u_marcus', service: 'Kitchen sink pipe repair', amount: 180, status: 'active', signedAt: '2026-07-12' },
   { id: 'ct_1039', customerId: 'u_jordan', providerId: 'u_aisha', service: 'Deep clean — 3BR apartment', amount: 140, status: 'completed', signedAt: '2026-07-10' },
   { id: 'ct_1031', customerId: 'u_jordan', providerId: 'u_james', service: 'SAT prep — 4 sessions', amount: 220, status: 'completed', signedAt: '2026-07-02' },
-  { id: 'ct_1024', customerId: 'u_jordan', providerId: 'u_sofia', service: 'Panel upgrade estimate', amount: 0, status: 'disputed', signedAt: '2026-06-24' },
+  { id: 'ct_1024', customerId: 'u_jordan', providerId: 'u_sofia', service: 'Panel upgrade estimate', amount: 640, status: 'disputed', signedAt: '2026-06-24' },
 ];
 await db.replaceAll('contracts', contracts.map(c => ({ ...c, createdAt: now() })));
 
@@ -422,16 +422,18 @@ await db.replaceAll('escrowTransactions', [
 ]);
 
 await db.replaceAll('payouts', [
-  { id: 'po_330', providerId: 'u_marcus', date: '2026-07-10', amount: 530, method: 'Bank Transfer', status: 'completed' },
-  { id: 'po_321', providerId: 'u_marcus', date: '2026-07-03', amount: 410, method: 'Bank Transfer', status: 'completed' },
-  { id: 'po_312', providerId: 'u_marcus', date: '2026-06-26', amount: 295, method: 'Wallet', status: 'completed' },
+  // v186: each with its gross and the 13% commission, so the demo's commission figures agree with its payouts
+  ...[['po_330', '2026-07-10', 530, 'Bank Transfer'], ['po_321', '2026-07-03', 410, 'Bank Transfer'], ['po_312', '2026-06-26', 295, 'Wallet']].map(([pid, date, net, method]) => {
+    const grossAmount = Math.round(net / 0.87 * 100) / 100, commissionAmount = Math.round((grossAmount - net) * 100) / 100;
+    return { id: pid, providerId: 'u_marcus', date, amount: net, grossAmount, commissionRate: 0.13, commissionAmount, commissionFromPayout: commissionAmount, method, status: 'completed' };
+  }),
 ]);
 
 // ---- Disputes ---------------------------------------------------------------
 await db.replaceAll('disputes', [
-  { id: 'dp_118', contractId: 'ct_1024', reason: 'Incomplete work', amount: 640, status: 'open', parties: 'Sofia M. \u2194 Malik Owens', createdAt: now() },
-  { id: 'dp_114', contractId: 'ct_1039', reason: 'Late arrival', amount: 75, status: 'in review', parties: 'Priya N. \u2194 Renee Park', createdAt: now() },
-  { id: 'dp_109', contractId: 'ct_1031', reason: 'Damaged item during move', amount: 220, status: 'resolved', parties: 'Tom B. \u2194 Grant Lee', createdAt: now() },
+  { id: 'dp_118', contractId: 'ct_1024', reason: 'Incomplete work', amount: 640, status: 'open', parties: 'Sofia M. \u2194 Jordan Diaz', createdAt: now() },
+  { id: 'dp_114', contractId: 'ct_1039', reason: 'Late arrival', amount: 140, status: 'resolved', parties: 'Aisha K. \u2194 Jordan Diaz', createdAt: now() },
+  { id: 'dp_109', contractId: 'ct_1031', reason: 'A session was cut short', amount: 220, status: 'resolved', parties: 'James R. \u2194 Jordan Diaz', createdAt: now() },
 ]);
 
 // ---- Verification queue ------------------------------------------------------
@@ -492,7 +494,7 @@ console.log('   Provider:      marcus@example.com   (Atlanta)');
 async function seedIfEmpty() {
   const existingUsers = await db.all('users');
   const existingCategories = await db.all('categories').catch(() => []);
-  const production = process.env.NODE_ENV === 'production';
+  const production = require('./go-live').isProduction(); // v192: also on Render when NODE_ENV was left out
   if (existingUsers.length > 0 || (production && existingCategories.length > 0)) {
     console.log('ℹ️  Existing data found — skipping auto-seed.');
     return false;
@@ -515,7 +517,7 @@ if (require.main === module) {
   // `npm run seed` REPLACES every collection — every real account, booking
   // and payment record would be erased. Refuse on a production server
   // unless someone deliberately confirms it.
-  if (process.env.NODE_ENV === 'production' && process.env.CONFIRM_WIPE_PRODUCTION !== 'yes') {
+  if (require('./go-live').isProduction() && process.env.CONFIRM_WIPE_PRODUCTION !== 'yes') {
     console.error('Refusing to run `npm run seed` in production: it erases all real data. Set CONFIRM_WIPE_PRODUCTION=yes only if you truly mean to wipe everything.');
     process.exit(1);
   }

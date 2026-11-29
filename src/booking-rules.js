@@ -33,6 +33,16 @@ function timeHM(t) {
   return null;
 }
 
+// v187: a time someone chose: a real clock time ("14:30", "9:00 AM") or a part of the day
+// ("Morning", "Afternoon (12-5pm)"). "25:00", "12:60" and anything else are refused.
+function timeError(t, label = 'The time') {
+  const s = String(t == null ? '' : t).trim();
+  if (!s) return `${label}: choose a time.`;
+  if (s.length <= 12 && clockHM(s)) return null;
+  if (s.length <= 40 && /^[\p{L}\s()\-0-9:.ap]+$/u.test(s) && !/\d{1,2}:\d{2}/.test(s.replace(/\(.*\)/, '')) && timeHM(s)) return null;
+  return `${label}: choose a real time, like 09:30 or 2:30 PM, or a part of the day (morning, afternoon, evening).`;
+}
+
 // "14:30" -> "2:30 PM" for people to read.
 // v159 review: only a clock time ("14:30", "9:00 AM") -> "HH:MM"; a part of the
 // day ("Morning") stays as words, so it is never saved or used as an exact time.
@@ -59,8 +69,10 @@ function isRealDate(d) {
 function bookingDateError(d) {
   if (!isRealDate(d)) return 'Pick the date for the job from the calendar.';
   const t = Date.parse(d + 'T00:00:00Z');
-  const today = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
-  if (t < today - DAY) return 'That date has already passed. Pick today or a later day.';
+  // v187: "today" as it is somewhere on Earth right now (UTC-12 to UTC+14), not with a whole extra day of slack
+  const V = require('./validators');
+  if (d < V.earliestToday()) return 'That date has already passed. Pick today or a later day.';
+  const today = Date.parse(V.earliestToday() + 'T00:00:00Z');
   if (t > today + 366 * DAY) return 'Pick a date within the next 12 months.';
   return null;
 }
@@ -131,4 +143,5 @@ function whenFor(iso, user, opts) {
   try { return d.toLocaleString('en-US', { ...o, timeZone: zoneOf(user), timeZoneName: o.hour ? 'short' : undefined }); } catch (e) { return d.toUTCString(); }
 }
 
-module.exports = { clockHM, zoneOf, whenFor, COUNTRY_ZONE, countsForGmv, jobStartOf, jobWhen, timeHM, time12, isRealDate, bookingDateError, jobStart, whyNotBookable, paidForReal };
+module.exports = {
+  timeError, clockHM, zoneOf, whenFor, COUNTRY_ZONE, countsForGmv, jobStartOf, jobWhen, timeHM, time12, isRealDate, bookingDateError, jobStart, whyNotBookable, paidForReal };

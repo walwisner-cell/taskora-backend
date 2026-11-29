@@ -626,10 +626,19 @@ router.post('/rides/driver/apply', requireAuth, requireRole('provider'), async (
   if (!/^[A-Z0-9 -]{3,15}$/.test(cleanPlate)) return res.status(400).json({ error: 'Enter the number plate exactly as it is on the vehicle (3 to 15 letters and numbers).' });
   const lic = String(licenceNumber || '').trim();
   if (lic.length < 4 || lic.length > 30) return res.status(400).json({ error: 'Enter your driver\'s licence number.' });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(licenceExpiry || '')) || licenceExpiry < today()) return res.status(400).json({ error: 'Your licence must not be expired. Enter its expiry date.' });
+  // v187: real dates (2026-13-01 used to pass), not expired, and not more than 20 years ahead
+  const V = require('../validators');
+  { const mk = V.cleanText(make, { label: 'The make and model', min: 2, max: 40, letters: false }); if (mk.error || !V.hasLetters(String(make || ''), 2)) return res.status(400).json({ error: mk.error || 'The make and model: for example "Honda Ace 125" or "Toyota Corolla".' }); }
+  if (!/^[A-Za-z0-9][A-Za-z0-9 ./-]{3,29}$/.test(lic) || /^(.)\1+$/.test(lic.replace(/[ ./-]/g, ''))) return res.status(400).json({ error: 'Enter your driver\'s licence number exactly as it is on the licence (letters and numbers).' });
+  for (const [v, need, what] of [[licenceExpiry, true, 'Your licence'], [insuranceExpiry, false, 'Your insurance or road permit'], [roadworthyExpiry, false, 'Your roadworthiness certificate']]) {
+    if (!v && !need) continue;
+    const why = V.dateError(v, { label: `${what}'s expiry date`, notPast: true, maxYearsAhead: 20 });
+    if (why) return res.status(400).json({ error: /passed/.test(why) ? `${what} has expired. Renew it, then enter the new expiry date.` : why });
+  }
+  if (!V.isRealDate(String(licenceExpiry || '')) || licenceExpiry < today()) return res.status(400).json({ error: 'Your licence must not be expired. Enter its expiry date.' });
   const needDocs = await requiredDocs(u.country, vehicle);
   const needIns = needDocs.includes('insurance'), needRw = needDocs.includes('roadworthy');
-  const insOk = DATE_RX.test(String(insuranceExpiry || '')), rwOk = DATE_RX.test(String(roadworthyExpiry || ''));
+  const insOk = V.isRealDate(String(insuranceExpiry || '')), rwOk = V.isRealDate(String(roadworthyExpiry || ''));
   if (needIns && (!insOk || insuranceExpiry < today())) return res.status(400).json({ error: 'Enter the date your insurance or road permit runs out. It must not be expired.' });
   if (!needIns && insuranceExpiry && (!insOk || insuranceExpiry < today())) return res.status(400).json({ error: 'The insurance or permit date must be a valid date that has not passed.' });
   if (needRw && (!rwOk || roadworthyExpiry < today())) return res.status(400).json({ error: 'Enter the date your roadworthiness or inspection certificate runs out. It must not be expired.' });
@@ -1062,7 +1071,7 @@ router.get('/admin/rides/applications/:userId/doc/:kind', gate, async (req, res)
   if (!d) return res.status(404).json({ error: 'Document not found' });
   const fp = path.join(require('../uploads').PRIVATE_UPLOADS_DIR, path.basename(String(d.filename)));
   if (!fs.existsSync(fp)) return res.status(404).json({ error: 'File is missing on disk' });
-  let buf; try { buf = require('../file-crypto').readPossiblyEncrypted(fp); } catch (e) { return res.status(500).json({ error: e.message }); }
+  let buf; try { buf = require('../file-crypto').readPossiblyEncrypted(fp); } catch (e) { console.error('[private-file] could not open:', e.message); return res.status(500).json({ error: 'This file could not be opened. Please try again, or contact support.' }); }
   res.set('Cache-Control', 'no-store, private'); res.set('X-Content-Type-Options', 'nosniff'); res.set('Content-Type', ['image/jpeg', 'image/png', 'application/pdf'].includes(d.mimeType) ? d.mimeType : 'application/octet-stream');
   res.send(buf);
 });

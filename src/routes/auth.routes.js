@@ -4,6 +4,17 @@ const rateLimit = require('express-rate-limit');
 const db = require('../db');
 const { hashPassword, verifyPassword, signToken, requireAuth, generateResetToken, hashResetToken } = require('../auth');
 const { isValidEmail, isNonEmptyString, isValidPassword, isValidPhone, isValidPostalCode, isValidName, validate, postalCodeErrorMessage } = require('../validators');
+const V = require('../validators'); // v187: the shared rules for dates, text, codes and amounts
+
+// v189: on the live site (NODE_ENV=production) a sign-up or phone code is never shown on the screen
+// just because no email or SMS service is connected: that would let anyone claim an email address or
+// a phone number that isn't theirs. Set TROTHEN_SHOW_CODES_ON_SCREEN=yes on Render only while you are
+// still setting up and testing, and remove it before real people sign up.
+function codesOnScreenAllowed() {
+  return !require('../go-live').isProduction() || String(process.env.TROTHEN_SHOW_CODES_ON_SCREEN || '').toLowerCase() === 'yes';
+}
+const NO_EMAIL_LIVE = { code: 'EMAIL_NOT_SET_UP', error: 'Trothen can\'t send sign-up codes yet, so new accounts can\'t be created right now. Please try again later, or contact Trothen support.' };
+const NO_SMS_LIVE = { code: 'SMS_NOT_SET_UP', error: 'Trothen can\'t send text messages yet, so your phone can\'t be checked right now. Please try again later.' };
 const { notify } = require('../notify');
 const { generateUniqueReferralCode } = require('../referral-code');
 const { isValidStateForCountry, isPlausibleCityForCountry } = require('../geo-data');
@@ -16,11 +27,8 @@ const PRO_MODES = ['services', 'goods', 'both']; // v139
 // itself. Before this, an unset APP_URL produced a bare "/?resetToken=..."
 // link in the password-reset email — a link with no website in it, which
 // does nothing when clicked from an inbox.
-function appBaseUrl(req) {
-  const configured = (process.env.APP_URL || '').trim().replace(/\/$/, '');
-  if (configured) return configured;
-  if (req && typeof req.get === 'function' && req.get('host')) return `${req.protocol}://${req.get('host')}`;
-  return 'https://trothenpro.com';
+function appBaseUrl(req) { // v191: never from the request's Host (see src/site-url.js)
+  return require('../site-url').siteUrl();
 }
 
 // Sent right when an account is created (regular and Google signup), next
@@ -134,6 +142,10 @@ router.post('/signup/start', signupLimiter, async (req, res) => {
     ]));
   }
   if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  { // v187: the city and address in words (not emoji or symbols)
+    const c = V.cleanText(city, { label: 'Your city', min: 2, max: 100 }); if (c.error) return res.status(400).json({ error: c.error });
+    if (address !== undefined && address !== null && String(address).trim()) { const ad = V.cleanText(address, { label: 'Your address', min: 3, max: 200 }); if (ad.error) return res.status(400).json({ error: ad.error }); }
+  }
 
   const existing = await db.find('users', u => u.email.toLowerCase() === email.trim().toLowerCase());
   if (existing) return res.status(409).json({ error: 'An account with that email already exists' });
@@ -209,7 +221,8 @@ router.post('/signup/start', signupLimiter, async (req, res) => {
   }
 
   // No email provider connected at all — test-mode fallback so signup
-  // still works while email is being set up.
+  // still works while email is being set up (never on the live site, v189).
+  if (!codesOnScreenAllowed()) { await db.remove('pendingRegistrations', pending.id); return res.status(503).json(NO_EMAIL_LIVE); }
   console.log(`[TEST MODE] Registration code for ${email.trim()}: ${emailCode}`);
 
   res.status(201).json({
@@ -452,6 +465,7 @@ router.post('/signup/resend', otpLimiter, async (req, res) => {
     return res.status(502).json({ error: await emailFailure(sendR, pending.payload.email) });
   }
 
+  if (!codesOnScreenAllowed()) return res.status(503).json(NO_EMAIL_LIVE); // v189
   console.log(`[TEST MODE] Resent registration code for ${pending.payload.email}: ${emailCode}`);
 
   res.json({ testMode: true, emailCode });
@@ -1072,12 +1086,39 @@ router.patch('/me', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'That city is a known city in a different country. Please double check your country and city' });
     }
   }
+  // v187: a real date, not already expired, and not more than 20 years ahead
+  const meNow = await db.find('users', u => u.id === req.user.sub);
   for (const dateField of ['licenseExpiryDate', 'insuranceExpiryDate']) {
-    if (dateField in patch && patch[dateField] !== null) {
-      if (typeof patch[dateField] !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(patch[dateField]) || isNaN(new Date(patch[dateField]).getTime())) {
-        return res.status(400).json({ error: `${dateField === 'licenseExpiryDate' ? 'License' : 'Insurance'} expiry must be a valid date` });
-      }
-    }
+    // v189: a date that is already saved is not checked again, so a pro whose licence has lapsed can still
+    // change their other settings (the expiry reminders and the profile badge handle the lapsed licence)
+    if (dateField in patch && meNow && patch[dateField] === meNow[dateField]) continue;
+    if (dateField in patch && patch[dateField] !== null && patch[dateField] !== '') {
+      const why = V.dateError(patch[dateField], { label: dateField === 'licenseExpiryDate' ? 'The licence expiry date' : 'The insurance expiry date', notPast: true, maxYearsAhead: 20 });
+      if (why) return res.status(400).json({ error: why.replace('has already passed. Choose today or a later day.', 'has passed: it has expired. Renew it, then enter the new date.') });
+    } else if (dateField in patch) patch[dateField] = null;
+  }
+  // v187: what people type about themselves and their business
+  if ('address' in patch) {
+    const r = V.cleanText(patch.address, { label: 'Address', min: 3, max: 200 });
+    if (r.error) return res.status(400).json({ error: r.error });
+    patch.address = r.value;
+  }
+  if ('businessName' in patch && patch.businessName !== null) {
+    const r = V.cleanBusinessName(patch.businessName, { label: 'Business name', optional: true, max: 100 });
+    if (r.error) return res.status(400).json({ error: r.error });
+    patch.businessName = r.value || null;
+  }
+  if ('businessRegistrationNumber' in patch && patch.businessRegistrationNumber !== null) {
+    const r = V.cleanCode(patch.businessRegistrationNumber, { label: 'Business registration number', optional: true, max: 40 });
+    if (r.error) return res.status(400).json({ error: r.error });
+    patch.businessRegistrationNumber = r.value || null;
+  }
+  if ('zipCode' in patch) {
+    const cur = await db.find('users', u => u.id === req.user.sub);
+    const country = patch.country || (cur && cur.country);
+    const zip = typeof patch.zipCode === 'string' ? patch.zipCode.trim() : patch.zipCode;
+    if (!V.isValidPostalCode(zip || '', country)) return res.status(400).json({ error: V.postalCodeErrorMessage(country) });
+    patch.zipCode = zip || '';
   }
   if (('latitude' in patch) !== ('longitude' in patch)) {
     return res.status(400).json({ error: 'latitude and longitude must be set together' });
@@ -1089,8 +1130,8 @@ router.patch('/me', requireAuth, async (req, res) => {
     }
   }
   if ('serviceRadiusMiles' in patch && patch.serviceRadiusMiles !== null) {
-    if (typeof patch.serviceRadiusMiles !== 'number' || patch.serviceRadiusMiles <= 0 || patch.serviceRadiusMiles > 500) {
-      return res.status(400).json({ error: 'Service radius must be a positive number of miles (500 max), or left blank to travel anywhere' });
+    if (typeof patch.serviceRadiusMiles !== 'number' || !Number.isFinite(patch.serviceRadiusMiles) || patch.serviceRadiusMiles < 1 || patch.serviceRadiusMiles > 500) {
+      return res.status(400).json({ error: 'Service radius must be 1 to 500 miles, or left blank to travel anywhere' });
     }
   }
   if ('proMode' in patch) { // v139: offer services, sell goods, or both
@@ -1172,9 +1213,26 @@ router.patch('/me', requireAuth, async (req, res) => {
     patch.email = patch.email.trim();
     const conflict = await db.find('users', u => u.id !== req.user.sub && u.email.toLowerCase() === patch.email.toLowerCase());
     if (conflict) return res.status(409).json({ error: 'That email is already in use by another account' });
+    // v191: the email is the key to the account (password resets go there). Changing it needs the
+    // current password, and the OLD address is told, so a stolen session can't quietly take the
+    // account over (OWASP ASVS 2.5). Google Sign-In accounts can type CHANGE instead.
+    const meE = await db.find('users', u => u.id === req.user.sub);
+    if (meE && String(meE.email || '').toLowerCase() !== patch.email.toLowerCase()) {
+      if (currentPwBlocked(meE.id)) return res.status(429).json({ code: 'TOO_MANY_TRIES', error: CURRENT_PW_LOCKED });
+      const cpw = String((req.body || {}).currentPassword || '');
+      const pwOk = !!cpw && verifyPassword(cpw, meE.passwordHash);
+      // Google Sign-In accounts may never have set a password: they type CHANGE instead (as with the data download)
+      const googleOk = !!meE.googleId && cpw.trim().toUpperCase() === 'CHANGE';
+      if (!pwOk && !googleOk) {
+        if (cpw) currentPwWrong(meE.id);
+        return res.status(403).json({ code: 'PASSWORD_NEEDED', error: meE.googleId ? 'To change your email, enter your password, or type CHANGE.' : 'To change your email, enter your current password.' });
+      }
+      req.__oldEmail = meE.email;
+    }
   }
-  if ('phone' in patch && patch.phone && !isNonEmptyString(patch.phone, { min: 7, max: 30 })) {
-    return res.status(400).json({ error: 'Enter a valid phone number' });
+  if ('phone' in patch) { // v187: a real phone number (8 to 15 digits); it can't be removed, because pros and drivers call it
+    if (!isValidPhone(patch.phone)) return res.status(400).json({ error: 'Enter a valid phone number: 8 to 15 digits, with the country code if you have one (for example +231 886 123 456).' });
+    patch.phone = patch.phone.trim().replace(/\s+/g, ' ');
   }
   if ('country' in patch) {
     if (!isNonEmptyString(patch.country, { min: 2, max: 100 })) return res.status(400).json({ error: 'Select a valid country' });
@@ -1186,6 +1244,7 @@ router.patch('/me', requireAuth, async (req, res) => {
   }
   if ('city' in patch) {
     if (!isNonEmptyString(patch.city, { min: 2, max: 100 })) return res.status(400).json({ error: 'Enter a valid city' });
+    { const c = V.cleanText(patch.city, { label: 'Your city', min: 2, max: 100 }); if (c.error) return res.status(400).json({ error: c.error }); } // v187
     patch.city = patch.city.trim();
   }
   if ('twoFactorEnabled' in patch && typeof patch.twoFactorEnabled !== 'boolean') {
@@ -1299,9 +1358,35 @@ router.patch('/me', requireAuth, async (req, res) => {
     }
   }
   const updated = await db.update('users', req.user.sub, patch);
+  if (req.__oldEmail && updated) { // v191: tell the old address, in case it wasn't them
+    const { sendEmail } = require('../delivery');
+    sendEmail(req.__oldEmail, 'Your Trothen email was changed', `Hello ${updated.name || ''},\n\nThe email on your Trothen account was changed from ${req.__oldEmail} to ${updated.email} on ${new Date().toUTCString()}.\n\nIf you did this, there is nothing to do.\nIf you did NOT, contact Trothen support at once: someone may have your password.\n\nThe Trothen Team`).catch(() => {});
+    notify(updated.id, '🔒', `Your account email was changed to ${updated.email}. If this wasn't you, contact Trothen support at once.`).catch(() => {});
+  }
   if (!updated) return res.status(404).json({ error: 'User not found' });
   res.json({ user: publicUser(updated) });
 });
+
+// v192: someone holding a signed-in device must not be able to guess the current password without
+// limit (email change, password change). 5 wrong tries in 15 minutes, then a wait (OWASP ASVS 2.2.1).
+const wrongCurrentPw = new Map(); // userId -> [times]
+const CURRENT_PW_MAX = 5, CURRENT_PW_WINDOW_MS = 15 * 60 * 1000;
+function currentPwBlocked(userId) {
+  const now = Date.now(); const t = (wrongCurrentPw.get(userId) || []).filter(x => now - x < CURRENT_PW_WINDOW_MS);
+  wrongCurrentPw.set(userId, t); return t.length >= CURRENT_PW_MAX;
+}
+function currentPwWrong(userId) { const t = wrongCurrentPw.get(userId) || []; t.push(Date.now()); wrongCurrentPw.set(userId, t); }
+const CURRENT_PW_LOCKED = 'Too many wrong passwords. Please wait 15 minutes and try again.';
+
+// v191: a changed password is always reported to the account holder (email + in-app), so a
+// takeover can't happen silently (OWASP ASVS 2.5.3 / NIST SP 800-63B).
+function tellPasswordChanged(user, how) {
+  try {
+    const { sendEmail } = require('../delivery');
+    sendEmail(user.email, 'Your Trothen password was changed', `Hello ${user.name || ''},\n\nThe password on your Trothen account was ${how} on ${new Date().toUTCString()}. Every other device was signed out.\n\nIf you did this, there is nothing to do.\nIf you did NOT, reset your password from the sign-in page at once and contact Trothen support.\n\nThe Trothen Team`).catch(() => {});
+    notify(user.id, '🔒', `Your password was ${how}. If this wasn't you, reset it at once and contact Trothen support.`).catch(() => {});
+  } catch (e) { /* telling is best-effort; the change itself already happened */ }
+}
 
 // POST /api/auth/change-password — requires the current password, not just auth
 router.post('/change-password', requireAuth, async (req, res) => {
@@ -1313,7 +1398,9 @@ router.post('/change-password', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'New password must be 8-72 characters' });
   }
   const user = await db.find('users', u => u.id === req.user.sub);
+  if (user && currentPwBlocked(user.id)) return res.status(429).json({ code: 'TOO_MANY_TRIES', error: CURRENT_PW_LOCKED });
   if (!user || !verifyPassword(currentPassword, user.passwordHash)) {
+    if (user) currentPwWrong(user.id);
     return res.status(401).json({ error: 'Current password is incorrect' });
   }
   if (verifyPassword(newPassword, user.passwordHash)) {
@@ -1322,6 +1409,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
   const newTokenVersion = (user.tokenVersion || 0) + 1;
   await db.update('users', user.id, { passwordHash: hashPassword(newPassword), tokenVersion: newTokenVersion, mustChangePassword: false });
   const freshToken = await signToken({ ...user, tokenVersion: newTokenVersion }, req.headers['user-agent']);
+  tellPasswordChanged(user, 'changed');
   res.json({ ok: true, token: freshToken });
 });
 
@@ -1485,6 +1573,7 @@ router.post('/reset-password', otpLimiter, async (req, res) => {
 
   await db.update('users', user.id, { passwordHash: hashPassword(newPassword), tokenVersion: (user.tokenVersion || 0) + 1 });
   await db.update('passwordResets', record.id, { used: true });
+  tellPasswordChanged(user, 'reset');
 
   res.json({ message: 'Password reset successfully. You can now sign in with your new password.' });
 });
@@ -1556,6 +1645,7 @@ router.post('/send-phone-otp', requireAuth, otpLimiter, async (req, res) => {
     return res.status(502).json({ error: "We could not send your code. Please wait a minute and try again." });
   }
 
+  if (!codesOnScreenAllowed()) return res.status(503).json(NO_SMS_LIVE); // v189
   console.log(`[TEST MODE] Phone verification code for ${user.phone}: ${code || 'sent via Twilio Verify'} (expires in 10 min)`);
 
   res.json({

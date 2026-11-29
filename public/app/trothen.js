@@ -1530,7 +1530,7 @@ async function loadGeoData() {
   const select = document.getElementById('auth-country');
   if (select) {
     const current = select.value;
-    select.innerHTML = GEO_DATA.countries.map(c => `<option value="${escapeHtml(c)}">${c}</option>`).join('');
+    select.innerHTML = GEO_DATA.countries.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     // Default to United States if nothing was already chosen, since it's
     // the most common case — but preserve whatever was already selected if
     // this is a refresh rather than a first load.
@@ -1618,7 +1618,7 @@ function populateSettingsCountry(prefix) {
   if (!select) return;
   const countries = (GEO_DATA.countries && GEO_DATA.countries.length) ? GEO_DATA.countries : FALLBACK_GEO.countries;
   const current = (AUTH.user && AUTH.user.country) || 'United States';
-  select.innerHTML = countries.map(c => `<option value="${escapeHtml(c)}" ${c === current ? 'selected' : ''}>${c}</option>`).join('');
+  select.innerHTML = countries.map(c => `<option value="${escapeHtml(c)}" ${c === current ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
   populateSettingsStates(prefix);
 }
 
@@ -1682,7 +1682,7 @@ function populateSettingsCategory() {
   const current = (AUTH.user && AUTH.user.category) || '';
   const catNames = (CATEGORIES && CATEGORIES.length) ? CATEGORIES.map(c => c.name) : [];
   const isListed = catNames.includes(current);
-  select.innerHTML = catNames.map(c => `<option value="${escapeHtml(c)}" ${c === current ? 'selected' : ''}>${c}</option>`).join('')
+  select.innerHTML = catNames.map(c => `<option value="${escapeHtml(c)}" ${c === current ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')
     + `<option value="__other__" ${!isListed ? 'selected' : ''}>Other (not listed, describe below)</option>`;
   const customGroup = document.getElementById('set-prov-custom-category-group');
   const customInput = document.getElementById('set-prov-custom-category');
@@ -2816,7 +2816,7 @@ async function loadPricingPage(country) {
   // choice is respected and never silently overridden again.
   if (select && !select.dataset.populated) {
     const countries = (GEO_DATA.countries && GEO_DATA.countries.length) ? GEO_DATA.countries : FALLBACK_GEO.countries;
-    select.innerHTML = countries.map(c => `<option value="${escapeHtml(c)}">${c}</option>`).join('');
+    select.innerHTML = countries.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     select.dataset.populated = 'true';
   }
   if (!country && select && select.dataset.userPicked !== 'true') {
@@ -4534,12 +4534,24 @@ async function runReportBuilder() {
   } catch (e) { resultsEl.innerHTML = `<div style="color:var(--red);font-size:14px;">${escapeHtml(e.message || 'Could not run this report')}</div>`; }
 }
 
+// v190: C.V.s are private; they open through the signed-in connection, never by a public link
+async function openCareerResume(id, url) {
+  const win = window.open('', '_blank');
+  try {
+    const res = await fetch(String(url).startsWith('/api/') ? url : API_BASE + `/admin/careers-inquiries/${encodeURIComponent(id)}/resume`, { headers: AUTH.token ? { Authorization: 'Bearer ' + AUTH.token } : {} });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'Could not open the C.V.'); }
+    const blobUrl = URL.createObjectURL(await res.blob());
+    if (win) win.location.href = blobUrl; else window.location.href = blobUrl;
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  } catch (e) { if (win) win.close(); showToast(e.message); }
+}
+
 function exportReportBuilderCSV() {
   if (!LAST_REPORT_BUILDER_ROWS.length) return showToast('Run a report first');
   const headers = ['Booking Number', 'Service', 'Status', 'Amount', 'Service Fee', 'Customer', 'Provider', 'Category', 'Tier', 'City', 'Country', 'Date'];
   const csvRows = LAST_REPORT_BUILDER_ROWS.map(r => [
     r.bookingNumber, r.service, r.status, r.amount, r.serviceFee, r.customerName, r.providerName, r.providerCategory, r.providerTier, r.city, r.country, r.createdAt ? r.createdAt.slice(0, 10) : '',
-  ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+  ].map(v => { let s = String(v ?? ''); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }).join(',')); // v190: no spreadsheet formulas (OWASP CSV injection), as the other exports already do
   const csv = [headers.join(','), ...csvRows].join('\n');
   const blob = new Blob([csv], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
@@ -4777,9 +4789,9 @@ function paymentMethodsTableHTML() {
   const list = customerData.paymentMethods || [];
   if (!list.length) return `<div style="color:var(--slate);font-size:14px;padding:12px 0;">No payment methods have been added.</div>`;
   const methodIcon = m => payLogoForMethod(m);
-  const methodDetail = m => m.type === 'apple_pay' ? 'Linked device' : m.type === 'paypal' ? escapeHtml(m.paypalEmail || '') : m.type === 'mobile_money' ? escapeHtml(m.mobileMoneyNumber || '') : `•••• ${m.last4} · exp ${m.expiry}`;
+  const methodDetail = m => m.type === 'apple_pay' ? 'Linked device' : m.type === 'paypal' ? escapeHtml(m.paypalEmail || '') : m.type === 'mobile_money' ? escapeHtml(m.mobileMoneyNumber || '') : `•••• ${escapeHtml(m.last4 || '')} · exp ${escapeHtml(m.expiry || '')}`; // v188: escaped like the rest
   return `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Method</th><th>Details</th><th>Default</th><th>Action</th></tr></thead><tbody>
-  ${list.map(m => `<tr><td>${methodIcon(m)} ${m.brand}${m.mode === 'test' ? ' <span class="badge badge-warn" style="margin-left:4px;">test</span>' : ''}</td><td>${methodDetail(m)}</td><td>${m.isDefault ? '<span class="badge badge-success">Default</span>' : `<button class="btn-sm btn-sm-outline" onclick="setDefaultPaymentMethod('${m.id}')">Set Default</button>`}</td><td><button class="btn-sm btn-sm-outline" onclick="removePaymentMethod('${m.id}')">Remove</button></td></tr>`).join('')}
+  ${list.map(m => `<tr><td>${methodIcon(m)} ${escapeHtml(m.brand || '')}${m.mode === 'test' ? ' <span class="badge badge-warn" style="margin-left:4px;">test</span>' : ''}</td><td>${methodDetail(m)}</td><td>${m.isDefault ? '<span class="badge badge-success">Default</span>' : `<button class="btn-sm btn-sm-outline" onclick="setDefaultPaymentMethod('${m.id}')">Set Default</button>`}</td><td><button class="btn-sm btn-sm-outline" onclick="removePaymentMethod('${m.id}')">Remove</button></td></tr>`).join('')}
   </tbody></table></div>`;
 }
 
@@ -6076,6 +6088,16 @@ async function changePassword(prefix) {
   } catch (e) { showToast(e.message || 'Could not update password'); }
 }
 
+// v191: changing the sign-in email is how an account is taken over, so it needs the current password.
+// Returns {} when the email isn't changing, { currentPassword } when typed, or null when cancelled.
+async function passwordForEmailChange(newEmail) {
+  const cur = String((AUTH.user && AUTH.user.email) || '').toLowerCase();
+  if (!AUTH.user || String(newEmail || '').toLowerCase() === cur) return {};
+  const g = !!AUTH.user.googleId; // Google Sign-In accounts may have no password: they can type CHANGE
+  const pw = await confirmDialog(tr(g ? 'To change your email, enter your password, or type CHANGE.' : 'To change your email, enter your current password.'), { requireTextInput: true, inputType: g ? 'text' : 'password', confirmLabel: tr('Change email'), placeholder: tr(g ? 'Password or CHANGE' : 'Current password') });
+  return pw ? { currentPassword: pw } : null;
+}
+
 async function saveCustomerSettings() {
   const name = document.getElementById('set-cust-name').value.trim();
   const email = document.getElementById('set-cust-email').value.trim();
@@ -6086,8 +6108,9 @@ async function saveCustomerSettings() {
   if (!isValidEmailClient(email)) return showToast('Enter a valid email address');
   if (phone && phone.length < 7) return showToast('Enter a valid phone number');
   if (!BACKEND_AVAILABLE) return showToast('Settings saved (demo mode)');
+  const pwc = await passwordForEmailChange(email); if (!pwc) return;
   try {
-    const { user } = await apiFetch('PATCH', '/auth/me', { name, email, phone, address, zipCode });
+    const { user } = await apiFetch('PATCH', '/auth/me', { name, email, phone, address, zipCode, ...pwc });
     AUTH.user = user;
     updateCustomerSidebar();
     showToast('Settings saved to your account');
@@ -6495,7 +6518,7 @@ async function runAIMatch() {
         <div style="display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;">
           ${p.profilePhotoUrl
             ? `<img src="${p.profilePhotoUrl}" alt="${escapeHtml(p.name)}" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex-shrink:0;">`
-            : `<div style="width:44px;height:44px;border-radius:50%;background:${p.color};color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:600;flex-shrink:0;">${p.initials}</div>`}
+            : `<div style="width:44px;height:44px;border-radius:50%;background:${safeColor(p.color)};color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:600;flex-shrink:0;">${escapeHtml(p.initials || '')}</div>`}
           <div style="flex:1;">
             <div style="font-weight:600;font-size:13.5px;color:var(--navy);">${escapeHtml(p.name)} <span class="badge badge-success" style="margin-left:4px;">${escapeHtml(p.score)}% match</span></div>
             <div style="font-size:13px;color:var(--slate);">${escapeHtml(p.role)} · ${(typeof priceText === 'function' ? priceText(p) : `$${p.price}/hr`)} · ★ ${p.rating ? Number(p.rating).toFixed(1) : 'New'}</div>
@@ -7066,8 +7089,9 @@ async function saveProviderSettings() {
   if (name.length < 2) return showToast('Full name must be at least 2 characters');
   if (!isValidEmailClient(email)) return showToast('Enter a valid email address');
   if (!BACKEND_AVAILABLE) return showToast('Settings saved (demo mode)');
+  const pwc = await passwordForEmailChange(email); if (!pwc) return;
   try {
-    const { user } = await apiFetch('PATCH', '/auth/me', { name, email });
+    const { user } = await apiFetch('PATCH', '/auth/me', { name, email, ...pwc });
     AUTH.user = user;
     updateProviderSidebar();
     showToast('Settings saved to your account');
@@ -7080,8 +7104,9 @@ async function saveAdminSettings() {
   if (name.length < 2) return showToast('Full name must be at least 2 characters');
   if (!isValidEmailClient(email)) return showToast('Enter a valid email address');
   if (!BACKEND_AVAILABLE) return showToast('Settings saved (demo mode)');
+  const pwc = await passwordForEmailChange(email); if (!pwc) return;
   try {
-    const { user } = await apiFetch('PATCH', '/auth/me', { name, email });
+    const { user } = await apiFetch('PATCH', '/auth/me', { name, email, ...pwc });
     AUTH.user = user;
     updateAdminSidebar();
     showToast('Settings saved to your account');
@@ -8888,6 +8913,7 @@ const ADMIN_SECTIONS = {
   accesslogs: () => {
     const list = adminData.accessLogs || [];
     const RESOURCE_LABELS = {
+      careers_resume: 'Opened a C.V.', account_suspended: 'Suspended an account', account_reactivated: 'Reactivated an account', account_put_on_hold: 'Put an account on hold', account_hold_lifted: 'Lifted a hold', admin_manual: 'Opened an Admin manual', // v188
       transactions_list: 'Viewed transactions list',
       transactions_pdf_download: 'Downloaded transactions PDF',
       disputes_list: 'Viewed disputes list',
@@ -8947,7 +8973,7 @@ const ADMIN_SECTIONS = {
       <div style="font-size:13.5px;color:var(--slate);margin-bottom:12px;">Removes all demo accounts and their data. Other accounts are not affected. Requires the super admin account from Step 1.</div>
       <div id="golive-demo-preview" style="margin-bottom:12px;"></div>
       <button class="btn-sm btn-sm-outline" onclick="previewGoLiveDemoRemoval()">Preview what will be removed</button>
-      <button class="btn-sm btn-sm-primary" style="background:#C1554D;border-color:#C1554D;" onclick="executeGoLiveDemoRemoval()">Remove all demo data</button>
+      <button class="btn-sm btn-sm-primary" style="background:var(--red);border-color:var(--red);" onclick="executeGoLiveDemoRemoval()">Remove all demo data</button>
     </div>
     <div class="panel">
       <div class="panel-title">Step 3: Choose the countries you serve</div>
@@ -9015,7 +9041,7 @@ Liberia</textarea></div>
         <td>${escapeHtml(i.role)}</td>
         <td>${escapeHtml(i.email)}<br/><span style="color:var(--slate);font-size:13px;">${escapeHtml(i.phone || '—')}</span></td>
         <td style="max-width:260px;white-space:normal;font-size:13px;color:var(--slate);">${escapeHtml((i.coverLetter || '').slice(0, 160))}${(i.coverLetter || '').length > 160 ? '…' : ''}</td>
-        <td>${i.resumeUrl ? `<a href="${i.resumeUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);">📄 View PDF</a>` : '<span style="color:var(--muted);">None</span>'}</td>
+        <td>${i.resumeUrl ? `<button type="button" class="btn-sm btn-sm-outline" onclick="openCareerResume(${jsArg(i.id)}, ${jsArg(i.resumeUrl)})">📄 View PDF</button>` : '<span style="color:var(--muted);">None</span>'}</td>
         <td><select class="form-input" style="padding:4px 8px;font-size:13px;" onchange="updateCareersInquiryStatus('${i.id}', this.value)">
           ${['new', 'reviewed', 'contacted', 'rejected'].map(s => `<option value="${escapeHtml(s)}" ${i.status === s ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}
         </select></td>
@@ -9429,7 +9455,7 @@ function regionalPricingSectionHTML() {
     <div class="panel"><div class="panel-title">${pp.country} Pricing</div>
       <div class="data-table-wrap"><table class="data-table"><thead><tr><th>Plan</th><th>Global USD Base</th><th>Your Local Price</th><th>USD Equivalent</th><th>Source</th><th>Action</th></tr></thead><tbody>
       ${pp.plans.map(p => `<tr>
-        <td style="font-weight:600;">${p.label}</td>
+        <td style="font-weight:600;">${escapeHtml(p.label || '')}</td>
         <td>$${p.usdBase}</td>
         <td><input class="form-input" type="number" min="0" step="0.01" id="price-override-${p.plan}" value="${escapeHtml(p.localPrice)}" style="width:120px;padding:6px 8px;"/> ${p.currencyCode}</td>
         <td>≈ $${p.usdEquivalent}</td>
@@ -9490,7 +9516,7 @@ function superAdminPricingSectionHTML() {
       ${adminData.membershipPricing
         ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Tier</th><th>What it gives</th><th>Current USD Price</th><th>New Price</th><th>Action</th></tr></thead><tbody>
         ${['plus', 'pro', 'elite'].map(tier => { const t = (adminData.membershipPricing || []).find(x => x.tier === tier); return t ? `<tr>
-          <td style="font-weight:600;">${t.label}</td>
+          <td style="font-weight:600;">${escapeHtml(t.label || '')}</td>
           <td>${t.feeDiscountPct != null ? `${t.feeDiscountPct}% off the service fee` : ''}</td>
           <td>$${t.usdPrice}</td>
           <td><input class="form-input" type="number" min="0" step="0.01" id="membership-price-${tier}" placeholder="${escapeHtml(t.usdPrice)}" style="width:120px;padding:6px 8px;"/></td>
@@ -9503,7 +9529,7 @@ function superAdminPricingSectionHTML() {
       <div style="background:var(--offwhite);border-radius:10px;padding:14px;margin-bottom:14px;">
         <div class="form-label" style="margin-bottom:8px;">Set a price for a country</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
-          <div><label class="form-label" style="font-size:12.5px;">Country</label><select class="form-input" id="new-override-country" style="width:180px;padding:6px 8px;">${(GEO_DATA.countries || []).map(c => `<option value="${escapeHtml(c)}">${c}</option>`).join('')}</select></div>
+          <div><label class="form-label" style="font-size:12.5px;">Country</label><select class="form-input" id="new-override-country" style="width:180px;padding:6px 8px;">${(GEO_DATA.countries || []).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}</select></div>
           <div><label class="form-label" style="font-size:12.5px;">Plan</label><select class="form-input" id="new-override-plan" style="width:130px;padding:6px 8px;">${Object.keys(PLAN_LABELS_CLIENT).map(k => `<option value="${escapeHtml(k)}">${PLAN_LABELS_CLIENT[k] || k}</option>`).join('')}</select></div>
           <div><label class="form-label" style="font-size:12.5px;">Local Price</label><input class="form-input" type="number" min="0" step="0.01" id="new-override-price" style="width:110px;padding:6px 8px;" placeholder="0.00"/></div>
           <button class="btn-sm btn-sm-primary" onclick="saveNewCountryOverride()">Set Price</button>
@@ -10722,7 +10748,7 @@ function openNewLocationForm() {
   const countrySelect = document.getElementById('loc-country');
   const countries = (GEO_DATA.countries && GEO_DATA.countries.length) ? GEO_DATA.countries : FALLBACK_GEO.countries;
   const current = 'United States';
-  countrySelect.innerHTML = countries.map(c => `<option value="${escapeHtml(c)}" ${c === current ? 'selected' : ''}>${c}</option>`).join('');
+  countrySelect.innerHTML = countries.map(c => `<option value="${escapeHtml(c)}" ${c === current ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
 }
 
 function handleLocDepartmentChange(department) {
@@ -11949,12 +11975,14 @@ function stars(n) {
 // appears, falling back to the initials-in-a-colored-circle placeholder
 // only when they haven't uploaded one. `sizePx` controls both the avatar's
 // dimensions and its font size (initials scale down for smaller avatars).
+// v188: the photo address, colour and initials are escaped too (a name is only ever shown as text)
+function safeColor(c) { return /^(#[0-9a-fA-F]{3,8}|var\(--[a-z-]+\)|[a-zA-Z]{3,20})$/.test(String(c || '')) ? c : 'var(--navy)'; }
 function avatarHTML(p, sizePx, extraStyle = '') {
   if (p.profilePhotoUrl) {
-    return `<img src="${p.profilePhotoUrl}" alt="${escapeHtml(p.name)}" style="width:${sizePx}px;height:${sizePx}px;border-radius:50%;object-fit:cover;display:block;flex-shrink:0;${extraStyle}"/>`;
+    return `<img src="${escapeHtml(p.profilePhotoUrl)}" alt="${escapeHtml(p.name)}" style="width:${sizePx}px;height:${sizePx}px;border-radius:50%;object-fit:cover;display:block;flex-shrink:0;${extraStyle}"/>`;
   }
   const fontSize = Math.round(sizePx * 0.36);
-  return `<div style="width:${sizePx}px;height:${sizePx}px;border-radius:50%;background:${p.color};color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:600;font-size:${fontSize}px;flex-shrink:0;${extraStyle}">${p.initials}</div>`;
+  return `<div style="width:${sizePx}px;height:${sizePx}px;border-radius:50%;background:${safeColor(p.color)};color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:600;font-size:${fontSize}px;flex-shrink:0;${extraStyle}">${escapeHtml(p.initials || '')}</div>`;
 }
 
 function providerCardsHTML(list) {
@@ -12760,7 +12788,12 @@ function confirmDialog(message, options = {}) {
     const overlay = document.getElementById('confirm-dialog-modal');
     const confirmBtn = document.getElementById('confirm-dialog-confirm-btn');
     const cancelBtn = document.getElementById('confirm-dialog-cancel-btn');
-    const textInput = document.getElementById('confirm-dialog-textinput');
+    const isPw = options.inputType === 'password'; // v191: a hidden-as-typed box for the email-change check
+    const pwBox = document.getElementById('confirm-dialog-password');
+    const textArea = document.getElementById('confirm-dialog-textinput');
+    if (pwBox) { pwBox.style.display = 'none'; pwBox.value = ''; }
+    if (textArea) { textArea.style.display = 'none'; }
+    const textInput = isPw && pwBox ? pwBox : textArea;
     const textError = document.getElementById('confirm-dialog-textinput-error');
     document.getElementById('confirm-dialog-message').textContent = message;
     confirmBtn.textContent = options.confirmLabel || 'Confirm';
@@ -12772,6 +12805,7 @@ function confirmDialog(message, options = {}) {
     textInput.value = '';
     textInput.placeholder = options.placeholder || ''; // v167
     textError.style.display = 'none';
+    textError.textContent = isPw ? tr('Enter your current password.') : tr('A reason is required.');
     if (options.requireTextInput) setTimeout(() => textInput.focus(), 50);
 
     let settled = false;
@@ -12779,6 +12813,7 @@ function confirmDialog(message, options = {}) {
       if (settled) return; // a click and a keydown could both fire for the same dismissal — only resolve once
       settled = true;
       overlay.classList.remove('open');
+      if (pwBox) pwBox.value = ''; // v191: a typed password doesn't stay on the page
       confirmBtn.removeEventListener('click', onConfirm);
       cancelBtn.removeEventListener('click', onCancel);
       overlay.removeEventListener('click', onOverlayClick);
@@ -12796,7 +12831,7 @@ function confirmDialog(message, options = {}) {
     };
     const onCancel = () => cleanup(options.requireTextInput ? null : options.cancelLabel ? 'alt' : false);
     const onOverlayClick = (e) => { if (e.target === overlay) cleanup(options.requireTextInput ? null : false); };
-    const onKeydown = (e) => { if (e.key === 'Escape') cleanup(options.requireTextInput ? null : false); };
+    const onKeydown = (e) => { if (isPw && e.key === 'Enter' && document.activeElement === pwBox) { e.preventDefault(); onConfirm(); return; } if (e.key === 'Escape') cleanup(options.requireTextInput ? null : false); };
 
     confirmBtn.addEventListener('click', onConfirm);
     cancelBtn.addEventListener('click', onCancel);
@@ -14825,6 +14860,7 @@ function goodStatusBadge(g) {
   if (g.status === 'pending') return `<span class="badge badge-warn">${escapeHtml(tr('Waiting for a manager to check'))}</span>`;
   if (g.status === 'rejected') return `<span class="badge badge-danger">${escapeHtml(tr('Not approved'))}</span>`;
   if (g.hidden) return `<span class="badge badge-neutral">${escapeHtml(tr('Hidden by you'))}</span>`;
+  if (g.expired) return `<span class="badge badge-danger">${escapeHtml(tr('Expired: not shown to customers'))}</span>`; // v189
   if (g.stock === 0) return `<span class="badge badge-neutral">${escapeHtml(tr('In your store · sold out'))}</span>`;
   return `<span class="badge badge-success">${escapeHtml(tr('In your store'))}</span>`;
 }

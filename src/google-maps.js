@@ -33,24 +33,39 @@ async function getJson(url, init, ms = 4000) {
 
 // ── map pictures: a session per kind of map, renewed before it runs out ──
 const sessions = {};
-async function tileSession(mapType) {
-  const s = sessions[mapType];
+// v193: Walter: "The way the streets are mapped out can it be like that" (a ride app's map). For the
+// ride and delivery maps, a quiet street map: light grey land, white roads, no shop and bus icons,
+// soft grey names, so the route and the vehicle stand out. Google's own styling (Map Tiles API).
+const QUIET_STYLES = [
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+  { featureType: 'landscape', elementType: 'geometry', stylers: [{ color: '#eef0f3' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#ffffff' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#dfe3e8' }] },
+  { featureType: 'road', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#c9d9ec' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#6b7480' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#ffffff' }] },
+];
+async function tileSession(mapType, quiet) {
+  const key = mapType + (quiet ? ':quiet' : '');
+  const s = sessions[key];
   if (s && s.until > Date.now() + 3600 * 1000) return s;
-  const body = { mapType, language: 'en-US', region: 'US', ...(mapType === 'satellite' ? { layerTypes: ['layerRoadmap'] } : {}) };
+  const body = { mapType, language: 'en-US', region: 'US', ...(mapType === 'satellite' ? { layerTypes: ['layerRoadmap'] } : {}), ...(quiet ? { styles: QUIET_STYLES } : {}) };
   const j = await getJson(`${base('GMP_TILES_URL', 'https://tile.googleapis.com')}/v1/createSession?key=${encodeURIComponent(KEY())}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (!j || !j.session) return s || null;
   const until = j.expiry ? Number(j.expiry) * 1000 : Date.now() + 13 * 24 * 3600 * 1000;
-  return (sessions[mapType] = { id: j.session, until });
+  return (sessions[key] = { id: j.session, until });
 }
 // The tile layers for the app's maps, as /api/geo/map-config gives them.
 async function mapLayers() {
   if (!on()) return null;
-  const [road, sat] = await Promise.all([tileSession('roadmap'), tileSession('satellite')]);
+  const [road, sat, quiet] = await Promise.all([tileSession('roadmap'), tileSession('satellite'), tileSession('roadmap', true)]);
   if (!road) return null;
   const tiles = base('GMP_TILES_URL', 'https://tile.googleapis.com');
   const credit = `Map data &copy;${new Date().getFullYear()} Google`;
   const layer = (sess) => ({ url: `${tiles}/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(sess.id)}&key=${encodeURIComponent(KEY())}`, maxZoom: 22, maxNativeZoom: 22, attribution: credit, google: true, viewportUrl: `${tiles}/tile/v1/viewport?session=${encodeURIComponent(sess.id)}&key=${encodeURIComponent(KEY())}` });
-  return { street: layer(road), satellite: sat ? layer(sat) : null };
+  return { street: layer(road), satellite: sat ? layer(sat) : null, quiet: quiet ? layer(quiet) : layer(road) };
 }
 
 // ── finding places by name ──

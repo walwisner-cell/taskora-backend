@@ -23,7 +23,7 @@ const crypto = require('crypto');
 
 const API = process.env.STRIPE_API_BASE || 'https://api.stripe.com/v1'; // the override is only for automated tests
 function isOn() { return !!(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET); }
-function baseUrl() { return String(process.env.PUBLIC_BASE_URL || 'https://trothenpro.com').replace(/\/+$/, ''); }
+function baseUrl() { return require('./site-url').siteUrl(); } // v191: one address for every link
 
 // Stripe takes form-encoded bodies with nested keys like line_items[0][price_data][currency].
 function flatten(obj, prefix, out = []) {

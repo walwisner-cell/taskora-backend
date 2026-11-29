@@ -107,27 +107,36 @@ const cleanText = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f
 
 // Cleans the wallet a person saves. Returns { value } or { error }.
 function cleanMobile(input, country) {
-  const b = input || {};
+  const V = require('./validators');
+  const b = (input && typeof input === 'object') ? input : {};
   const network = cleanText(b.network, 40);
-  if (!network) return { error: 'Choose your Mobile Money network' };
-  if (!networksFor(country).includes(network) && network.length < 2) return { error: 'Choose your Mobile Money network' };
+  const known = networksFor(country);
+  // v187: the network has to be one that works in the person's country (the list was not enforced)
+  const match = (n) => n.toLowerCase() === network.toLowerCase() || n.toLowerCase().startsWith(network.toLowerCase() + ' ');
+  if (!network || (known.length && !known.some(match))) return { error: known.length ? `Choose your Mobile Money network: ${known.join(', ')}` : 'Choose your Mobile Money network' };
+  const net = known.find(n => n.toLowerCase() === network.toLowerCase()) || known.find(match) || network;
+  if (V.hasMarkup(network) || !V.hasLetters(network, 2)) return { error: 'Choose your Mobile Money network' };
   const digits = String(b.number || '').replace(/[\s\-().]/g, '');
-  if (!/^\+?\d{7,15}$/.test(digits)) return { error: 'Enter the Mobile Money number, with the country code if you know it (for example +231 77 123 4567)' };
-  const name = cleanText(b.name, 80);
-  if (name.length < 2) return { error: 'Enter the name the Mobile Money account is registered in' };
-  return { value: { network, number: seal(digits), last4: last4(digits), name } };
+  if (!/^\+?\d{7,15}$/.test(digits) || /^\+?(\d)\1+$/.test(digits)) return { error: 'Enter the Mobile Money number, with the country code if you know it (for example +231 77 123 4567)' };
+  const nm = V.cleanBusinessName(b.name, { label: 'The name the Mobile Money account is registered in', max: 80 });
+  if (nm.error) return { error: nm.error };
+  return { value: { network: net, number: seal(digits), last4: last4(digits), name: nm.value } };
 }
 function cleanBank(input) {
-  const b = input || {};
-  const bankName = cleanText(b.bankName, 80);
-  const accountName = cleanText(b.accountName, 80);
+  const V = require('./validators');
+  const b = (input && typeof input === 'object') ? input : {};
+  const bn = V.cleanBusinessName(b.bankName, { label: 'The name of your bank', max: 80 });
+  if (bn.error) return { error: bn.error };
+  const an = V.cleanBusinessName(b.accountName, { label: 'The name on the bank account', max: 80 });
+  if (an.error) return { error: an.error };
   const acct = String(b.accountNumber || '').replace(/[\s-]/g, '').toUpperCase();
-  if (bankName.length < 2) return { error: 'Enter the name of your bank' };
-  if (accountName.length < 2) return { error: 'Enter the name on the bank account' };
-  if (!/^[A-Z0-9]{5,34}$/.test(acct)) return { error: 'Enter the account number (5 to 34 letters and numbers; an IBAN works too)' };
+  // v187: an IBAN (checked with its check digits) or 5 to 20 digits
+  if (!V.isValidAccountNumber(acct)) return { error: /^[A-Z]{2}\d{2}/.test(acct) ? 'That IBAN is not right: check each letter and number (the check digits don\'t match).' : 'Enter the account number: 5 to 20 digits, or an IBAN.' };
   const swift = cleanText(b.swift, 11).toUpperCase();
-  if (swift && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(swift)) return { error: 'The SWIFT / BIC code is 8 or 11 letters and numbers' };
-  return { value: { bankName, accountName, accountNumber: seal(acct), last4: last4(acct) || acct.slice(-4), branch: cleanText(b.branch, 80), swift } };
+  if (swift && !V.isValidSwift(swift)) return { error: 'The SWIFT / BIC code is 8 or 11 letters and numbers' };
+  const br = V.cleanText(b.branch, { label: 'The branch', optional: true, max: 80 });
+  if (br.error) return { error: br.error };
+  return { value: { bankName: bn.value, accountName: an.value, accountNumber: seal(acct), last4: last4(acct) || acct.slice(-4), branch: br.value, swift } };
 }
 
 // What the person themselves (and their screens) see: never the full number.

@@ -132,7 +132,7 @@ function smtpTransport() {
 // v166: `extra` = { html, attachments: [{ filename, content (Buffer), contentType }] }, for receipts.
 async function sendViaSmtp(to, subject, text, extra = {}) {
   try {
-    await smtpTransport().sendMail({ from: { name: 'Trothen', address: process.env.SMTP_FROM || process.env.SMTP_USER }, to, subject, text, ...(extra.html ? { html: extra.html } : {}), ...(extra.attachments && extra.attachments.length ? { attachments: extra.attachments } : {}) });
+    await smtpTransport().sendMail({ from: { name: 'Trothen', address: process.env.SMTP_FROM || process.env.SMTP_USER }, to, subject, text, ...(extra.headers ? { headers: extra.headers } : {}), ...(extra.html ? { html: extra.html } : {}), ...(extra.attachments && extra.attachments.length ? { attachments: extra.attachments } : {}) });
     return { sent: true, via: 'smtp' };
   } catch (e) {
     const code = Number(e.responseCode) || 0;
@@ -195,6 +195,7 @@ async function sendViaSendgrid(to, subject, text, extra = {}) {
         personalizations: [{ to: [{ email: to }] }],
         from: { email: process.env.SENDGRID_FROM_EMAIL, name: 'Trothen' },
         subject,
+        ...(extra.headers ? { headers: extra.headers } : {}), // v190: e.g. one-click unsubscribe
         content: [{ type: 'text/plain', value: text }, ...(extra.html ? [{ type: 'text/html', value: extra.html }] : [])],
         ...(extra.attachments && extra.attachments.length ? { attachments: extra.attachments.map(a => ({ filename: a.filename, type: a.contentType || 'application/pdf', disposition: 'attachment', content: Buffer.from(a.content).toString('base64') })) } : {}),
       }),

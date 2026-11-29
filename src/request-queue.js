@@ -33,7 +33,7 @@ function accountOf(req) {
   if (!header.startsWith('Bearer ')) return null;
   try {
     const { JWT_SECRET } = require('./auth');
-    const p = jwt.verify(header.slice(7), JWT_SECRET);
+    const p = jwt.verify(header.slice(7), JWT_SECRET, { algorithms: ['HS256'] });
     return p && p.sub ? 'u:' + p.sub : null;
   } catch (e) { return null; } // a bad token is refused by the route itself
 }

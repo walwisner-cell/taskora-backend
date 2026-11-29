@@ -1,0 +1,316 @@
+// v187: checking what people type, as they type it, on every form in Trothen.
+//
+// The server checks everything again (src/validators.js); this is so people see the problem
+// at once, next to the field, in plain words, instead of after pressing the button.
+//   - dates: only real dates, and only the days that make sense (no expiry date in the past,
+//     no "bought on" date in the future, check-out after check-in, due date after the invoice date)
+//   - names, addresses and descriptions: words, not only symbols or emoji; no < > tags or code
+//   - emails and phone numbers: the right shape
+//   - money: no minus amounts, at most 2 decimals
+// A button that sends a form is held back while a filled-in field on it is wrong, and the
+// first wrong field is shown.
+(function () {
+  'use strict';
+  if (window.__trothenValidate) return; window.__trothenValidate = true;
+
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const years = (n) => day(Math.round(n * 365.25));
+  // v191: in Spanish too (tr() translates English sentences; t() was the wrong function)
+  const T = (s) => (typeof window.tr === 'function' ? window.tr(s) : s);
+  try {
+    if (typeof ES_TEXT === 'object') Object.assign(ES_TEXT, {
+      'To change your email, enter your current password.': 'Para cambiar tu correo electrónico, escribe tu contraseña actual.',
+      'Change email': 'Cambiar correo',
+      "Heading your way…": "Va en camino…",
+      "Finding your driver…": "Buscando tu conductor…",
+      "Picking up your order…": "Recogiendo tu pedido…",
+      "Your driver is here": "Tu conductor llegó",
+      "Heading to your destination…": "Rumbo a tu destino…",
+      "Take the rider to the drop-off": "Lleva al pasajero al destino",
+      "You are at the pick-up": "Estás en el punto de recogida",
+      "Head to the pick-up": "Ve al punto de recogida",
+      "Trip finished": "Viaje terminado",
+      "You have arrived": "Llegaste",
+      "The driver is coming to collect it": "El conductor viene a recogerlo",
+      "Driver accepted": "Conductor aceptó",
+      "Coming to you": "Viene hacia ti",
+      "Driver is here": "El conductor llegó",
+      "On the way": "En camino",
+      "Arrived": "Llegó",
+      "Collecting your order": "Recogiendo tu pedido",
+      "Picked up": "Recogido",
+      "Heading your way": "Va en camino",
+      "Delivered": "Entregado",
+      "A driver will accept soon": "Un conductor aceptará pronto",
+      "Waiting for the driver's location": "Esperando la ubicación del conductor",
+      "Last seen": "Visto hace",
+      "min ago": "min",
+      "a while ago": "un rato",
+      "Waiting for the rider": "Esperando al pasajero",
+      "Meet your driver at the pick-up": "Encuentra a tu conductor en el punto de recogida",
+      "Live": "En vivo",
+      "Arrives": "Llega",
+      "Top-rated driver": "Conductor muy bien valorado",
+      "trips": "viajes",
+      "jobs": "trabajos",
+      "Send a message": "Enviar un mensaje",
+      "Share trip": "Compartir viaje",
+      "Trip details": "Detalles del viaje",
+      "Your PIN and trip details": "Tu PIN y los detalles del viaje",
+      "Delivery details": "Detalles de la entrega",
+      "Your PIN": "Tu PIN",
+      "Drop-off code": "Código de entrega",
+      "Your PIN: give it to the driver when you get in, after checking the plate.": "Tu PIN: dáselo al conductor al subir, después de revisar la placa.",
+      "Store": "Tienda",
+      "Destination": "Destino",
+      "Delivery to": "Entrega en",
+      "More ways to reach them": "Otras formas de contactarle",
+      "Emergency": "Emergencia",
+      "Help with this": "Ayuda con este",
+      "ride": "viaje",
+      "delivery": "entrega",
+      "Emergency: alert the Trothen team": "Emergencia: avisar al equipo de Trothen",
+      "Report a problem with this ride": "Informar un problema con este viaje",
+      "Ask Trothen support": "Preguntar al soporte de Trothen",
+      "For a problem with the goods, open the order in My Orders and choose Report a problem.": "Para un problema con los productos, abre el pedido en Mis pedidos y elige Informar un problema.",
+      "Help": "Ayuda",
+      "Show more or less": "Mostrar más o menos",
+      "Loading…": "Cargando…",
+      "The map couldn't load. The status below still updates.": "El mapa no se pudo cargar. El estado de abajo se sigue actualizando.",
+      "{n} min away": "a {n} min",
+      "Your ride, live": "Tu viaje, en vivo",
+      "Your delivery, live": "Tu entrega, en vivo",
+      "Map": "Mapa",
+      "The position comes from the driver's phone while this is open and their Trothen page is on. It stops when the trip or delivery ends.": "La posición viene del teléfono del conductor mientras esto está abierto y su página de Trothen está encendida. Se detiene cuando termina el viaje o la entrega.",
+      "Now": "Ahora",
+      "Pick-up: search a place, e.g. ELWA Junction": "Recogida: busca un lugar, p. ej. ELWA Junction",
+      "Where to? Search a place, e.g. Red Light": "¿A dónde? Busca un lugar, p. ej. Red Light",
+      "Name of the place": "Nombre del lugar",
+      "Note for the driver": "Nota para el conductor",
+      "Pin on the map": "Punto en el mapa",
+      "Step": "Paso",
+      "Too many wrong passwords. Please wait 15 minutes and try again.": "Demasiadas contraseñas incorrectas. Espera 15 minutos e inténtalo de nuevo.",
+      'To change your email, enter your password, or type CHANGE.': 'Para cambiar tu correo electrónico, escribe tu contraseña o escribe CHANGE.',
+      'Password or CHANGE': 'Contraseña o CHANGE',
+      'Enter your current password.': 'Escribe tu contraseña actual.',
+      'Current password': 'Contraseña actual',
+      '(it must be at least a day later).': '(debe ser al menos un día después).',
+      'A phone number has 8 to 15 digits, with the country code if you have one.': 'Un número de teléfono tiene de 8 a 15 dígitos, con el código del país si lo tienes.',
+      'A phone number has only digits, spaces and +.': 'Un número de teléfono solo tiene dígitos, espacios y +.',
+      'Choose a date from': 'Elige una fecha a partir del',
+      'Choose a date up to': 'Elige una fecha hasta el',
+      'Choose a real date from the calendar.': 'Elige una fecha real del calendario.',
+      'Enter a number.': 'Escribe un número.',
+      'Enter a real email address, like name@example.com.': 'Escribe un correo real, como nombre@ejemplo.com.',
+      'Enter a real phone number.': 'Escribe un número de teléfono real.',
+      'Enter a whole number.': 'Escribe un número entero.',
+      'Please check the field marked in red first.': 'Revisa primero el campo marcado en rojo.',
+      'Please type something real.': 'Escribe algo real, por favor.',
+      'Please use plain text, without < > tags or code.': 'Usa texto normal, sin etiquetas < > ni código.',
+      'Please use words, not only numbers, symbols or emoji.': 'Usa palabras, no solo números, símbolos o emojis.',
+      'The largest is': 'El máximo es',
+      'The smallest is': 'El mínimo es',
+      'This date has passed. Choose today or a later day.': 'Esta fecha ya pasó. Elige hoy o un día posterior.',
+      'This has hidden characters. Please type it again.': 'Tiene caracteres ocultos. Escríbelo de nuevo.',
+      'Use at most 2 decimals, like 12.50.': 'Usa como máximo 2 decimales, como 12.50.',
+      'Use letters only (spaces, hyphens and apostrophes are fine).': 'Usa solo letras (se permiten espacios, guiones y apóstrofos).',
+      "This date can't be before": 'Esta fecha no puede ser anterior al',
+      "This can't be below zero.": 'No puede ser menor que cero.',
+      "This date can't be in the future.": 'Esta fecha no puede estar en el futuro.',
+    });
+  } catch (e) { /* English stays */ }
+  const fmt = (iso) => { try { return new Date(iso + 'T12:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return iso; } };
+
+  // Each date field: the earliest and latest day that make sense ("today" counts as allowed).
+  //   [min, max] as functions; "link" = the field it must not be before.
+  const DATE_RULES = {
+    'arr-date': [() => day(0), () => years(1)],
+    'pj-date': [() => day(0), () => day(180)],
+    'job-date': [() => day(0), () => years(1)],
+    'rt-in': [() => day(0), () => years(1)],
+    'rt-out': [() => day(1), () => years(1), 'rt-in', 1],
+    'rt-move': [() => day(0), () => years(1)],
+    'rd-exp': [() => day(0), () => years(20)],
+    'rd-ins': [() => day(0), () => years(20)],
+    'rd-rw': [() => day(0), () => years(20)],
+    'set-prov-license-expiry': [() => day(0), () => years(20)],
+    'set-prov-insurance-expiry': [() => day(0), () => years(20)],
+    'gf-sale-end': [() => day(0), () => years(1)],
+    'gf-expiry': [() => day(0), () => years(20)],
+    'df-date': [() => years(-10), () => years(1)],
+    'df-until': [() => years(-10), () => years(3), 'df-date', 0],
+    'tf-bought': [() => years(-60), () => day(0)],
+    'tf-service': [() => years(-5), () => years(20), 'tf-bought', 0],
+    'ef-date': [() => years(-10), () => day(0)],
+  };
+  // Other date fields, by what their name says.
+  function guessDateRule(el) {
+    const k = `${el.id} ${el.name || ''}`.toLowerCase();
+    const m = /^(.*?)(from|to)$/.exec(el.id || '');
+    if (m && m[2] === 'to') return [() => years(-30), () => years(5), document.getElementById(m[1] + 'from') ? m[1] + 'from' : null, 0];
+    if (/-from$|filter|report|range/.test(k)) return [() => years(-30), () => years(5)];
+    if (/expir|valid|until|due|renew|ends?$|end-|deadline/.test(k)) return [() => day(0), () => years(20)];
+    if (/birth|dob|bought|paid|spent|issued|purchase/.test(k)) return [() => years(-100), () => day(0)];
+    if (/check|book|prefer|schedule|start|move|visit|appoint/.test(k)) return [() => day(0), () => years(1)];
+    return [() => years(-30), () => years(30)];
+  }
+
+  const MARKUP = /<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>|<[!?][^<>]*>|javascript\s*:/i;
+  const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F‪-‮⁦-⁩]/;
+  const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[\p{L}]{2,63}$/u;
+  const PERSON = /^[\p{L}][\p{L}\s'.\-]*$/u;
+  const NUMERIC_KIND = /code|number|plate|zip|postal|pin|otp|iban|swift|routing|account-no|acct|card|amount|price|qty|quantity|phone|tel|mobile|momo|cost|fee|rate|budget|tip|stock|search|filter|find|url|link|website|email|serial|licen[cs]e-?no|tax-?id|time|date|lat|lng|radius|km|miles|count|size|percent|pct|min|max/;
+  const WORDY_KIND = /name|address|city|town|title|desc|note|message|reason|landmark|subject|vendor|community|relationship|label|company|store|brand|bio|about|cover|comment|review|headline|rules|where|directions|area|place/;
+  // Fields where a PERSON's name is typed (letters only). Business, store, good and tool names can have numbers.
+  const PERSON_IDS = /^(auth-name|signup-name|contact-name|careers-name|advertise-name|sales-name|golive-admin-name|loc-admin-name|set-admin-name|set-cust-name|set-prov-name|verification-legal-name-input|guarantor-\d+-name)$/;
+  const isPersonName = (el) => PERSON_IDS.test(el.id || '') || (el.getAttribute('autocomplete') || '') === 'name' && el.dataset.vPerson !== undefined;
+  const kindOf = (el) => `${el.id} ${el.name || ''} ${el.getAttribute('placeholder') || ''}`.toLowerCase();
+
+  // An input inside a table with no label of its own is named after its column and row
+  // ("Per km, Motorbike"), so a screen reader can say what it is (WCAG 1.3.1 / 4.1.2).
+  function nameFromTable(el) {
+    const wrap = el.closest('label');
+    if (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`) || (wrap && wrap.innerText.trim())) return;
+    if (wrap && wrap.closest('.switch-row')) { const t = wrap.closest('.switch-row').querySelector('.switch-label'); if (t && t.innerText.trim()) { el.setAttribute('aria-label', t.innerText.trim().slice(0, 80)); return; } }
+    const td = el.closest('td, th'); const tr = td && td.parentElement; const table = tr && tr.closest('table');
+    if (!table) { const ph = el.getAttribute('placeholder') || el.title; if (ph) el.setAttribute('aria-label', ph); return; }
+    const idx = [...tr.children].indexOf(td);
+    const head = table.querySelector('thead tr') || table.querySelector('tr');
+    const col = head && head !== tr && head.children[idx] ? head.children[idx].innerText.trim() : '';
+    const first = tr.children[0] && tr.children[0] !== td ? tr.children[0].innerText.trim().split('\n')[0] : '';
+    const name = [col, first].filter(Boolean).join(', ') || el.getAttribute('placeholder') || '';
+    if (name) el.setAttribute('aria-label', name.slice(0, 80));
+  }
+  function enhance(el) {
+    if (el.__vEnh) return; el.__vEnh = true;
+    try { nameFromTable(el); } catch (e) { /* never block the page */ }
+    const type = (el.getAttribute('type') || el.type || '').toLowerCase();
+    const k = kindOf(el);
+    if (type === 'date') {
+      const r = DATE_RULES[el.id] || guessDateRule(el);
+      if (!el.getAttribute('min')) el.setAttribute('min', r[0]());
+      if (!el.getAttribute('max')) el.setAttribute('max', r[1]());
+      if (r[2]) el.dataset.vAfter = r[2] + '|' + (r[3] || 0);
+      return;
+    }
+    if (type === 'email' || /e-?mail/.test(el.id || '')) { el.setAttribute('autocomplete', el.getAttribute('autocomplete') || 'email'); el.setAttribute('inputmode', 'email'); el.spellcheck = false; el.autocapitalize = 'off'; if (!el.maxLength || el.maxLength < 0) el.maxLength = 254; return; }
+    if (type === 'tel' || (/phone|mobile|momo-?n|whatsapp/.test(k) && type !== 'checkbox' && type !== 'radio' && type !== 'hidden')) { el.setAttribute('inputmode', 'tel'); if (!el.getAttribute('autocomplete')) el.setAttribute('autocomplete', 'tel'); if (!el.maxLength || el.maxLength < 0) el.maxLength = 20; return; }
+    if (type === 'number') {
+      if (/price|amount|fee|cost|budget|tip|value|total|discount|pay|wage|salary|fare|deposit/.test(k)) { if (el.getAttribute('min') === null) el.setAttribute('min', '0'); if (!el.getAttribute('step')) el.setAttribute('step', '0.01'); el.setAttribute('inputmode', 'decimal'); }
+      else if (/qty|quantity|stock|count|guests|rooms|nights|months|seats/.test(k)) { if (el.getAttribute('min') === null) el.setAttribute('min', '0'); if (!el.getAttribute('step')) el.setAttribute('step', '1'); el.setAttribute('inputmode', 'numeric'); }
+      return;
+    }
+    if (el.tagName === 'TEXTAREA') { if (!el.maxLength || el.maxLength < 0) el.maxLength = 5000; return; }
+    if (['text', 'search', ''].includes(type)) {
+      if (!el.maxLength || el.maxLength < 0) el.maxLength = /search|find|filter/.test(k) ? 120 : 200;
+      if (PERSON_IDS.test(el.id || '') && !el.getAttribute('autocomplete')) el.setAttribute('autocomplete', 'name');
+    }
+  }
+
+  // What is wrong with this field, in words, or null.
+  function problem(el) {
+    if (el.disabled || el.readOnly) return null;
+    const type = (el.getAttribute('type') || el.type || '').toLowerCase();
+    if (['password', 'hidden', 'checkbox', 'radio', 'file', 'submit', 'button', 'range', 'color'].includes(type)) return null;
+    const v = String(el.value || '');
+    if (!v.trim()) return null; // required fields are checked by the form itself
+    const k = kindOf(el);
+    if (type === 'date') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return T('Choose a real date from the calendar.');
+      const min = el.getAttribute('min'), max = el.getAttribute('max');
+      if (el.dataset.vAfter) { const [id, gap] = el.dataset.vAfter.split('|'); const o = document.getElementById(id); if (o && o.value && v < (gap === '1' ? new Date(Date.parse(o.value) + 864e5).toISOString().slice(0, 10) : o.value)) return T('This date can\'t be before') + ' ' + fmt(o.value) + (gap === '1' ? ' ' + T('(it must be at least a day later).') : '.'); }
+      if (min && v < min) return min === day(0) ? T('This date has passed. Choose today or a later day.') : T('Choose a date from') + ' ' + fmt(min) + '.';
+      if (max && v > max) return max === day(0) ? T('This date can\'t be in the future.') : T('Choose a date up to') + ' ' + fmt(max) + '.';
+      return null;
+    }
+    if (type === 'number') {
+      if (el.validity && el.validity.badInput) return T('Enter a number.');
+      const n = Number(v);
+      if (!Number.isFinite(n)) return T('Enter a number.');
+      if (el.getAttribute('min') !== null && n < Number(el.getAttribute('min'))) return Number(el.getAttribute('min')) === 0 ? T('This can\'t be below zero.') : T('The smallest is') + ' ' + el.getAttribute('min') + '.';
+      if (el.getAttribute('max') !== null && el.getAttribute('max') !== '' && n > Number(el.getAttribute('max'))) return T('The largest is') + ' ' + el.getAttribute('max') + '.';
+      if (el.getAttribute('step') === '1' && !Number.isInteger(n)) return T('Enter a whole number.');
+      if (el.getAttribute('step') === '0.01' && Math.round(n * 100) !== n * 100 && Math.abs(Math.round(n * 100) - n * 100) > 1e-6) return T('Use at most 2 decimals, like 12.50.');
+      return null;
+    }
+    if (CONTROL.test(v)) return T('This has hidden characters. Please type it again.');
+    if (MARKUP.test(v)) return T('Please use plain text, without < > tags or code.');
+    if (type === 'email' || /(^|-)e-?mail($|-)/.test(el.id || '')) return EMAIL.test(v.trim()) && !/\.\./.test(v) ? null : T('Enter a real email address, like name@example.com.');
+    if (type === 'tel' || /phone|mobile|momo-?n|whatsapp/.test(k)) {
+      if (!/^[0-9+()\-.\s]+$/.test(v.trim())) return T('A phone number has only digits, spaces and +.');
+      const d = v.replace(/\D/g, '');
+      if (d.length < 8 || d.length > 15) return T('A phone number has 8 to 15 digits, with the country code if you have one.');
+      if (/^(\d)\1+$/.test(d)) return T('Enter a real phone number.');
+      return null;
+    }
+    if (isPersonName(el)) {
+      const s = v.trim().replace(/\s+/g, ' ');
+      if (s.length < 2 || !PERSON.test(s) || !/\p{L}{2,}/u.test(s)) return T('Use letters only (spaces, hyphens and apostrophes are fine).');
+      return null;
+    }
+    if ((el.tagName === 'TEXTAREA' || WORDY_KIND.test(k)) && !NUMERIC_KIND.test(k)) {
+      const s = v.trim();
+      if (s.length >= 2 && !/(\p{L}.*){2}/u.test(s)) return T('Please use words, not only numbers, symbols or emoji.');
+      if (/^(.)\1{3,}$/u.test(s.replace(/\s/g, ''))) return T('Please type something real.');
+    }
+    return null;
+  }
+
+  function hintFor(el) {
+    let h = el.__vHint;
+    if (!h) {
+      h = document.createElement('div'); h.className = 'v-hint'; h.setAttribute('role', 'alert');
+      h.id = (el.id || 'f' + Math.random().toString(36).slice(2)) + '-vhint';
+      el.insertAdjacentElement('afterend', h); el.__vHint = h;
+      const d = el.getAttribute('aria-describedby'); el.setAttribute('aria-describedby', d ? d + ' ' + h.id : h.id);
+    }
+    return h;
+  }
+  function check(el, show) {
+    const why = problem(el);
+    if (why) { el.setAttribute('aria-invalid', 'true'); if (show) { const h = hintFor(el); h.textContent = why; h.hidden = false; } }
+    else { if (el.getAttribute('aria-invalid') === 'true') el.removeAttribute('aria-invalid'); if (el.__vHint) { el.__vHint.textContent = ''; el.__vHint.hidden = true; } }
+    return !why;
+  }
+
+  const FIELDS = 'input, textarea';
+  function scan(root) { (root.querySelectorAll ? root.querySelectorAll(FIELDS) : []).forEach(enhance); if (root.matches && root.matches(FIELDS)) enhance(root); }
+
+  document.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches(FIELDS)) enhance(e.target); }, true);
+  document.addEventListener('focusout', (e) => { if (e.target.matches && e.target.matches(FIELDS)) check(e.target, true); }, true);
+  document.addEventListener('change', (e) => {
+    if (!(e.target.matches && e.target.matches(FIELDS))) return;
+    check(e.target, true);
+    // a linked date ("check-out after check-in") is checked again when the first one changes
+    document.querySelectorAll('[data-v-after]').forEach(o => { if (o.dataset.vAfter.split('|')[0] === e.target.id && o.value) check(o, true); });
+  }, true);
+  document.addEventListener('input', (e) => { const el = e.target; if (el.getAttribute && el.getAttribute('aria-invalid') === 'true') check(el, true); }, true);
+
+  // A button that sends something is held back while a filled-in field next to it is wrong.
+  const SENDS = /^(save|submit|send|post|book|confirm|pay|add|create|continue|next|request|apply|publish|update|place|agree|finish|done|propose|list|sell|register|sign)/i;
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest && e.target.closest('button, input[type=submit]');
+    if (!b || b.disabled || b.dataset.vSkip !== undefined) return;
+    const label = (b.innerText || b.value || '').trim();
+    if (!(b.type === 'submit' || SENDS.test(label) || /confirm-btn|btn-primary|btn-sm-primary/.test(b.className))) return;
+    const box = b.closest('form, .modal, .panel, .card, .form-section, [role=dialog]') || null;
+    if (!box) return;
+    const bad = [...box.querySelectorAll(FIELDS)].filter(el => el.offsetParent !== null && !check(el, true));
+    if (!bad.length) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    try { bad[0].focus({ preventScroll: false }); bad[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {}
+    if (typeof window.showToast === 'function') window.showToast(T('Please check the field marked in red first.') + ' ' + (problem(bad[0]) || ''));
+  }, true);
+
+  const start = () => {
+    scan(document);
+    try { new MutationObserver((ms) => { for (const m of ms) m.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); }); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+    if (!document.getElementById('v-hint-style')) {
+      const st = document.createElement('style'); st.id = 'v-hint-style';
+      st.textContent = '.v-hint{color:#B42318;font-size:12.5px;line-height:1.4;margin:4px 0 2px;}.v-hint[hidden]{display:none}[aria-invalid="true"]{border-color:#D92D20 !important;box-shadow:0 0 0 3px rgba(217,45,32,.12) !important;}@media (prefers-color-scheme: dark){.v-hint{color:#FDA29B}}';
+      document.head.appendChild(st);
+    }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  window.trothenCheckField = (el) => check(el, true);
+})();

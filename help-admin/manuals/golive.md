@@ -3,7 +3,7 @@ key: golive
 title: Go-Live: getting ready for real customers
 sections: golive, datacleanup
 video: golive
-updated: 2026-11-26
+updated: 2026-11-29
 ---
 ## What this part of Admin is for
 
@@ -22,7 +22,8 @@ Each item shows **Required**, **Recommended**, **Optional** or **Business step**
 | Sign-in secret is set; running in production mode | Security of every sign-in. |
 | Calls work on every network (a relay server is set) | Without it, calls fail on some mobile networks and Wi-Fi. |
 | Data, ID documents and photos are stored on a permanent disk | Otherwise they are erased on the next update. |
-| Email sending works | Sign-up and sign-in codes, and admin two-factor, depend on it. |
+| Email sending works | Sign-up and sign-in codes, and admin two-factor, depend on it. On the live site, new accounts can't be created until it works. |
+| Sign-up and phone codes are never shown on the screen | On the live site, codes are only ever sent by email or text. While you set up, `TROTHEN_SHOW_CODES_ON_SCREEN=yes` on Render shows them on the screen instead; remove it before real people sign up, or anyone could claim an email or phone that isn't theirs. |
 | Only the countries you serve are marked live | Otherwise the homepage says Trothen works everywhere. |
 | Text messages, Google Sign-In, push notifications | Optional improvements. |
 | A working support email on Trothen's domain | So people can reach the team. |

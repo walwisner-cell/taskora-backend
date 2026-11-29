@@ -36,6 +36,8 @@
       .tmap .leaflet-control-zoom a{width:36px;height:36px;line-height:36px;font-size:20px;}
       .tmap .leaflet-control-attribution{font-size:10px;max-width:70%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
       @media (max-width:420px){.tmap-layer span,.tmap-recenter span{display:none;}}
+      .tmap-soft{filter:grayscale(1) brightness(1.06) contrast(.9);}
+      html.dark .tmap-soft{filter:grayscale(1) brightness(.95) contrast(.95);}
       @media (prefers-reduced-motion:reduce){.tmap-me-dot{animation:none;}}`;
     document.head.appendChild(st);
   }
@@ -57,9 +59,13 @@
     const baseTile = L.tileLayer;
     L.tileLayer = function (url, opts) {
       let u = url, o = opts || {};
-      const street = CFG.data && CFG.data.street;
+      // v193: the ride and delivery maps ask for the quiet street map (light greys, white roads)
+      const quiet = o.trothenQuiet && CFG.data && CFG.data.quiet;
+      const street = quiet || (CFG.data && CFG.data.street);
       const wasDefault = isOsm(url);
-      if (wasDefault && street && !isOsm(street.url)) { u = street.url; o = { ...o, ...layerOpts(street) }; }
+      if (wasDefault && street && (quiet || !isOsm(street.url))) { u = street.url; o = { ...o, ...layerOpts(street) }; }
+      const soften = wasDefault && (quiet ? quiet.soften : o.trothenQuiet && !CFG.data);
+      if (soften) o = { ...o, className: ((o.className || '') + ' tmap-soft').trim() };
       const layer = baseTile.call(this, u, o);
       if (wasDefault) layer.__street = true;
       return layer;
