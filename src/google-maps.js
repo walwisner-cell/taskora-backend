@@ -36,16 +36,12 @@ const sessions = {};
 // v193: Walter: "The way the streets are mapped out can it be like that" (a ride app's map). For the
 // ride and delivery maps, a quiet street map: light grey land, white roads, no shop and bus icons,
 // soft grey names, so the route and the vehicle stand out. Google's own styling (Map Tiles API).
+// v199: Walter asked for the ride maps in colour. Google's own colours stay (green parks, blue water,
+// yellow main roads); only shop, business and bus icons are hidden, so the route and the vehicle stand out.
 const QUIET_STYLES = [
-  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
-  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
-  { featureType: 'landscape', elementType: 'geometry', stylers: [{ color: '#eef0f3' }] },
-  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#ffffff' }] },
-  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#dfe3e8' }] },
-  { featureType: 'road', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
-  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#c9d9ec' }] },
-  { elementType: 'labels.text.fill', stylers: [{ color: '#6b7480' }] },
-  { elementType: 'labels.text.stroke', stylers: [{ color: '#ffffff' }] },
+  { featureType: 'poi.business', stylers: [{ visibility: 'off' }] },
+  { featureType: 'poi', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
 ];
 async function tileSession(mapType, quiet) {
   const key = mapType + (quiet ? ':quiet' : '');

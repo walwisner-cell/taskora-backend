@@ -64,7 +64,7 @@
       const street = quiet || (CFG.data && CFG.data.street);
       const wasDefault = isOsm(url);
       if (wasDefault && street && (quiet || !isOsm(street.url))) { u = street.url; o = { ...o, ...layerOpts(street) }; }
-      const soften = wasDefault && (quiet ? quiet.soften : o.trothenQuiet && !CFG.data);
+      const soften = wasDefault && quiet && quiet.soften === true; // v199: the ride maps are in colour; only a server that still asks for grey gets it
       if (soften) o = { ...o, className: ((o.className || '') + ' tmap-soft').trim() };
       const layer = baseTile.call(this, u, o);
       if (wasDefault) layer.__street = true;

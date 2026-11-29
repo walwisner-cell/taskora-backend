@@ -565,7 +565,7 @@ router.get('/geo/map-config', async (req, res) => {
   res.set('Cache-Control', 'public, max-age=3600');
   // v193: the quiet street map for rides and deliveries (see google-maps.js). Mapbox has its own light
   // style; MAP_TILE_URL_QUIET can name another provider's; otherwise the usual streets, shown in soft greys.
-  const quiet = mb ? mbLayer('light-v11') : process.env.MAP_TILE_URL_QUIET ? { url: process.env.MAP_TILE_URL_QUIET, maxZoom: 19, attribution: process.env.MAP_TILE_ATTRIBUTION || osm.attribution } : { ...street, soften: true };
+  const quiet = mb ? mbLayer('streets-v12') : process.env.MAP_TILE_URL_QUIET ? { url: process.env.MAP_TILE_URL_QUIET, maxZoom: 19, attribution: process.env.MAP_TILE_ATTRIBUTION || osm.attribution } : { ...street }; // v199: in colour (was grey: Mapbox light-v11, or the streets in grey)
   res.json({ provider: mb ? 'mapbox' : process.env.MAP_TILE_URL ? 'custom' : 'openstreetmap', street, satellite, quiet, fallback: osm, routing: require('../road-route').routingOn() });
 });
 // v148: the road between two points, to draw on the map.
