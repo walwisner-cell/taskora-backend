@@ -70,6 +70,23 @@ async function runChecks() {
     return ok('email', 'Sign-in and email', 'Emails are being sent', st.last ? `The last email went at ${new Date(st.last.at).toUTCString()}.` : 'Connected. No email sent since the server started.');
   }));
 
+  // v204: urgent updates by text message
+  out.push(await safe('sms', 'Sign-in and email', 'Urgent updates go by text message', async () => {
+    const d = require('./delivery');
+    if (!d.isSmsConfigured()) return warn('sms', 'Sign-in and email', 'Urgent updates go by text message', 'No text-message service is connected, so booking, ride and payment updates go only by the app, push and email.', 'Many people in Liberia are often without data; a text always arrives.', 'Render → Environment: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM_NUMBER (a number that can text Liberia).');
+    if ((await require('./platform-settings').getSetting('smsAlertsEnabled')) === false) return warn('sms', 'Sign-in and email', 'Urgent updates go by text message', 'Text messages are connected but switched off (smsAlertsEnabled).', 'Only sign-in codes are texted.', 'Switch smsAlertsEnabled back on.');
+    return ok('sms', 'Sign-in and email', 'Urgent updates go by text message', 'Yes: bookings, rides, payments and payouts, the moment they happen.');
+  }));
+
+  // v205: messages that failed to send wait in an outbox and are tried again
+  out.push(await safe('outbox', 'Sign-in and email', 'Emails and texts are not piling up', async () => {
+    const box = await db.all('messageOutbox').catch(() => []);
+    const old = box.filter(m => now - Date.parse(m.createdAt || 0) > 15 * MIN);
+    if (old.length >= 5) return bad('outbox', 'Sign-in and email', 'Emails and texts are not piling up', `${old.length} message${old.length === 1 ? '' : 's'} could not be sent for over 15 minutes and are being tried again (last error: ${String((old[old.length - 1] || {}).lastError || 'unknown')}).`, 'The email or text-message service is down, or its keys or credit stopped working.', 'Check the email (SMTP) or Twilio account and its balance. Waiting messages go out by themselves once it works: emails for up to a day, texts for 30 minutes.');
+    if (box.length) return warn('outbox', 'Sign-in and email', 'Emails and texts are not piling up', `${box.length} waiting to be tried again.`, 'A short failure of the email or text service.', 'Nothing to do unless this stays.');
+    return ok('outbox', 'Sign-in and email', 'Emails and texts are not piling up', 'None waiting.');
+  }));
+
   // Customer payments waiting for finance
   out.push(await safe('pay_wait', 'Money', 'Customer payments are confirmed quickly', async () => {
     const said = await db.filter('escrowTransactions', e => e.paidBy === 'code' && e.status === 'awaiting_payment' && e.customerSaysPaidAt);
@@ -128,6 +145,24 @@ async function runChecks() {
     return ok('money_match', 'Money', 'Money and bookings agree', `${escrows.length} payments checked.`);
   }));
 
+  // v205: the net under every flow. Each kind of booking has its own clock (unpaid, unanswered,
+  // unstarted, finished but unconfirmed), but a booking can still fall between them, for example a
+  // pro who arrived and then never pressed "I've finished". Money held for 30 days with nothing
+  // happening, or a reported problem left 14 days without a decision, is put in front of the team.
+  out.push(await safe('held_long', 'Money', 'No money is held on a booking that has stopped moving', async () => {
+    const [contracts, escrows, disputes] = await Promise.all([db.all('contracts'), db.all('escrowTransactions'), db.all('disputes').catch(() => [])]);
+    const byId = new Map(contracts.map(c => [c.id, c]));
+    const OPEN = ['pending_agreement', 'pending_provider_confirmation', 'awaiting_payment', 'active'];
+    const lastMove = (c) => Math.max(0, ...Object.entries(c).filter(([k, v]) => /At$/.test(k) && typeof v === 'string').map(([, v]) => Date.parse(v) || 0), Date.parse(c.signedAt || 0) || 0);
+    const openDispute = new Set(disputes.filter(d => !['resolved', 'closed', 'dismissed', 'rejected'].includes(d.status)).map(d => d.contractId));
+    const still = escrows.filter(e => e.status === 'held').map(e => byId.get(e.contractId))
+      .filter(c => c && OPEN.includes(c.status) && !c.rental && !c.ride && !openDispute.has(c.id) && now - lastMove(c) > 30 * 24 * HOUR);
+    const slow = disputes.filter(d => !['resolved', 'closed', 'dismissed', 'rejected'].includes(d.status) && now - Date.parse(d.updatedAt || d.createdAt || 0) > 14 * 24 * HOUR);
+    const items = [...still.map(c => `#${c.bookingNumber} (${c.status.replace(/_/g, ' ')}, nothing for ${Math.floor((now - lastMove(c)) / (24 * HOUR))} days)`), ...slow.map(d => `problem report on ${byId.get(d.contractId) ? '#' + byId.get(d.contractId).bookingNumber : 'a booking'} open ${Math.floor((now - Date.parse(d.updatedAt || d.createdAt)) / (24 * HOUR))} days`)];
+    if (items.length) return warn('held_long', 'Money', 'No money is held on a booking that has stopped moving', `${items.length} to look at: ${items.slice(0, 5).join('; ')}${items.length > 5 ? '…' : ''}.`, 'The customer and the pro both stopped using the booking (for example the pro arrived but never pressed "I\'ve finished"), or a problem report is waiting for a decision.', 'Admin → Bookings (or Disputes): contact both people, then complete, cancel and refund, or decide the problem.');
+    return ok('held_long', 'Money', 'No money is held on a booking that has stopped moving', 'Every booking with money held moved in the last 30 days.');
+  }));
+
   // Background tasks
   out.push(await safe('tasks', 'System', 'Background tasks are running', async () => {
     const up = now - STATE.started;
@@ -179,6 +214,11 @@ async function runChecks() {
   out.push(await safe('maps', 'Rides', 'Maps are on a provider that allows a business app', async () => {
     if ((process.env.MAPBOX_TOKEN || '').trim() || process.env.MAP_TILE_URL) return ok('maps', 'Rides', 'Maps are on a provider that allows a business app', 'Yes.');
     return warn('maps', 'Rides', 'Maps are on a provider that allows a business app', 'Maps use OpenStreetMap\'s free servers.', 'Their rules don\'t allow a busy app to rely on them; maps may load slowly or be blocked as Trothen grows.', 'Render: add MAPBOX_TOKEN (free tier, business use allowed).');
+  }));
+  // v201: without a routing service, maps draw a straight line to the pick-up and trip times are estimates
+  out.push(await safe('routes', 'Rides', 'Maps show the road route', async () => {
+    if ((process.env.ROUTING_URL || '').trim() || (process.env.MAPBOX_TOKEN || '').trim() || (process.env.GOOGLE_MAPS_API_KEY || '').trim()) return ok('routes', 'Rides', 'Maps show the road route', 'Yes.');
+    return warn('routes', 'Rides', 'Maps show the road route', 'No routing service is set, so maps draw a straight line to the pick-up and trip times are estimates.', 'Drivers and riders see a straight line instead of the road; fares use the straight distance × 1.3.', 'Render: add MAPBOX_TOKEN (the free tier covers a young app), or GOOGLE_MAPS_API_KEY, or ROUTING_URL (your own OSRM server).');
   }));
   out.push(await safe('rate', 'Money', 'The exchange rate is up to date', async () => {
     const rows = await db.all('exchangeRates');

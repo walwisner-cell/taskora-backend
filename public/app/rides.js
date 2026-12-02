@@ -162,7 +162,7 @@
   };
 
   // v197: a ride booked without a destination: the rider tells the driver. Shown in words; it has no pin.
-  function openDrop(r) { if (r && !r.dropoff) { r.dropoff = { address: tr('Where you tell the driver'), latitude: null, longitude: null, open: true }; r.openTrip = true; } return r; }
+  function openDrop(r) { if (r && !r.dropoff) { r.dropoff = { address: tr(r.role === 'driver' ? 'The rider tells you when you arrive' : 'Where you tell the driver'), latitude: null, longitude: null, open: true }; r.openTrip = true; } return r; }
   // ── RIDER ────────────────────────────────────────────────────────────
   // v168: Walter: "it seems to be unstable if you book a ride". While a ride
   // was open, the rider's page checked for news every 8 seconds, and each
@@ -348,7 +348,7 @@
     const from = prefix === 'ridefrom';
     return `<div class="rq-stop ${from ? 'from' : 'to'}"><span class="rq-ic ${from ? 'dot' : 'sq'}" aria-hidden="true"></span>
       <label class="sr-only" for="${prefix}-q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">${e(tr(label))}</label>
-      <input class="rq-in" id="${prefix}-q" type="search" autocomplete="off" placeholder="${e(tr(from ? 'Search your pick-up place' : 'Where to? (optional)'))}" oninput="ridesPlaceSearch('${prefix}')"/>
+      <input class="rq-in" id="${prefix}-q" type="search" autocomplete="off" placeholder="${e(tr(from ? 'Search your pick-up place' : prefix === 'sharedto' ? 'Search where you are heading' : 'Where to? (optional)'))}" oninput="ridesPlaceSearch('${prefix}')"/>
       <div id="${prefix}-hits"></div>
       <div class="rq-links">${from ? `<button type="button" class="rq-link" id="${prefix}-pin-btn" onclick="pinJobLocation('${prefix}')">${IC(ICONS.pin, 16)} ${e(tr('Use my location'))}</button>` : ''}<button type="button" class="rq-link" onclick="openMapPicker('${prefix}')">${IC(ICONS.map, 16)} ${e(tr('Choose on a map'))}</button><button type="button" class="rq-link" onclick="ridesSavePlace('${prefix}')">${IC(ICONS.star, 16)} ${e(tr('Save this place'))}</button></div>
       <div id="${prefix}-pin-status" style="font-size:13.5px;" aria-live="polite"></div>
@@ -433,7 +433,7 @@
         <div class="rq-guest-h">${e(tr('Who is riding?'))}</div>
         <label class="rq-lbl" for="ride-guest-name">${e(tr('Rider\'s name'))}</label><input class="rq-sub" id="ride-guest-name" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="${e(tr('e.g. Mary Kollie'))}"/>
         <label class="rq-lbl" for="ride-guest-phone">${e(tr('Rider\'s phone number'))}</label><input class="rq-sub" id="ride-guest-phone" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="${e(tr('e.g. +231 77 123 4567'))}"/>
-        <label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:14px;cursor:pointer;"><input type="checkbox" id="ride-guest-ok" style="width:22px;height:22px;flex:none;margin-top:1px;"/><span>${e(tr('They agreed that I book this ride for them and that the driver gets their name and number.'))}</span></label>
+        <label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:14px;cursor:pointer;"><input type="checkbox" id="ride-guest-ok" style="width:22px;height:22px;flex:none;margin-top:1px;"/><span>${e(tr('They agreed that I book this ride for them, that the driver gets their name and number, and that Trothen texts them the trip details.'))}</span></label>
         <div class="ver-note" style="margin-top:8px;">${e(tr('You pay and the ride stays on your account. You get the PIN and the driver\'s details to send them, and you can follow the trip live.'))}</div>
       </div>
       <div class="rq-box">${pinBox('ridefrom', 'Pick me up at')}${pinBox('rideto', 'Take me to')}</div>
@@ -492,6 +492,7 @@
       <div style="position:relative;"><div id="ride-open-map" style="height:clamp(280px,46vh,460px);border-radius:14px;overflow:hidden;border:1px solid var(--border);background:#E8ECEF;"></div>
         <div class="rq-pill" aria-live="polite"><div class="to" id="ride-open-count">${e(n ? trf(n === 1 ? '{n} driver near you' : '{n} drivers near you', { n }) : tr('No drivers near you right now'))}</div><div style="font-size:12.5px;">${e(tr('Updates every 10 seconds'))}</div></div></div>
       <div class="ver-note" style="margin:10px 0 12px;">${e(tr('You haven\'t said where you are going, so offer a fare. The driver accepts it, or suggests another; then you see them coming. Tell the driver where you are going when they arrive. For a fixed fare instead, add where you are going above.'))}</div>
+      <div id="ride-shared">${sharedHTML(r)}</div>
       <div id="ride-auto">${autoPanel(r)}</div>
       ${n ? `<h3 class="rq-h">${e(tr('Or choose a driver yourself'))}</h3>` : ''}
       <div id="ride-open-list">${n ? r.drivers.map(d => driverCard(d, r)).join('') : `<div class="ver-note">${e(tr('No drivers are online near you right now. This map keeps looking, every 10 seconds.'))}</div>`}</div>
@@ -554,9 +555,8 @@
     for (const d of R.open.r.drivers || []) {
       if (!d.near) continue;
       const ll = [d.near.latitude, d.near.longitude]; seen.add(d.id); pts.push(ll);
-      const html = `<div style="width:34px;height:24px;background:#fff;border-radius:7px;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">${SVG(VEH_SVG[d.vehicle] || VEH_SVG.car, 22)}</div>`;
-      if (!R.openMarks[d.id]) R.openMarks[d.id] = L.marker(ll, { icon: L.divIcon({ className: '', html, iconSize: [34, 24], iconAnchor: [17, 12] }), title: String(d.name || '').split(/\s+/)[0] }).addTo(map).on('click', () => { const c = document.querySelector(`.rq-drv[data-drv="${CSS.escape(d.id)}"]`); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = c.querySelector('input'); if (i) setTimeout(() => i.focus(), 400); } });
-      else if (window.TrothenMap && TrothenMap.glide) TrothenMap.glide(R.openMarks[d.id], ll); else R.openMarks[d.id].setLatLng(ll);
+      if (!R.openMarks[d.id]) R.openMarks[d.id] = L.marker(ll, { icon: mapVeh(d.vehicle, 0), title: String(d.name || '').split(/\s+/)[0] }).addTo(map).on('click', () => { const c = document.querySelector(`.rq-drv[data-drv="${CSS.escape(d.id)}"]`); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = c.querySelector('input'); if (i) setTimeout(() => i.focus(), 400); } });
+      else { turnVeh(R.openMarks[d.id], ll); if (window.TrothenMap && TrothenMap.glide) TrothenMap.glide(R.openMarks[d.id], ll); else R.openMarks[d.id].setLatLng(ll); }
     }
     for (const id of Object.keys(R.openMarks)) if (!seen.has(id)) { map.removeLayer(R.openMarks[id]); delete R.openMarks[id]; }
     if (fit && pts.length > 1) { try { map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 16 }); } catch (x) {} }
@@ -619,7 +619,7 @@
       // full list of drivers (to pick one yourself, or offer your own fare) is still
       // there underneath.
       R.choose = { r, vehicle: null, pay: r.appPay === false ? 'cash' : 'app' };
-      out.innerHTML = chooserHTML(r) + `<details class="ride-more" style="margin-top:14px;"><summary style="cursor:pointer;font-weight:600;color:var(--teal);font-size:14px;">${e(tr('Choose a driver yourself, or offer your own fare'))}</summary><div style="margin-top:8px;">${listHTML}</div></details>`;
+      out.innerHTML = sharedHTML(r) + chooserHTML(r) + `<details class="ride-more" style="margin-top:14px;"><summary style="cursor:pointer;font-weight:600;color:var(--teal);font-size:14px;">${e(tr('Choose a driver yourself, or offer your own fare'))}</summary><div style="margin-top:8px;">${listHTML}</div></details>`;
       drawChooserMap(r);
       try { out.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (x) {}
     } catch (x) {
@@ -737,7 +737,7 @@
       const pts = [a, b];
       for (const d of (r.drivers || []).filter(d => d.near)) {
         const p = [d.near.latitude, d.near.longitude]; pts.push(p);
-        L.marker(p, { icon: L.divIcon({ className: '', html: `<div style="width:34px;height:24px;background:#fff;border-radius:7px;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">${SVG(VEH_SVG[d.vehicle] || VEH_SVG.car, 26)}</div>`, iconSize: [34, 24], iconAnchor: [17, 12] }), interactive: false }).addTo(map);
+        L.marker(p, { icon: mapVeh(d.vehicle, 0), interactive: false }).addTo(map);
       }
       R.chooseBounds = L.latLngBounds(pts);
       const refit = () => { try { map.fitBounds(R.chooseBounds, { padding: [48, 48], maxZoom: 16 }); } catch (x) {} };
@@ -899,11 +899,11 @@
     let r; try { r = openDrop((await apiFetch('GET', `/rides/${encodeURIComponent(RL.id)}`)).ride); } catch (x) { return; }
     if (!RL.map) return;
     const M = RL.m, map = RL.map;
-    const put = (key, p, make) => { if (!p || p.latitude == null) return null; const ll = [p.latitude, p.longitude]; if (!M[key]) M[key] = make(ll).addTo(map); else if (window.TrothenMap && TrothenMap.glide) TrothenMap.glide(M[key], ll); else M[key].setLatLng(ll); return ll; };
+    const put = (key, p, make) => { if (!p || p.latitude == null) return null; const ll = [p.latitude, p.longitude]; if (!M[key]) { M[key] = make(ll).addTo(map); M[key].__last = { latitude: ll[0], longitude: ll[1] }; } else if (key === 'dv' && (turnVeh(M[key], ll), false)) { /* v201: turn the vehicle */ } else if (window.TrothenMap && TrothenMap.glide) TrothenMap.glide(M[key], ll); else M[key].setLatLng(ll); return ll; };
     const pk = put('pk', r.pickup, (ll) => L.circleMarker(ll, { radius: 9, color: '#fff', weight: 3, fillColor: '#1A73E8', fillOpacity: 1 }).bindTooltip(tr('Meet here'), { permanent: !r.startedAt, direction: 'top', offset: [0, -8], className: 'ride-map-label' }));
     const dp = put('dp', r.dropoff, (ll) => L.marker(ll, { icon: L.divIcon({ className: '', html: '<div style="width:16px;height:16px;background:#12161F;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).bindTooltip(tr('Destination'), { permanent: !!r.startedAt, direction: 'top', offset: [0, -10], className: 'ride-map-label' }));
     const veh = (r.driver && r.driver.vehicle) || 'car';
-    const dv = put('dv', r.live, (ll) => L.marker(ll, { zIndexOffset: 1000, icon: L.divIcon({ className: '', html: `<div style="width:34px;height:24px;background:#fff;border-radius:7px;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">${SVG(VEH_SVG[veh] || VEH_SVG.car, 26)}</div>`, iconSize: [34, 24], iconAnchor: [17, 12] }) }).bindTooltip(r.driver ? r.driver.name : tr('Driver'), { direction: 'top', offset: [0, -12] }));
+    const dv = put('dv', r.live, (ll) => L.marker(ll, { zIndexOffset: 1000, icon: mapVeh(veh, r.live && r.live.heading) }).bindTooltip(r.driver ? r.driver.name : tr('Driver'), { direction: 'top', offset: [0, -12] }));
     const next = r.startedAt ? r.dropoff : r.pickup;
     if (window.TrothenMap && TrothenMap.drawRoute) {
       if (r.live) TrothenMap.drawRoute(map, r.live, next, { slot: 'approach', color: '#1A73E8', vehicle: veh }).catch(() => {});
@@ -977,12 +977,12 @@
     const offer = r.status === 'pending_agreement';
     const h = r.negotiation || [];
     const answered = offer && h.length > 1;
-    const head = offer ? (answered ? 'The rider answered your fare' : 'Ride offer') : 'New ride request';
+    const head = r.shared ? (r.shared.seats === 1 ? 'Shared ride: a seat request' : 'Shared ride: a request for seats') : offer ? (answered ? 'The rider answered your fare' : 'Ride offer') : 'New ride request';
     const mine = h.filter(x => x.by === 'provider').pop();
     return `<section class="rq-req" aria-label="${e(tr(head))}" data-req="${e(r.id)}">
       <div class="rq-req-top"><div style="min-width:0;"><div class="rq-req-kind">${e(tr(head))} <small style="font-weight:400;color:var(--slate);">#${e(r.number)}</small></div>
         ${bigFare(r, r.fare)}
-        <div>${r.cash ? `<span class="rq-tag cash">💵 ${e(tr('Cash'))}</span>` : `<span class="rq-tag">${e(tr('Paid in the app'))}</span>`}<span class="rq-tag">${PERSON} ${e(r.passengers || 1)}</span>${r.rider && r.rider.name ? `<span class="rq-tag">${e(r.rider.forOther ? trf('{n} (booked by {b})', { n: r.rider.name, b: r.rider.bookedBy }) : r.rider.name)}</span>` : ''}</div></div>
+        <div>${r.cash ? `<span class="rq-tag cash">💵 ${e(tr('Cash'))}</span>` : `<span class="rq-tag">${e(tr('Paid in the app'))}</span>`}<span class="rq-tag">${PERSON} ${e(r.shared ? trf(r.shared.seats === 1 ? '{n} seat' : '{n} seats', { n: r.shared.seats }) : (r.passengers || 1))}</span>${r.rider && r.rider.name ? `<span class="rq-tag">${e(r.rider.forOther ? trf('{n} (booked by {b})', { n: r.rider.name, b: r.rider.bookedBy }) : r.rider.name)}</span>` : ''}</div></div>
         ${clockHTML(r.answerBy, dueFrom(r))}</div>
       ${countBarHTML(r.answerBy, dueFrom(r))}
       ${routeHTML(r, true)}
@@ -1016,6 +1016,126 @@
       <div style="min-width:0;"><div style="font-weight:700;color:var(--navy);">${e(d.name || tr('Driver'))}${d.rating ? ` <span style="font-weight:600;color:var(--slate);font-size:13.5px;">★ ${e(Number(d.rating).toFixed(1))}</span>` : ''}</div>
         <div style="font-size:13.5px;color:var(--slate);">${e(tr(VEH_NAME[d.vehicle] || d.vehicle || ''))}${d.make ? ' · ' + e(d.make) : ''}</div></div></div>`;
   }
+  // v201: Walter: "can a map also show. how long should I wait for the passenger". After the fare is
+  // agreed the driver sees one card: the fare, how long the rider has left to pay (a countdown), where
+  // the pick-up is on a map (with the road from where they are), and plainly: don't set off yet; if the
+  // rider doesn't pay in time the ride is cancelled and they are free for other riders.
+  function driverWaitCard(r) {
+    rqCss();
+    const pay = r.status === 'awaiting_payment';
+    const due = pay ? r.payDueAt : r.answerBy;
+    const title = pay ? 'Fare agreed. Waiting for the rider to pay' : 'Waiting for the rider to answer your fare';
+    return `<section class="rq-req" style="border-color:#E0A526;" aria-label="${e(tr(title))}">
+      <div class="rq-req-top"><div style="min-width:0;"><div class="rq-req-kind">${e(tr(title))} <small style="font-weight:400;color:var(--slate);">#${e(r.number)}</small></div>
+        ${bigFare(r, r.fare)}
+        <div>${r.cash ? `<span class="rq-tag cash">💵 ${e(tr('Cash'))}</span>` : `<span class="rq-tag">${e(tr('Paid in the app'))}</span>`}<span class="rq-tag">${PERSON} ${e(r.passengers || 1)}</span>${r.rider && r.rider.name ? `<span class="rq-tag">${e(r.rider.forOther ? trf('{n} (booked by {b})', { n: r.rider.name, b: r.rider.bookedBy }) : r.rider.name)}</span>` : ''}</div></div>
+        ${clockHTML(due, pay ? (r.agreedAt || dueFrom(r)) : dueFrom(r), pay ? 'to pay' : 'to answer')}</div>
+      ${countBarHTML(due, pay ? (r.agreedAt || dueFrom(r)) : dueFrom(r))}
+      ${routeHTML(r, true)}
+      ${tripMapHTML(r)}
+      <div style="padding:10px 12px;border-radius:10px;background:#FFF8E6;font-size:14.5px;">
+        <strong>${e(tr(pay ? 'Don\'t set off yet.' : 'Wait for the rider\'s answer.'))}</strong>
+        ${e(pay ? tr('You\'ll be told the moment the rider pays. Then go to the pick-up.') : tr('If they accept, you\'ll be told at once.'))}
+        ${due ? e(trf(pay ? 'If they haven\'t paid by {t}, the ride is cancelled and you\'re free for other riders.' : 'If they haven\'t answered by {t}, the request ends and you\'re free for other riders.', { t: new Date(due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) })) : ''}
+      </div>
+      ${r.negotiation && r.negotiation.length > 1 ? `<div style="margin-top:8px;">${fareTalkHTML(r, 'provider')}</div>` : ''}
+      ${r.canCancel ? `<button type="button" class="btn-sm btn-sm-outline" style="width:100%;margin-top:10px;" onclick="ridesCancel(${jsArg(r.id)})">${e(tr('Cancel this ride'))}</button>` : ''}
+    </section>`;
+  }
+  // v202: Walter: "how about ride sharing … the driver can switch it on or off". Shared rides work like
+  // shared taxis: a driver switches them on, says where they are heading, how many seats are free and the
+  // price of a seat. Riders going that way see the trip here and book a seat (or two); each seat is a
+  // ride of its own (PIN, payment, rating), so the money and safety rules don't change.
+  function sharedHTML(r) {
+    const list = (r && r.shared) || [];
+    if (!list.length) return '';
+    const q = R.quote || {};
+    const card = (t) => {
+      const d = t.driver || {}, first = String(d.name || '').split(/\s+/)[0];
+      const price = t.perSeatLocal != null ? `${t.symbol || ''}${Number(t.perSeatLocal).toLocaleString()}` : money(t.perSeat);
+      const seatsWanted = Math.min(q.pax || 1, t.seatsLeft);
+      const total = t.perSeatLocal != null ? `${t.symbol || ''}${Number(t.perSeatLocal * seatsWanted).toLocaleString()}` : money(t.perSeat * seatsWanted);
+      return `<div class="rq-drv rq-shared" data-shared="${e(t.id)}">
+        <div class="rq-drv-top"><span class="rq-drv-face" aria-hidden="true">${e((d.initials || first[0] || '?').slice(0, 2))}</span>
+          <div style="flex:1;min-width:0;"><div class="rq-drv-name">${e(first)} <span>${d.rating ? '★ ' + e(Number(d.rating).toFixed(1)) : e(tr('New'))}</span></div>
+          <div class="rq-drv-sub">${e(tr(VEH_NAME[d.vehicle] || d.vehicle))}${d.make ? ' · ' + e(d.make) : ''} · <span class="rq-eta">${e(t.etaMin)} ${e(tr('min away'))}</span></div></div>
+          <div style="text-align:right;"><div style="font:800 20px/1.1 var(--font-display,inherit);color:var(--navy);">${e(price)}</div><div style="font-size:12.5px;color:var(--slate);">${e(tr('per seat'))}</div></div></div>
+        <div style="display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:14.5px;"><span class="sq" aria-hidden="true" style="width:10px;height:10px;background:#12161F;flex:none;"></span><span>${e(tr('Heading to'))} <strong>${e(t.to.address)}</strong></span></div>
+        <div style="font-size:13.5px;color:var(--slate);margin-bottom:8px;">${e(trf(t.seatsLeft === 1 ? '{n} seat left' : '{n} seats left', { n: t.seatsLeft }))} · ${e(tr('Other riders going the same way may share the car.'))}</div>
+        ${q.b ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${r.appPay !== false ? `<button type="button" class="btn-sm btn-sm-primary" onclick="ridesSeat(${jsArg(t.id)},'app')">${e(trf(seatsWanted === 1 ? 'Book a seat · {p}' : 'Book {n} seats · {p}', { n: seatsWanted, p: total }))}</button>` : ''}
+          ${t.cash ? `<button type="button" class="btn-sm btn-sm-outline" onclick="ridesSeat(${jsArg(t.id)},'cash')">💵 ${e(tr('Book, pay cash'))}</button>` : ''}</div>`
+        : `<div class="ver-note" style="margin:0;">${e(tr('Add where you are getting off above (on the way), then find drivers again to book a seat.'))}</div>`}
+      </div>`;
+    };
+    return `<h3 class="rq-h" style="margin-top:4px;">👥 ${e(tr('Shared rides going your way'))}</h3>
+      <div class="ver-note" style="margin:-4px 0 10px;">${e(tr('Cheaper: you pay for your seat only, and the driver may pick up other riders on the way. Each seat has its own PIN and payment.'))}</div>
+      ${list.map(card).join('')}
+      <h3 class="rq-h">${e(tr('Or a ride of your own'))}</h3>`;
+  }
+  window.ridesSeat = async function (tripId, payment) {
+    const q = R.quote; if (!q || !q.b) return showToast(tr('Add where you are getting off first'));
+    const t = ((R.choose && R.choose.r && R.choose.r.shared) || (R.open && R.open.r && R.open.r.shared) || []).find(x => x.id === tripId); if (!t) return;
+    const seats = Math.min(q.pax || 1, t.seatsLeft);
+    const price = Math.round(t.perSeat * seats * 100) / 100;
+    const cash = payment === 'cash';
+    const g = guestOf(); if (!g) return;
+    rideCheckout({ title: tr(seats === 1 ? 'Book a seat' : 'Book seats'), sub: `${q.an} → ${q.bn} · ${tr('shared ride')}`, price, cash, onConfirm: async () => {
+      try {
+        const res = await apiFetch('POST', '/rides', { ...g, sharedTripId: tripId, passengers: seats, expectedFare: price, payment: cash ? 'cash' : 'app', pickup: { latitude: q.a.latitude, longitude: q.a.longitude, address: q.an, note: q.note || '', accuracyM: q.a.source === 'gps' && q.a.accuracyM ? Math.round(q.a.accuracyM) : undefined }, dropoff: { latitude: q.b.latitude, longitude: q.b.longitude, address: q.bn } });
+        const c = el('checkout'); if (c) c.remove();
+        if (typeof handlePaymentStep === 'function' && handlePaymentStep(res && res.payment)) return;
+        if (typeof showResult === 'function') showResult({ icon: '👥', title: tr('Seat requested'), lines: [tr('The driver accepts or declines in a few minutes.'), cash ? tr('Pay the driver in cash at the end, exactly the price shown.') : tr('Your fare is held by Trothen and only paid to the driver when you confirm you arrived.')] });
+        loadRiderPage();
+      } catch (x) { const c = el('checkout'); if (c) c.remove(); showToast(x.message || tr('Could not book the seat')); if (x.data && ['SEATS_GONE', 'SHARED_GONE', 'PRICE_CHANGED'].includes(x.data.code)) window.ridesFindDrivers(); }
+    } });
+  };
+
+  // the driver's switch
+  function sharedDriverCard(d) {
+    const sp = d.sharedPrice; if (!sp || d.status !== 'approved') return '';
+    const t = d.shared;
+    const loc = (n) => (sp.rate ? `${sp.symbol || ''}${Math.round(n * sp.rate).toLocaleString()}` : money(n));
+    if (t) {
+      const price = t.perSeatLocal != null ? `${t.symbol || ''}${Number(t.perSeatLocal).toLocaleString()}` : money(t.perSeat);
+      return `<div class="panel" id="rd-shared"><div class="panel-title">👥 ${e(tr('Shared rides'))}</div>
+        <div class="rq-status" style="--st:#1F7A55;"><span class="rq-status-dot" aria-hidden="true"></span>
+          <div style="flex:1;min-width:0;"><div style="font-weight:800;color:#1F6B49;font-size:17px;">${e(tr('On'))}: ${e(trf('heading to {p}', { p: t.to.address }))}</div>
+          <div style="font-size:14px;color:var(--slate);">${e(price)} ${e(tr('per seat'))} · ${e(trf('{a} of {b} seats booked', { a: t.taken, b: t.seats }))} · ${e(tr('switches off by itself at'))} ${e(new Date(t.closesAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</div></div>
+          <button type="button" class="btn-sm btn-sm-outline" onclick="ridesSharedOff()">${e(tr('Switch off'))}</button></div>
+        <div class="ver-note" style="margin-top:8px;">${e(tr('Riders going your way book seats; you accept or decline each one. While shared rides are on you get no private ride requests. Switching off stops new seats; riders already booked carry on.'))}</div></div>`;
+    }
+    const seatOpts = Array.from({ length: sp.seatsMax }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === sp.seatsMax ? 'selected' : ''}>${n}</option>`).join('');
+    return `<div class="panel" id="rd-shared"><div class="panel-title">👥 ${e(tr('Shared rides'))}</div>
+      <div class="ver-note" style="margin:0 0 12px;">${e(tr('Off. Switch on to carry several riders going your way, each paying for a seat, like a shared taxi.'))}</div>
+      ${d.online ? `<div class="rq-box" style="padding:12px;">${pinBox('sharedto', 'Where are you heading?')}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
+        <div class="form-group" style="flex:1;min-width:120px;margin:0;"><label class="form-label" for="rd-shared-seats">${e(tr('Free seats'))}</label><select class="form-input" id="rd-shared-seats">${seatOpts}</select></div>
+        <div class="form-group" style="flex:2;min-width:170px;margin:0;"><label class="form-label" for="rd-shared-price">${e(tr('Price per seat'))}${sp.rate ? ' (' + e(sp.symbol || '') + ')' : ' (US$)'}</label><input class="form-input" id="rd-shared-price" type="number" inputmode="decimal" min="1" step="1" placeholder="${e(trf('at least {m}', { m: loc(sp.floor) }))}"/></div>
+      </div>
+      <div class="ver-note" style="margin-top:6px;">${e(trf('At least {m}, and no more than a whole private ride there.', { m: loc(sp.floor) }))}</div>
+      <button type="button" class="confirm-btn" style="margin-top:12px;" onclick="ridesSharedOn()">${e(tr('Switch on shared rides'))}</button>`
+      : `<div class="ver-note" style="margin:0;">${e(tr('Set yourself Available first, then switch shared rides on.'))}</div>`}
+    </div>`;
+  }
+  window.ridesSharedOn = async function () {
+    const d = R.drv || {}; const sp = d.sharedPrice || {};
+    const pin = JOB_PIN.sharedto;
+    if (!pin) { showToast(tr('Choose where you are heading')); const q = el('sharedto-q'); if (q) q.focus(); return; }
+    const name = ((el('sharedto-name') || {}).value || '').trim() || ((el('sharedto-q') || {}).value || '').trim();
+    if (!name) { showToast(tr('Type the name of the place you are heading to')); const n = el('sharedto-name'); if (n) n.focus(); return; }
+    const typed = Number((el('rd-shared-price') || {}).value);
+    if (!(typed > 0)) { showToast(tr('Type the price of a seat')); const p = el('rd-shared-price'); if (p) p.focus(); return; }
+    const perSeat = sp.rate ? Math.round(typed / sp.rate * 100) / 100 : typed;
+    try {
+      await apiFetch('POST', '/rides/driver/shared', { to: { latitude: pin.latitude, longitude: pin.longitude, address: name }, seats: Number(el('rd-shared-seats').value), perSeat });
+      showToast(tr('Shared rides are on')); delete JOB_PIN.sharedto; R.lastHtml = null; loadDriverPage();
+    } catch (x) { showToast(x.message || tr('Could not switch shared rides on')); }
+  };
+  window.ridesSharedOff = async function () {
+    try { await apiFetch('DELETE', '/rides/driver/shared'); showToast(tr('Shared rides are off')); R.lastHtml = null; loadDriverPage(); }
+    catch (x) { showToast(x.message || tr('Could not switch it off')); }
+  };
   function riderWaiting(r) {
     rqCss();
     const d = r.driver || {};
@@ -1043,7 +1163,7 @@
         ${r.autoMatch ? `<p>${e(trf('Driver {n} of up to {m}. If they can\'t take it, Trothen sends your offer to the next nearest driver by itself.', { n: r.autoMatch.step, m: r.autoMatch.max }))}</p>` : `<p>${e(tr(offer ? 'They can accept your offer or suggest another fare.' : 'If there is no answer, you are refunded automatically.'))}</p>`}`;
     }
     return `<section class="rq-wait" aria-live="polite" aria-label="${e(title)}">
-      <h3>${e(title)}</h3>${sub ? `<p>${e(sub)}</p>` : ''}${r.guest ? `<p><strong>${e(trf('For {n}', { n: r.guest.name }))}</strong></p>` : ''}
+      <h3>${e(title)}</h3>${sub ? `<p>${e(sub)}</p>` : ''}${r.shared ? `<p>👥 ${e(trf(r.shared.seats === 1 ? 'Shared ride: {n} seat. Other riders going the same way may share the car.' : 'Shared ride: {n} seats. Other riders going the same way may share the car.', { n: r.shared.seats }))}</p>` : ''}${r.guest ? `<p><strong>${e(trf('For {n}', { n: r.guest.name }))}</strong></p>` : ''}
       ${driverMini(d)}
       ${body}
       <div style="text-align:left;max-width:420px;margin:10px auto 0;">${routeHTML(r, false)}</div>
@@ -1123,7 +1243,7 @@
     const t = encodeURIComponent(guestText(r));
     return `<div style="margin:10px 0;padding:12px 14px;border-radius:12px;background:var(--offwhite,#F2F4F6);">
       <div style="font-weight:700;color:var(--navy);">${e(trf('Riding: {n}', { n: g.name }))}</div>
-      ${r.status === 'active' && ph ? `<div style="font-size:13.5px;color:var(--slate);margin:2px 0 8px;">${e(tr('Send them the driver, the plate and the PIN:'))}</div>
+      ${r.status === 'active' && ph ? `<div style="font-size:13.5px;color:var(--slate);margin:2px 0 8px;">${g.texted ? '✓ ' + e(tr('Trothen texted them the driver, the plate, the PIN and a link to follow the trip. You can also send it yourself:')) : e(tr('Send them the driver, the plate and the PIN:'))}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;"><a class="btn-sm btn-sm-primary" href="sms:${e(ph)}?&body=${t}">✉️ ${e(tr('Send by SMS'))}</a>${d.length >= 8 ? `<a class="btn-sm btn-sm-outline" href="https://wa.me/${e(d)}?text=${t}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<a class="btn-sm btn-sm-outline" href="tel:${e(ph)}">📞 ${e(tr('Call'))}</a></div>` : ''}
     </div>`;
   }
@@ -1151,6 +1271,7 @@
         <div><div style="font-weight:700;color:var(--navy);">${e(d.name || '')}</div><div style="font-size:14px;color:var(--slate);">${e(tr(d.vehicle || ''))}${d.make ? ' · ' + e(d.make) : ''}${d.helmet ? ' · ' + e(tr('helmet for you')) : ''}</div>
         ${d.plate ? `<div style="margin-top:4px;display:inline-block;border:2px solid #222;border-radius:6px;padding:2px 10px;font-weight:800;letter-spacing:1px;background:#FFE680;">${e(d.plate)}</div>` : ''}</div></div>
       ${waiting ? `<div class="ver-note">${e(tr('Answer due by'))} ${e(when(r.answerBy))}. ${e(tr('If there is no answer you are refunded automatically.'))}</div>` : ''}
+      ${r.shared ? `<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:#EEF2F6;font-size:14px;">👥 ${e(tr('Shared ride: the driver may pick up or drop off other riders on the way. Check the plate, and give your PIN only to your driver.'))}</div>` : ''}
       ${r.guest ? guestBox(r) : ''}
       ${r.pin ? `<div style="text-align:center;margin:12px 0;padding:14px;border-radius:12px;background:#EEF8F3;"><div style="font-size:13px;color:var(--slate);">${e(r.guest ? trf('{n}\'s trip PIN. Send it to them: they check the plate, then give the driver this PIN.', { n: r.guest.name.split(' ')[0] }) : tr('Your trip PIN. Check the plate, then give the driver this PIN.'))}</div><div style="font-size:44px;font-weight:800;letter-spacing:10px;color:var(--navy);">${e(r.pin)}</div></div>` : ''}
       ${r.status === 'active' ? riderLiveHTML(r) + contactRow(r.contact, '', r.id) : ''}
@@ -1223,7 +1344,7 @@
   }
   function tripStopsHTML(r) {
     const next = r.startedAt ? r.dropoff : r.pickup;
-    const a = stopWords(r.pickup, 'Pick-up'), b = stopWords(r.dropoff, 'Destination');
+    const a = stopWords(r.pickup, 'Pick-up'), b = r.openTrip ? { title: tr('The rider tells you when you arrive'), line: '' } : stopWords(r.dropoff, 'Destination'); // v201: not "Where you tell the driver" on the driver's screen
     const navTo = (pin) => `${pin.latitude},${pin.longitude}`;
     return `<div style="display:grid;gap:8px;margin-bottom:6px;">
         <div style="display:flex;gap:10px;align-items:flex-start;${r.startedAt ? 'opacity:.6;' : ''}"><span style="width:12px;height:12px;border-radius:50%;background:#1A73E8;border:2px solid #fff;box-shadow:0 0 0 1px #1A73E8;margin-top:5px;flex:none;"></span>
@@ -1253,8 +1374,8 @@
         const fit = () => { try { const pts = [a, b]; if (st.me) pts.push(st.me.getLatLng()); map.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 16 }); } catch (x) {} };
         const putMe = async (fix, stale) => {
           const ll = [fix.latitude, fix.longitude];
-          if (!st.me) st.me = L.marker(ll, { icon: L.divIcon({ className: '', html: `<div style="width:34px;height:24px;background:#fff;border-radius:7px;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">${SVG(VEH_SVG[(R.drv && R.drv.vehicle) || 'car'] || VEH_SVG.car, 26)}</div>`, iconSize: [34, 24], iconAnchor: [17, 12] }), zIndexOffset: 1000 }).addTo(map).bindTooltip(tr('You'), { direction: 'top', offset: [0, -12] });
-          else st.me.setLatLng(ll);
+          if (!st.me) { st.me = L.marker(ll, { icon: mapVeh((R.drv && R.drv.vehicle) || 'car', fix.heading), zIndexOffset: 1000 }).addTo(map).bindTooltip(tr('You'), { direction: 'top', offset: [0, -14] }); st.me.__last = { latitude: ll[0], longitude: ll[1] }; }
+          else { turnVeh(st.me, ll); st.me.setLatLng(ll); }
           const note = el('rd-map-note-' + r.id);
           if (note) { note.style.display = stale ? '' : 'none'; note.textContent = stale ? tr('Your location is blocked, so the map shows where you last were. Allow location for this site to follow your position.') : ''; }
           // The road to where they go next, from where they are (redrawn after moving ~300 m).
@@ -1417,6 +1538,7 @@
     body().innerHTML = full; R.lastHtml = full;
     if (opts && opts.quiet) window.scrollTo(0, y); // v168: a quiet redraw keeps the driver where they were
     drawDriverMaps(); // v171: the trip map
+    if (typeof JOB_PIN !== 'undefined' && JOB_PIN.sharedto && el('sharedto-pin-status') && !el('sharedto-pin-status').innerHTML && typeof renderJobPin === 'function') renderJobPin('sharedto'); // v202
     tickClocks(); // v198: the countdowns, at once
     loadRidePhotos(); // v172: the rider's photo of the spot
     // v171: a ride just accepted starts sharing the driver's position now, not at the next 30-second check.
@@ -1486,22 +1608,32 @@
     const p = d.pass || {}, act = p.active;
     const when2 = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     return `<div class="panel"><div class="panel-title">${e(tr('Driver Pass'))}</div>
-      ${act ? `<div style="padding:10px 12px;border-radius:10px;background:#EEF8F3;font-size:14.5px;">🎟️ <strong>${e(act.label)}</strong> ${e(tr('is active until'))} ${e(when2(act.endsAt))}. ${e(tr('You keep the whole fare on every ride while it runs.'))}</div>`
-        : `<div class="ver-note">${e(tr('No pass at the moment. App rides pay Trothen'))} ${e(d.commissionPercent)}% ${e(tr('when you are paid out. With a pass you pay one flat price and keep every fare.'))}</div>`}
+      ${act ? `<div style="padding:10px 12px;border-radius:10px;background:#EEF8F3;font-size:14.5px;">🎟️ <strong>${e(act.label)}</strong> ${e(tr('is active until'))} ${e(when2(act.endsAt))}${act.hoursLeft != null ? ` <span style="color:var(--slate);">(${e(act.hoursLeft >= 48 ? trf('{n} days left', { n: Math.floor(act.hoursLeft / 24) }) : trf('{n} h left', { n: act.hoursLeft }))})</span>` : ''}. ${e(tr('You keep the whole fare on every ride while it runs.'))}</div>`
+        : `<div class="ver-note">${e(tr((p.ready || []).length ? 'No pass running yet. App rides pay Trothen' : 'No pass at the moment. App rides pay Trothen'))} ${e(d.commissionPercent)}% ${e(tr('when you are paid out. With a pass you pay one flat price and keep every fare.'))}</div>`}
       ${(p.queued || []).map(q => `<div class="ver-note" style="margin-top:6px;">${e(q.label)} ${e(tr('starts'))} ${e(when2(q.startsAt))}.</div>`).join('')}
+      ${(p.awaitingApproval || []).map(q => `<div style="margin-top:10px;padding:12px 14px;border-radius:12px;background:#FFF8E6;font-size:14.5px;">📲 <strong>${e(trf('Approve the payment for your {p} on your phone', { p: q.label }))}</strong> ${e(tr('(enter your MoMo PIN). The pass is added as soon as it is approved; if it isn\'t approved within an hour, nothing is charged.'))}</div>`).join('')}
+      ${(p.ready || []).length && !act ? (() => { const q = p.ready[0]; return `<div class="rd-ready" style="margin-top:12px;padding:14px;border-radius:12px;border:2px solid var(--navy);background:#fff;">
+        <div style="font-weight:700;color:var(--navy);font-size:16px;">🎟️ ${e(trf('Your {p} is ready', { p: q.label }))}</div>
+        <div style="font-size:14px;color:var(--slate);margin:4px 0 10px;">${e(q.days === 1 ? tr('1 day of no commission. It starts when you set yourself Available, or now if you tap Start.') : trf('{n} days of no commission. It starts when you set yourself Available, or now if you tap Start.', { n: q.days }))} ${e(tr('Start it before'))} ${e(new Date(q.readyUntil).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }))}.</div>
+        <button class="btn-sm btn-sm-primary" style="min-height:46px;width:100%;" onclick="ridesStartPass()">${e(tr('Start my pass now'))}</button>
+        ${p.ready.length > 1 ? `<div class="ver-note" style="margin-top:6px;">${e(trf('{n} more passes waiting.', { n: p.ready.length - 1 }))}</div>` : ''}</div>`; })() : ''}
       ${d.freePass ? `<div class="rd-free" style="margin-top:12px;padding:12px 14px;border-radius:10px;border:1px solid #9BD3B8;background:#EEF8F3;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;"><span>🎁 <strong>${e(tr(d.freePass.days === 7 ? 'Your first week is free' : 'Your first days are free'))}</strong>${d.freePass.days === 7 ? '' : ` (${e(d.freePass.days)} ${e(tr('days'))})`}. ${e(tr('Start it when you are ready to drive: you keep the whole fare on every ride, and nothing is charged.'))}</span><button class="btn-sm btn-sm-primary" onclick="ridesFreePass()">${e(tr('Start my free week'))}</button></div>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">${(d.passPlans || []).map(pl => `<button class="btn-sm btn-sm-outline" onclick="ridesBuyPass(${jsArg(pl.id)},${pl.priceUsd},${jsArg(pl.label)})"><strong>${e(pl.label)}</strong> · ${money(pl.priceUsd)} · ${pl.days} ${e(tr(pl.days === 1 ? 'day' : 'days'))}</button>`).join('')}</div>
       ${d.cashEnabled ? `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:14px;"><input type="checkbox" id="rd-cash" ${d.acceptsCash ? 'checked' : ''} onchange="ridesCashToggle(this.checked)" style="margin-top:4px;"/> <span>${e(tr('I take cash rides.'))} <span style="color:var(--slate);">${e(tr('Riders can then pay you in cash. You collect the fare yourself. With an active Driver Pass Trothen takes nothing from it; without one, Trothen\'s ride commission comes from your tokens when you accept the ride.'))}</span></span></label>` : ''}
-      <div class="ver-note" style="margin-top:10px;">${e(tr('Passes are paid like other payments in Trothen. Buying a second pass while one is running starts it when the first ends.'))}</div></div>`;
+      <div class="ver-note" style="margin-top:10px;">${e(tr('A pass you buy waits until you set yourself Available (or tap Start), so no hours are lost. If you are Available when you buy, it starts at once. Buying a pass while one is running starts it when the first ends.'))}</div></div>`;
   }
+  window.ridesStartPass = async function () { // v200
+    try { await apiFetch('POST', '/rides/driver/pass/start', {}); showToast(tr('Your pass has started')); loadDriverPage(); }
+    catch (x) { showToast(x.message || tr('Could not start it')); loadDriverPage(); }
+  };
   window.ridesFreePass = async function () {
     if (!(await confirmDialog(tr('Start your free pass now? It runs from now, and can only be used once.'), { confirmLabel: tr('Start it now') }))) return;
     try { await apiFetch('POST', '/rides/driver/pass/free', {}); showToast(tr('Your free week has started')); loadDriverPage(); }
     catch (x) { showToast(x.message || 'Could not start it'); loadDriverPage(); }
   };
   window.ridesBuyPass = async function (id, price, label) {
-    if (!(await confirmDialog(tr('Buy the') + ' ' + label + ' ' + tr('for') + ' ' + money(price) + '?', { confirmLabel: tr('Buy pass') }))) return;
-    try { await apiFetch('POST', '/rides/driver/pass', { planId: id, expectedPrice: price }); showToast(tr('Pass bought')); loadDriverPage(); }
+    if (!(await confirmDialog(tr('Buy the') + ' ' + label + ' ' + tr('for') + ' ' + money(price) + '? ' + tr('It starts when you set yourself Available, or when you tap Start.'), { confirmLabel: tr('Buy pass') }))) return;
+    try { const r = await apiFetch('POST', '/rides/driver/pass', { planId: id, expectedPrice: price }); showToast(tr(r.pass && (r.pass.awaitingApproval || []).length ? 'Approve the payment on your phone' : r.pass && r.pass.active ? 'Pass bought. It is running.' : 'Pass bought. It is ready to start.')); loadDriverPage(); }
     catch (x) { showToast(x.message || 'Could not buy the pass'); if (x.data && x.data.code === 'PRICE_CHANGED') loadDriverPage(); }
   };
   window.ridesCashToggle = async function (on) {
@@ -1561,27 +1693,29 @@
     const offers = list.filter(r => r.status === 'pending_agreement' || r.status === 'awaiting_payment'); // v125
     return `<div class="panel"><div class="panel-title">${e(tr('Rides'))}</div>
       ${(() => { // v197: Walter: "each driver can set their status to free or available"
-        const busy = active.length > 0;
-        const word = busy ? 'Busy: on a ride' : d.online ? 'Available' : 'Not available';
-        const sub = busy ? 'You get no new requests until this ride ends.' : d.online ? 'Riders near you see you on their map and can send you a request.' : 'Riders can\'t see you. Switch to Available when you are ready to drive.';
+        const sharing = !!d.shared && active.every(r => r.shared); // v202
+        const busy = active.length > 0 && !sharing;
+        const word = busy ? 'Busy: on a ride' : sharing && d.online ? 'Available for shared rides' : d.online ? 'Available' : 'Not available';
+        const sub = busy ? 'You get no new requests until this ride ends.' : sharing && d.online ? 'Riders going your way can book your free seats.' : d.online ? 'Riders near you see you on their map and can send you a request.' : 'Riders can\'t see you. Switch to Available when you are ready to drive.';
         const col = busy ? '#8A6510' : d.online ? '#1F7A55' : '#5B6673';
         return `<div class="rq-status" style="--st:${col};"><span class="rq-status-dot" aria-hidden="true"></span><div style="flex:1 1 200px;min-width:0;"><div class="rq-status-word">${e(tr(word))}</div><div class="rq-status-sub">${e(tr(sub))}</div></div>
           <button class="btn-sm ${d.online ? 'btn-sm-outline' : 'btn-sm-primary'}" style="min-height:44px;padding:0 18px;flex:1 1 auto;" data-rides-online="1" aria-pressed="${d.online ? 'true' : 'false'}" onclick="ridesToggleOnline(${d.online ? 'false' : 'true'})">${e(tr(d.online ? 'Set to not available' : 'Set to available'))}</button></div>`;
       })()}
       <div class="ver-note" style="margin-top:8px;">${e(tr('Keep this page open while you are online so riders can find you. You go offline by yourself after 12 hours.'))}</div></div>
-      ${offers.map(r => { const myTurn = r.status === 'pending_agreement' && r.waitingOn === 'provider'; if (myTurn) return requestCard(r); return `<div class="panel" style="border:2px solid #E0A526;"><div class="panel-title">${e(tr(r.status === 'awaiting_payment' ? 'Fare agreed: waiting for the rider to pay' : myTurn ? 'A rider offers a fare' : 'Waiting for the rider'))} <small>#${e(r.number)}</small></div>
-        <div><strong>${e(r.pickup.address)}</strong>${r.pickup.note ? ` <span style="font-size:13px;color:var(--slate);">(📝 ${e(r.pickup.note)})</span>` : ''} → <strong>${e(r.dropoff.address)}</strong> · ${e(km(r.km))} · ${e(r.passengers)} ${e(tr('passenger(s)'))}${r.cash ? ' · 💵 ' + e(tr('cash')) : ''}</div>
+      ${sharedDriverCard(d)}
+      ${offers.map(r => { const myTurn = r.status === 'pending_agreement' && r.waitingOn === 'provider'; if (myTurn) return requestCard(r); return driverWaitCard(r); /* v201 */ return `<div class="panel" style="border:2px solid #E0A526;"><div class="panel-title">${e(tr(r.status === 'awaiting_payment' ? 'Fare agreed: waiting for the rider to pay' : myTurn ? 'A rider offers a fare' : 'Waiting for the rider'))} <small>#${e(r.number)}</small></div>
+        <div><strong>${e(r.pickup.address)}</strong>${r.pickup.note ? ` <span style="font-size:13px;color:var(--slate);">(📝 ${e(r.pickup.note)})</span>` : ''} → <strong>${e(r.dropoff.address)}</strong> · ${e(km(r.km))} · ${e(trf(Number(r.passengers) === 1 ? '{n} passenger' : '{n} passengers', { n: r.passengers || 1 }))}${r.cash ? ' · 💵 ' + e(tr('cash')) : ''}</div>
         ${r.negotiation ? fareTalkHTML(r, 'provider') : ''}
         ${myTurn ? `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-sm btn-sm-primary" onclick="ridesAnswer(${jsArg(r.id)},'accept')">${e(tr('Accept'))} ${fareL(r, r.fare)}</button><button class="btn-sm btn-sm-outline" onclick="ridesSuggest(${jsArg(r.id)})">${e(tr('Suggest a fare'))}</button><button class="btn-sm btn-sm-outline" onclick="ridesAnswer(${jsArg(r.id)},'decline')">${e(tr('Decline'))}</button></div><div style="font-size:13px;color:var(--slate);margin-top:4px;">${e(tr('Answer by'))} ${e(when(r.answerBy))}</div>` : `<div style="font-size:13.5px;color:var(--slate);">${e(tr(r.status === 'awaiting_payment' ? 'You\'ll be told the moment the rider pays. Then go to them.' : 'The rider answers your fare next.'))}</div>`}</div>`; }).join('')}
       ${incoming.map(r => requestCard(r)).join('')}
       ${[].map(r => `<div class="panel" style="border:2px solid #E0A526;"><div class="panel-title">${e(tr('New ride request'))} <small>#${e(r.number)}</small></div>
-        <div><strong>${e(r.pickup.address)}</strong>${r.pickup.note ? ` <span style="font-size:13px;color:var(--slate);">(📝 ${e(r.pickup.note)})</span>` : ''} → <strong>${e(r.dropoff.address)}</strong> · ${e(km(r.km))} · ${e(r.passengers)} ${e(tr('passenger(s)'))}</div>
+        <div><strong>${e(r.pickup.address)}</strong>${r.pickup.note ? ` <span style="font-size:13px;color:var(--slate);">(📝 ${e(r.pickup.note)})</span>` : ''} → <strong>${e(r.dropoff.address)}</strong> · ${e(km(r.km))} · ${e(trf(Number(r.passengers) === 1 ? '{n} passenger' : '{n} passengers', { n: r.passengers || 1 }))}</div>
         <div style="font-size:14px;color:var(--slate);margin:4px 0;">${e(tr('Fare'))}: <strong>${fareL(r, r.fare)}</strong>${r.cash ? ' · 💵 <strong>' + e(tr('paid in CASH by the rider')) + '</strong>' : ''} · ${e(tr('Answer by'))} ${e(when(r.answerBy))}</div>
         <div style="display:flex;gap:8px;"><button class="btn-sm btn-sm-primary" onclick="ridesAnswer(${jsArg(r.id)},'accept')">${e(tr('Accept'))}</button><button class="btn-sm btn-sm-outline" onclick="ridesAnswer(${jsArg(r.id)},'decline')">${e(tr('Decline'))}</button></div></div>`).join('')}
       ${active.map(r => `<div class="panel" style="border:2px solid var(--teal);"><div class="panel-title">${e(tr(r.startedAt ? 'Trip in progress' : 'Go to your rider'))} <small>#${e(r.number)}</small></div>
         ${tripMapHTML(r)}
         ${tripStopsHTML(r)}
-        <div style="font-size:14px;color:var(--slate);margin:4px 0;">${e(r.rider ? r.rider.name : '')} · ${e(r.passengers)} ${e(tr('passenger(s)'))} · ${fareL(r, r.fare)}</div>
+        <div style="font-size:14px;color:var(--slate);margin:4px 0;">${e(r.rider ? r.rider.name : '')} · ${e(trf(Number(r.passengers) === 1 ? '{n} passenger' : '{n} passengers', { n: r.passengers || 1 }))} · ${fareL(r, r.fare)}</div>
         ${r.cash ? `<div style="margin:6px 0;padding:8px 12px;border-radius:10px;background:#FFF6DD;border:1px solid #E0A526;font-size:14px;">💵 <strong>${e(tr('CASH ride.'))}</strong> ${e(tr('Collect'))} <strong>${fareL(r, r.payInCash)}</strong> ${e(tr('from the rider at the end. Do not ask for more than this.'))} <a onclick="ridesReport(${jsArg(r.id)})" style="cursor:pointer;text-decoration:underline;">${e(tr('Report a problem'))}</a></div>` : ''}
         ${contactRow(r.contact, '', r.id)}
         ${!r.startedAt ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;">
@@ -1955,6 +2089,27 @@
     p.style.setProperty('--tq-sheet-h', s.offsetHeight + 'px'); p.style.setProperty('--trip-sheet-h', s.offsetHeight + 'px');
     frameTrip(false);
   }
+  // v201: Walter: "look at the car icon, it looks very not professional". Every map now shows a driver
+  // the way ride apps do: a car or van drawn from above, turned the way it is driving; a motorbike, keke
+  // or bicycle as a white icon on a navy disc. (Before: a small outline car in a white box.)
+  function mapVeh(vehicle, deg) {
+    const big = ['car', 'van', 'truck'].includes(vehicle);
+    const html = big
+      ? `<div class="tq-car" style="transform:rotate(${Math.round(deg || 0)}deg);transition:transform .8s ease;width:40px;height:40px;">${carSvg(vehicle, '')}</div>`
+      : `<div style="width:38px;height:38px;border-radius:50%;background:#0F2640;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;">${SVG(VEH_SVG[vehicle] || VEH_SVG.motorbike, 26).replace('stroke="#12161F"', 'stroke="#FFFFFF"')}</div>`;
+    return L.divIcon({ className: 'tmap-veh', iconSize: [40, 40], iconAnchor: [20, 20], html });
+  }
+  // turn a vehicle marker towards where it is going (only when it really moved, ~10 m)
+  function turnVeh(marker, to) {
+    try {
+      const from = marker.__last; marker.__last = { latitude: to[0], longitude: to[1] };
+      if (!from) return;
+      if (Math.abs(from.latitude - to[0]) + Math.abs(from.longitude - to[1]) < 0.0001) return;
+      const deg = bearingTo(from, marker.__last);
+      const n = marker.getElement && marker.getElement(); const car = n && n.querySelector('.tq-car');
+      if (car) car.style.transform = `rotate(${Math.round(deg)}deg)`;
+    } catch (x) { /* only looks */ }
+  }
   function carSvg(vehicle, style) {
     return `<svg viewBox="0 0 40 40" width="40" height="40" style="${style}" aria-hidden="true"><ellipse cx="20" cy="21" rx="10" ry="17" fill="rgba(0,0,0,.22)"/><rect x="11" y="3" width="18" height="34" rx="7" fill="#fff" stroke="#9AA3AD" stroke-width="1"/><rect x="13" y="9" width="14" height="7" rx="2.5" fill="#2B3440"/><rect x="13.5" y="18" width="13" height="10" rx="2" fill="${vehicle === 'car' ? '#1F7A55' : '#1D5FA8'}"/><rect x="13" y="29" width="14" height="5" rx="2" fill="#2B3440"/><rect x="12" y="35" width="4" height="2" rx="1" fill="#E0533D"/><rect x="24" y="35" width="4" height="2" rx="1" fill="#E0533D"/></svg>`;
   }
@@ -2246,7 +2401,7 @@
         ${o.canEditSettings ? `
         <div class="dates-row"><div class="form-group"><label class="form-label" for="rs-max">${e(tr('Longest ride (km)'))}</label><input class="form-input" id="rs-max" type="number" value="${e(s.maxKm)}"/></div>
         <div class="form-group"><label class="form-label" for="rs-search">${e(tr('Show drivers within (km)'))}</label><input class="form-input" id="rs-search" type="number" value="${e(s.searchKm)}"/></div>
-        <div class="form-group"><label class="form-label" for="rs-ans">${e(tr('Minutes for a driver to answer'))}</label><input class="form-input" id="rs-ans" type="number" value="${e(s.answerMinutes)}"/></div>
+        <div class="form-group"><label class="form-label" for="rs-ans">${e(tr('Minutes for a driver to answer'))}</label><input class="form-input" id="rs-ans" type="number" value="${e(s.answerMinutes)}"/></div><div class="form-group"><label class="form-label" for="rs-pay">${e(tr('Minutes for the rider to pay'))}</label><input class="form-input" id="rs-pay" type="number" min="2" max="30" value="${e(s.payMinutes || 5)}"/></div>
         <div class="form-group"><label class="form-label" for="rs-fee">${e(tr('Trothen fee on top of the fare (%)'))}</label><input class="form-input" id="rs-fee" type="number" value="${e(s.feePercent)}"/></div></div>
         <div class="dates-row"><div class="form-group"><label class="form-label" for="rs-comm">${e(tr('Driver commission on ride earnings (%)'))}</label><input class="form-input" id="rs-comm" type="number" min="0" max="30" value="${e(s.commissionPercent)}"/></div>
         <div class="form-group"><label class="form-label" for="rs-ins">${e(tr('Insurance or road permit'))}</label><select class="form-input form-select" id="rs-ins"><option value="1" ${s.requireInsurance ? 'selected' : ''}>${e(tr('Required to be approved'))}</option><option value="0" ${!s.requireInsurance ? 'selected' : ''}>${e(tr('Optional'))}</option></select></div></div>
@@ -2295,7 +2450,7 @@
     const f = places => places.filter(p => !R.plc.filter || (p.name + ' ' + p.area).toLowerCase().includes(R.plc.filter.toLowerCase()));
     const needs = f(d.places.filter(p => p.status === 'needs_pin')), live = f(d.places.filter(p => p.status === 'live'));
     const row = (p) => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--border);font-size:14px;">
-      <div style="flex:1;min-width:200px;"><strong style="color:var(--navy);">${e(p.name)}</strong> <span style="color:var(--slate);">${e(p.area || '')}${p.kind && p.kind !== 'other' ? ' · ' + e(p.kind.replace('_', ' ')) : ''}${p.status === 'live' ? ` · ${p.uses} ${e(tr('rides'))}` : ''}</span>${p.riderPinHint ? `<div style="font-size:12.5px;color:#15803d;">${e(tr('Riders pinned it'))} ${p.riderPinHint.of}×: ${e(tr('"Pin it" starts there'))}</div>` : ''}</div>
+      <div style="flex:1;min-width:200px;"><strong style="color:var(--navy);">${e(p.name)}</strong> <span style="color:var(--slate);">${e(p.area || '')}${p.kind && p.kind !== 'other' ? ' · ' + e(p.kind.replace('_', ' ')) : ''}${p.status === 'live' ? ` · ${p.uses} ${e(tr('rides'))}` : ''}${p.learned ? ` · <span style="color:#1F6B49;font-weight:600;">${e(trf('learned from {n} pins', { n: p.learnedFrom || '' }))}</span>` : ''}</span>${p.riderPinHint ? `<div style="font-size:12.5px;color:#15803d;">${e(tr('Riders pinned it'))} ${p.riderPinHint.of}×: ${e(tr('"Pin it" starts there'))}</div>` : ''}</div>
       <button class="btn-sm ${p.status === 'live' ? 'btn-sm-outline' : 'btn-sm-primary'}" onclick="ridesPlacePin(${jsArg(p.id)})">${e(tr(p.status === 'live' ? 'Move pin' : 'Pin it'))}</button>
       ${p.status === 'live' ? `<a class="btn-sm btn-sm-ghost" href="https://www.google.com/maps/search/?api=1&query=${p.latitude},${p.longitude}" target="_blank" rel="noopener">${e(tr('Check'))}</a>` : ''}
       <button class="btn-sm btn-sm-ghost" onclick="ridesPlaceRemove(${jsArg(p.id)})">${e(tr('Remove'))}</button></div>`;
@@ -2414,7 +2569,7 @@
   }
   window.ridesAdminSave = async function () {
     try {
-      await apiFetch('PUT', '/admin/rides/settings', { maxKm: Number(el('rs-max').value), searchKm: Number(el('rs-search').value), answerMinutes: Number(el('rs-ans').value), feePercent: Number(el('rs-fee').value), commissionPercent: Number(el('rs-comm').value), requireInsurance: el('rs-ins').value === '1', motorbikeNight: { enabled: el('rs-night').checked, startHour: Number(el('rs-n1').value), endHour: Number(el('rs-n2').value) }, rulesRider: el('rs-rr').value, rulesDriver: el('rs-rd').value, docRules: el('rs-docs').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const x = l.split('|').map(t => t.trim()); return { country: x[0], vehicle: (x[1] || '').toLowerCase(), docs: (x[2] || '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean) }; }), passEnabled: el('rs-pass').value === '1', cashEnabled: el('rs-cash').value === '1', passFreeDays: el('rs-free') ? Math.max(0, Math.min(30, Math.round(Number(el('rs-free').value) || 0))) : undefined, passPlans: el('rs-plans').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const x = l.split(',').map(t => t.trim()); return { id: x[0], label: x[1], days: Number(x[2]), priceUsd: Number(x[3]) }; }), autoReleaseHours: Number(el('rs-auto').value), noStartHours: Number(el('rs-nostart').value), stuckHours: Number(el('rs-stuck').value), waitMinutes: Number(el('rs-wait').value), trackKeepDays: Number(el('rs-keep').value) });
+      await apiFetch('PUT', '/admin/rides/settings', { maxKm: Number(el('rs-max').value), searchKm: Number(el('rs-search').value), answerMinutes: Number(el('rs-ans').value), payMinutes: el('rs-pay') ? Number(el('rs-pay').value) : undefined, feePercent: Number(el('rs-fee').value), commissionPercent: Number(el('rs-comm').value), requireInsurance: el('rs-ins').value === '1', motorbikeNight: { enabled: el('rs-night').checked, startHour: Number(el('rs-n1').value), endHour: Number(el('rs-n2').value) }, rulesRider: el('rs-rr').value, rulesDriver: el('rs-rd').value, docRules: el('rs-docs').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const x = l.split('|').map(t => t.trim()); return { country: x[0], vehicle: (x[1] || '').toLowerCase(), docs: (x[2] || '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean) }; }), passEnabled: el('rs-pass').value === '1', cashEnabled: el('rs-cash').value === '1', passFreeDays: el('rs-free') ? Math.max(0, Math.min(30, Math.round(Number(el('rs-free').value) || 0))) : undefined, passPlans: el('rs-plans').value.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const x = l.split(',').map(t => t.trim()); return { id: x[0], label: x[1], days: Number(x[2]), priceUsd: Number(x[3]) }; }), autoReleaseHours: Number(el('rs-auto').value), noStartHours: Number(el('rs-nostart').value), stuckHours: Number(el('rs-stuck').value), waitMinutes: Number(el('rs-wait').value), trackKeepDays: Number(el('rs-keep').value) });
       showToast(tr('Saved')); loadAdminRides();
     } catch (x) { showToast(x.message || 'Could not save'); }
   };

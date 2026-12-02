@@ -46,8 +46,7 @@ async function startPhoneVerification(to) {
     const sid = process.env.TWILIO_ACCOUNT_SID;
     const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
     const params = new URLSearchParams({ To: to, Channel: 'sms' });
-    const res = await fetch(`https://verify.twilio.com/v2/Services/${process.env.TWILIO_VERIFY_SERVICE_SID}/Verifications`, {
-      method: 'POST',
+    const res = await fetch(`https://verify.twilio.com/v2/Services/${process.env.TWILIO_VERIFY_SERVICE_SID}/Verifications`, { signal: (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined), method: 'POST',
       headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
     });
@@ -72,8 +71,7 @@ async function checkPhoneVerification(to, code) {
     const sid = process.env.TWILIO_ACCOUNT_SID;
     const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
     const params = new URLSearchParams({ To: to, Code: code });
-    const res = await fetch(`https://verify.twilio.com/v2/Services/${process.env.TWILIO_VERIFY_SERVICE_SID}/VerificationCheck`, {
-      method: 'POST',
+    const res = await fetch(`https://verify.twilio.com/v2/Services/${process.env.TWILIO_VERIFY_SERVICE_SID}/VerificationCheck`, { signal: (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined), method: 'POST',
       headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
     });
@@ -157,7 +155,7 @@ async function sendSms(to, body) {
     const sid = process.env.TWILIO_ACCOUNT_SID;
     const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
     const params = new URLSearchParams({ To: to, From: process.env.TWILIO_FROM_NUMBER, Body: body });
-    const res = await fetch(`${(process.env.TWILIO_API_URL || 'https://api.twilio.com').replace(/\/+$/, '')}/2010-04-01/Accounts/${sid}/Messages.json`, { // v171: TWILIO_API_URL is for tests
+    const res = await fetch(`${(process.env.TWILIO_API_URL || 'https://api.twilio.com').replace(/\/+$/, '')}/2010-04-01/Accounts/${sid}/Messages.json`, { signal: (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined), // v171: TWILIO_API_URL is for tests
       method: 'POST',
       headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
@@ -165,7 +163,7 @@ async function sendSms(to, body) {
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
       console.error(`[delivery] Twilio SMS send failed (${res.status}): ${detail}`);
-      return { sent: false, error: `twilio_${res.status}` };
+      return { sent: false, error: `twilio_${res.status}`, badAddress: res.status === 400 }; // v205: a 400 is a wrong or unreachable number: trying again won't help
     }
     return { sent: true };
   } catch (e) {
@@ -188,8 +186,7 @@ async function sendEmail(to, subject, text, extra = {}) {
 }
 async function sendViaSendgrid(to, subject, text, extra = {}) {
   try {
-    const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
-      method: 'POST',
+    const res = await fetch('https://api.sendgrid.com/v3/mail/send', { signal: (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined), method: 'POST',
       headers: { 'Authorization': `Bearer ${process.env.SENDGRID_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         personalizations: [{ to: [{ email: to }] }],

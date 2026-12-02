@@ -17,7 +17,7 @@
 const PROVIDER_URL = 'https://open.er-api.com/v6/latest/USD';
 
 async function fetchLiveRates() {
-  const res = await fetch(PROVIDER_URL);
+  const res = await fetch(PROVIDER_URL, { signal: (AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined) });
   if (!res.ok) throw new Error(`Exchange rate provider returned HTTP ${res.status}`);
   const data = await res.json();
   if (data.result !== 'success' || !data.rates) {

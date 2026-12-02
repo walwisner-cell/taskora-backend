@@ -217,6 +217,41 @@ const live = require('./src/live');
 live.install(require('./src/db'));
 // v135: custom admin permissions are checked here, before any route runs
 // (see src/admin-permissions.js). Super admins and fixed roles pass straight through.
+// v204: an overall ceiling on API requests (OWASP API4:2023, unrestricted resource consumption). The
+// busy routes (sign-in, forms, bookings, rides) already have their own tighter limits; this catches
+// everything else, such as someone copying every pro's profile or flooding the search. Counted per
+// signed-in account, or per internet address for visitors. The visitor ceiling is high on purpose:
+// mobile networks in Liberia put many phones behind one address, and they must not block each other.
+{
+  const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+  const jwtLib = require('jsonwebtoken');
+  const perMin = (name, dflt) => { const n = parseInt(process.env[name], 10); return n > 0 ? n : dflt; };
+  const SIGNED = perMin('API_LIMIT_SIGNED_IN_PER_MIN', 1200), VISITOR = perMin('API_LIMIT_VISITOR_PER_MIN', 3000);
+  const who = (req) => {
+    const h = req.headers.authorization || '';
+    if (h.startsWith('Bearer ')) { try { const p = jwtLib.verify(h.slice(7), require('./src/auth').JWT_SECRET, { algorithms: ['HS256'] }); if (p && p.sub) return 'u:' + p.sub; } catch (e) { /* a bad token counts as a visitor */ } }
+    return null;
+  };
+  app.use('/api', rateLimit({
+    windowMs: 60 * 1000, standardHeaders: true, legacyHeaders: false,
+    skip: (req) => /^\/api\/(health|webhooks\/|calls\/|live\/|help-media\/)/.test(req.originalUrl),
+    limit: (req) => (who(req) ? SIGNED : VISITOR),
+    keyGenerator: (req) => who(req) || 'ip:' + ipKeyGenerator(req.ip || ''),
+    message: { code: 'TOO_MANY_REQUESTS', error: 'Too many requests in a short time. Please wait a minute and try again.' },
+  }));
+  // v206: file uploads (photos, videos, documents, voice notes) fill the server's disk, and some allow 50 MB
+  // each. Most upload addresses had no limit of their own, so one account could fill the disk and stop
+  // Trothen for everyone. Now at most 120 uploads per 10 minutes per account (or address), whatever the
+  // address. Far above what a person adding photos to a job, a store or a chat ever needs.
+  const UP = perMin('UPLOAD_LIMIT_PER_10_MIN', 120);
+  app.use('/api', rateLimit({
+    windowMs: 10 * 60 * 1000, standardHeaders: true, legacyHeaders: false,
+    skip: (req) => (req.method !== 'POST' && req.method !== 'PUT') || !/multipart\/form-data/i.test(req.headers['content-type'] || ''),
+    limit: UP,
+    keyGenerator: (req) => who(req) || 'ip:' + ipKeyGenerator(req.ip || ''),
+    message: { code: 'TOO_MANY_UPLOADS', error: 'Too many files uploaded in a short time. Please wait a few minutes and try again.' },
+  }));
+}
 app.use('/api', require('./src/admin-permissions').customAdminGate);
 // v153: changes from one account are handled one after the other, so a double-tap can't do something twice (see src/request-queue.js).
 app.use('/api', require('./src/request-queue').oneAtATime);
@@ -489,6 +524,9 @@ seedIfEmpty()
     const { runRideSweeps } = require('./src/ride-sweep');
     setTimeout(() => { __once('runRideSweeps()', () => runRideSweeps()).catch(e => console.error('[ride-sweep] Unexpected error:', e)); }, 40000);
     setInterval(() => { __once('runRideSweeps()', () => runRideSweeps()).catch(e => console.error('[ride-sweep] Unexpected error:', e)); }, 10 * 60 * 1000);
+    setInterval(() => { __once('expireUnpaidRides()', () => require('./src/ride-sweep').expireUnpaidRides()).catch(e => console.error('[ride-sweep] unpaid rides:', e)); }, 60 * 1000); // v201: a rider who doesn't pay frees the driver within a minute
+    setInterval(() => { __once('followRides()', () => require('./src/ride-guest-sms').followRides()).catch(e => console.error('[ride-guest-sms]', e)); }, 60 * 1000); // v205
+    setInterval(() => { __once('sweepOutbox()', () => require('./src/email-notify').sweepOutbox()).catch(e => console.error('[outbox]', e)); }, 5 * 60 * 1000); // v205
 
     // Document (license) expiry reminder sweep (see
     // src/document-expiry-scheduler.js). Runs once shortly after boot, then
@@ -549,6 +587,11 @@ seedIfEmpty()
     // v128: live trip positions are cleared soon after a trip ends, not after 90 days.
     const { clearEndedTripPositions } = require('./src/location-retention-scheduler');
     setInterval(() => { __once('clearEndedTripPositions()', () => clearEndedTripPositions()).catch(e => console.error('[location-retention] trip cleanup failed:', e)); }, 10 * 60 * 1000);
+
+    // v205: expired sign-in sessions and old notifications are removed (src/housekeeping.js), daily.
+    const { sweepHousekeeping } = require('./src/housekeeping');
+    setTimeout(() => { __once('sweepHousekeeping()', () => sweepHousekeeping()).catch(e => console.error('[housekeeping] sweep failed:', e)); }, 41000);
+    setInterval(() => { __once('sweepHousekeeping()', () => sweepHousekeeping()).catch(e => console.error('[housekeeping] sweep failed:', e)); }, ONE_DAY_MS);
 
     // v82: nightly copy of the data files (see src/backup-scheduler.js).
     // A minute after boot if today's copy doesn't exist yet, then daily.

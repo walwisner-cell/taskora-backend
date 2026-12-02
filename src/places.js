@@ -125,9 +125,29 @@ async function searchUnpinned(country, q, limit = 3) {
 
 // A rider used a named place with a pin: count it, and suggest it to the
 // team once several different riders have used the same name.
+// v204: Walter: "let the system be intelligent to also keep maps and coordinates". Trothen now learns
+// places by itself, the way ride apps build their own maps where street addresses are few:
+//   - a name that AUTO_LEARN_PEOPLE (5) different people pinned, with at least 4 of those pins within
+//     about 300 m of each other, goes on the list by itself ("learned"), at the middle of those pins.
+//     It shows in everyone's search at once; the team sees it marked "learned" and can move, rename
+//     or remove it (Admin → Rides → Places), as for any place;
+//   - a place on the starter list without a pin gets one the same way, once 3 pins agree;
+//   - where a driver actually stopped when they tapped "I have arrived" counts as a pin for that
+//     pick-up's name, since it is where the place really is (passed with fromDriver);
+//   - pins the phone itself called rough (more than 150 m) are not counted.
+const learning = new Set();
+const AUTO_LEARN_PEOPLE = 5, AUTO_LEARN_AGREE = 4, STARTER_AGREE = 3, AGREE_DEG = 0.003; // ~300 m
+function agreeing(pins) {
+  if (!pins || !pins.length) return [];
+  const med = (arr) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  const mLat = med(pins.map(p => p.latitude)), mLng = med(pins.map(p => p.longitude));
+  return pins.filter(p => Math.abs(p.latitude - mLat) <= AGREE_DEG && Math.abs(p.longitude - mLng) <= AGREE_DEG);
+}
+const centre = (pins) => ({ latitude: Math.round(pins.reduce((n, p) => n + p.latitude, 0) / pins.length * 1e6) / 1e6, longitude: Math.round(pins.reduce((n, p) => n + p.longitude, 0) / pins.length * 1e6) / 1e6 });
 async function noteUse(user, point) {
   try {
     if (!user || !point || !point.address || typeof point.latitude !== 'number') return;
+    if (point.accuracyM != null && Number(point.accuracyM) > 150) return; // v204: a rough pin teaches nothing
     const name = String(point.address).trim();
     if (name.length < 3 || /^(pickup|destination|my location)$/i.test(name)) return;
     const country = user.country || '';
@@ -136,14 +156,29 @@ async function noteUse(user, point) {
       if (known.status === 'live') await db.update('places', known.id, { uses: (known.uses || 0) + 1 });
       else if (known.status === 'needs_pin') { // the team can use riders' pins to place it
         const pins = (known.riderPins || []).filter(x => x.userId !== user.id).concat([{ userId: user.id, latitude: point.latitude, longitude: point.longitude }]).slice(-20);
-        await db.update('places', known.id, { riderPins: pins });
+        const ok = agreeing(pins);
+        if (ok.length >= STARTER_AGREE && !known.noAutoPin) { // v204: pinned by itself once 3 people agree
+          await db.update('places', known.id, { riderPins: pins, ...centre(ok), status: 'live', source: known.source === 'starter' ? 'starter, learned pin' : 'learned', learnedAt: new Date().toISOString(), learnedFrom: ok.length });
+        } else await db.update('places', known.id, { riderPins: pins });
       }
       return;
     }
     const sug = await db.find('placeSuggestions', s => sameText(s.country, country) && sameText(s.name, name));
     if (sug) {
       const pins = (sug.pins || []).filter(x => x.userId !== user.id).concat([{ userId: user.id, latitude: point.latitude, longitude: point.longitude }]).slice(-20);
-      await db.update('placeSuggestions', sug.id, { pins, riders: new Set(pins.map(x => x.userId)).size, lastUsedAt: new Date().toISOString() });
+      const riders = new Set(pins.map(x => x.userId)).size;
+      await db.update('placeSuggestions', sug.id, { pins, riders, lastUsedAt: new Date().toISOString() });
+      const ok = agreeing(pins);
+      const key = norm(country) + '|' + norm(sug.name);
+      if (!sug.dismissed && riders >= AUTO_LEARN_PEOPLE && ok.length >= AUTO_LEARN_AGREE && !learning.has(key)) { // v204: learned
+        learning.add(key);
+        try {
+        if (await db.find('places', p => sameText(p.country, country) && sameText(p.name, sug.name))) return;
+        const place = { id: `pl_${nanoid(10)}`, country, name: sug.name, area: '', kind: 'other', aliases: [], uses: riders, source: 'learned', learnedFrom: ok.length, learnedAt: new Date().toISOString(), createdAt: new Date().toISOString(), status: 'live', ...centre(ok) };
+        await db.insert('places', place);
+        await db.update('placeSuggestions', sug.id, { dismissed: true, acceptedAs: place.id, learned: true });
+        } finally { learning.delete(key); }
+      }
     } else {
       await db.insert('placeSuggestions', { id: `ps_${nanoid(10)}`, country, name: name.slice(0, 80), pins: [{ userId: user.id, latitude: point.latitude, longitude: point.longitude }], riders: 1, createdAt: new Date().toISOString(), lastUsedAt: new Date().toISOString() });
     }
@@ -174,4 +209,4 @@ function readSaved(b) {
   return { place: { id: `sp_${nanoid(8)}`, label, name: name || label, latitude: Math.round(lat * 1e6) / 1e6, longitude: Math.round(lng * 1e6) / 1e6, note } };
 }
 
-module.exports = { KINDS, MAX_SAVED, SUGGEST_AFTER, LIBERIA_STARTER, seedStarter, search, searchUnpinned, score, noteUse, middle, publicPlace, pinned, savedOf, readSaved, norm, sameText };
+module.exports = { AUTO_LEARN_PEOPLE, agreeing, KINDS, MAX_SAVED, SUGGEST_AFTER, LIBERIA_STARTER, seedStarter, search, searchUnpinned, score, noteUse, middle, publicPlace, pinned, savedOf, readSaved, norm, sameText };

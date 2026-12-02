@@ -172,6 +172,10 @@ async function momoCallback(referenceId, externalId) {
   const ref = String(referenceId || '').slice(0, 80), ext = String(externalId || '').slice(0, 80);
   if (!ref && !ext) return null;
   const e = await db.find('escrowTransactions', x => x.paidBy === 'momo' && x.status === 'awaiting_payment' && ((ref && x.momoRef === ref) || (ext && x.contractId === ext)));
+  if (!e) { // v204: a Driver Pass paid by MoMo
+    const p = await db.find('ridePasses', x => x.paymentStatus === 'requested' && ((ref && x.paymentRef === ref) || (ext && x.id === ext)));
+    if (p) { await require('./ride-pass').confirmMomoPasses(p.userId); return 'checked'; }
+  }
   return e ? checkMomo(e) : null;
 }
 

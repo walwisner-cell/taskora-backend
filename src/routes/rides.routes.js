@@ -154,6 +154,7 @@ router.get('/rides/config', requireAuth, async (req, res) => {
     vehicles: RIDE_VEHICLES,
     maxKm: await getSetting('rideMaxKm'),
     answerMinutes: await getSetting('rideAnswerMinutes'),
+    payMinutes: Number(await getSetting('ridePayMinutes')) || 5, // v201
     cashEnabled: (await getSetting('rideCashEnabled')) === true,
     autoReleaseHours: await getSetting('rideAutoReleaseHours'),
     waitMinutes: await getSetting('rideWaitMinutes'),
@@ -227,6 +228,7 @@ router.get('/rides/drivers', requireAuth, requireRider, lookupLimiter, async (re
   const noBikes = await motorbikeBlockedNow(me);
   const cashOn = (await getSetting('rideCashEnabled')) === true;
   const busyIds = new Set((await db.filter('contracts', c => c.ride && OPEN_STATUSES.includes(c.status))).map(c => c.providerId)); // a driver with a ride open is not offered another
+  for (const t of await openSharedTrips()) busyIds.add(t.driverId); // v202: a driver offering shared seats is listed as a shared trip, not for private rides
   const all = (await db.filter('users', u => isOnline(u) && !busyIds.has(u.id) && u.id !== me.id && sameText(u.country, me.country) && RIDE_VEHICLES[u.rideDriver.vehicle] >= passengers && !(noBikes && u.rideDriver.vehicle === 'motorbike')));
   const rows = [];
   for (const u of all) {
@@ -246,11 +248,12 @@ router.get('/rides/drivers', requireAuth, requireRider, lookupLimiter, async (re
   // v142: Trothen's fare for each kind of vehicle, so the rider sees the going rate even before choosing
   const trothenFares = {};
   if (fareTable) for (const v of Object.keys(fareTable.vehicles || {})) { if (RIDE_VEHICLES[v] < passengers || (noBikes && v === 'motorbike')) continue; const f = await rideFares.fareFor({ country: me.country, rideDriver: { vehicle: v } }, await tripFor(v), { table: fareTable, rateRows }); trothenFares[v] = { fare: f.proposed, local: f.proposedLocal, currency: f.currency, symbol: f.symbol, minutes: (await tripFor(v)).minutes }; }
+  const shared = await sharedNear(me, pickup, open ? null : drop, passengers, noBikes); // v202
   if (open) {
     const po2 = await require('../customer-payments').optionsFor(me.country);
-    return res.json({ available: true, open: true, tripKm: null, tripMinutes: null, trothenFares: {}, feePercent: await getSetting('rideFeePercent'), appPay: ['card', 'simulated'].includes(po2.protectedMode), payMode: po2.protectedMode, drivers: rows.slice(0, 30) });
+    return res.json({ shared, available: true, open: true, tripKm: null, tripMinutes: null, trothenFares: {}, feePercent: await getSetting('rideFeePercent'), appPay: ['card', 'simulated'].includes(po2.protectedMode), payMode: po2.protectedMode, drivers: rows.slice(0, 30) });
   }
-  res.json({ available: true, tripKm: carTrip.km, tripMinutes: carTrip.minutes, routeSource: carTrip.source, trothenFares, offerFloorPercent: fareTable ? (Number.isFinite(Number(fareTable.offerFloor)) ? Number(fareTable.offerFloor) : 70) : null, drivers: rows.slice(0, 10), feePercent: await getSetting('rideFeePercent'), appPay: ['card', 'simulated'].includes(po.protectedMode), payMode: po.protectedMode }); // v125
+  res.json({ shared, available: true, tripKm: carTrip.km, tripMinutes: carTrip.minutes, routeSource: carTrip.source, trothenFares, offerFloorPercent: fareTable ? (Number.isFinite(Number(fareTable.offerFloor)) ? Number(fareTable.offerFloor) : 70) : null, drivers: rows.slice(0, 10), feePercent: await getSetting('rideFeePercent'), appPay: ['card', 'simulated'].includes(po.protectedMode), payMode: po.protectedMode }); // v125
 });
 
 const bookInFlight = new Set();
@@ -267,6 +270,7 @@ async function nearestFor(me, pickup, { passengers = 1, vehicle = null, offerUsd
   const noBikes = await motorbikeBlockedNow(me);
   const cashOn = (await getSetting('rideCashEnabled')) === true;
   const busyIds = new Set((await db.filter('contracts', c => c.ride && OPEN_STATUSES.includes(c.status))).map(c => c.providerId));
+  for (const t of await openSharedTrips()) busyIds.add(t.driverId); // v202
   const all = await db.filter('users', u => isOnline(u) && !busyIds.has(u.id) && !skip.includes(u.id) && u.id !== me.id && sameText(u.country, me.country)
     && RIDE_VEHICLES[u.rideDriver.vehicle] >= passengers && !(noBikes && u.rideDriver.vehicle === 'motorbike') && (!vehicle || u.rideDriver.vehicle === vehicle)
     && (!cash || (cashOn && u.rideDriver.acceptsCash === true)));
@@ -293,9 +297,13 @@ async function passOnAutoMatch(old) {
     const last = Array.isArray(old.negotiation) && old.negotiation.length ? old.negotiation.filter(n => n.by === 'customer').pop() : null;
     const offerUsd = last ? Number(last.amount) : Number(old.amount);
     const tooLong = Date.now() - new Date(am.since || old.createdAt).getTime() > 20 * 60 * 1000;
+    // v200: the rider offered in their own money (L$ in Liberia): the messages say it the same way
+    const fl = old.ride.fare && Number(old.ride.fare.local), du = Number(old.driverFare || old.amount);
+    const sym = require('../currency-data').currencyForCountry(me.country).symbol;
+    const said = (usd) => (fl > 0 && du > 0 && sym && sym !== '$' ? `${sym}${Math.round(usd * fl / du).toLocaleString('en-US')}` : `$${usd.toFixed(2)}`);
     const next = am.tried.length >= AUTO_MATCH_MAX || tooLong ? null : await nearestFor(me, old.ride.pickup, { passengers: old.ride.passengers || 1, vehicle: am.vehicle, offerUsd, cash: old.ride.cash === true, skip: am.tried });
     if (!next) {
-      await notify(old.customerId, '🛵', `No driver took your offer of $${offerUsd.toFixed(2)} for a ride from ${old.ride.pickup.address}. Open Rides to try again: a higher offer, or a little later.`, 'bookingUpdates', { section: 'rides' });
+      await notify(old.customerId, '🛵', `No driver took your offer of ${said(offerUsd)} for a ride from ${old.ride.pickup.address}. Open Rides to try again: a higher offer, or a little later.`, 'bookingUpdates', { section: 'rides' });
       return null;
     }
     const { generateBookingNumber } = require('./marketplace.routes');
@@ -311,7 +319,7 @@ async function passOnAutoMatch(old) {
     delete c.declinedAt; delete c.cancelledAt; delete c.updatedAt;
     await db.insert('contracts', c);
     await notify(next.id, '💬', `Ride request #${c.bookingNumber}, pick-up at ${c.ride.pickup.address}. The rider will tell you where they are going. They offer $${offerUsd.toFixed(2)}${c.ride.cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
-    await notify(old.customerId, '🔄', `The first driver couldn't take your ride, so Trothen sent your offer to the next nearest driver, ${firstName(next.name)}.`, 'bookingUpdates', { section: 'rides' });
+    await notify(old.customerId, '🔄', `The driver couldn't take your ride, so Trothen sent your offer to the next nearest driver, ${firstName(next.name)} (driver ${am.tried.length + 1} of up to ${AUTO_MATCH_MAX}).`, 'bookingUpdates', { section: 'rides' });
     return c;
   } catch (e) { console.error('[rides] passing an offer on:', e.message); return null; }
 }
@@ -332,6 +340,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
     const openTrip = b.dropoff === undefined || b.dropoff === null || b.dropoff === '';
     const pk = readPoint(b.pickup, 'Pickup'), dp = openTrip ? { point: null } : readPoint(b.dropoff, 'Destination');
     if (pk.error || dp.error) return res.status(400).json({ error: pk.error || dp.error });
+    if (openTrip && b.sharedTripId) return res.status(400).json({ code: 'SHARED_DROP', error: 'Say where you are getting off (on the driver\'s way), to book a shared seat.' }); // v202
     if (openTrip && (b.offerFare === undefined || b.offerFare === null || b.offerFare === '')) return res.status(400).json({ code: 'OFFER_NEEDED', error: 'You haven\'t said where you are going, so offer the driver a fare. The driver accepts it or suggests another.' });
     const passengers = parseInt(b.passengers, 10) || 1;
     if (passengers < 1 || passengers > 8) return res.status(400).json({ error: 'Passengers must be between 1 and 8.' });
@@ -345,7 +354,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
       if (nm.error) return res.status(400).json({ code: 'GUEST_NAME', error: nm.error });
       const ph = String(g.phone || '').replace(/[\s().-]/g, '');
       if (!/^\+?\d{7,15}$/.test(ph)) return res.status(400).json({ code: 'GUEST_PHONE', error: 'Type the rider\'s phone number, so the driver can call them (for example +231 77 123 4567).' });
-      if (g.agreed !== true) return res.status(400).json({ code: 'GUEST_AGREED', error: 'Please confirm the rider agreed to you booking for them and sharing their number with the driver.' });
+      if (g.agreed !== true) return res.status(400).json({ code: 'GUEST_AGREED', error: 'Please confirm the rider agreed to you booking for them, sharing their number with the driver, and Trothen texting them the trip details.' });
       guest = { name: nm.value, phone: ph };
     }
     const fromWho = guest ? `${firstName(me.name)}, for ${firstName(guest.name)}` : firstName(me.name);
@@ -357,13 +366,29 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
       if (!pick) return res.status(400).json({ code: 'NO_DRIVER', error: 'No available driver near you can take this offer right now. Try a little more, or wait a minute and try again.' });
       b.driverId = pick.id;
     }
+    // v202: a seat (or seats) on a driver's shared trip
+    let seatTrip = null;
+    if (b.sharedTripId) {
+      seatTrip = (await openSharedTrips()).find(t => t.id === String(b.sharedTripId));
+      if (!seatTrip) return res.status(400).json({ code: 'SHARED_GONE', error: 'That shared trip has closed. Choose another, or book a ride of your own.' });
+      b.driverId = seatTrip.driverId;
+    }
     const driver = await db.find('users', u => u.id === b.driverId && u.role === 'provider');
     if (!driver || !isOnline(driver) || driver.id === me.id || !sameText(driver.country, me.country) || RIDE_VEHICLES[driver.rideDriver.vehicle] < passengers) {
       return res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver isn\'t available any more. Choose another from the list.' });
     }
-    if (driverInFlight.has(driver.id)) return res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver has just taken another ride. Choose another from the list.' });
+    if (driverInFlight.has(driver.id)) return seatTrip ? res.status(409).json({ code: 'TRY_AGAIN', error: 'Another rider is booking a seat on this trip at this moment. Try again in a few seconds.' }) : res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver has just taken another ride. Choose another from the list.' }); // v203: a shared trip takes one booking at a time
     driverInFlight.add(driver.id); lockedDriver = driver.id;
-    if (await db.find('contracts', c => c.providerId === driver.id && c.ride && OPEN_STATUSES.includes(c.status))) return res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver has just taken another ride. Choose another from the list.' });
+    if (seatTrip) {
+      if (openTrip) return res.status(400).json({ code: 'SHARED_DROP', error: 'Say where you are getting off, on the way to ' + seatTrip.to.address + '.' });
+      if (b.offerFare != null && b.offerFare !== '') return res.status(400).json({ error: 'A shared seat has a set price per seat.' });
+      const left = seatTrip.seats - await seatsTaken(seatTrip.id);
+      if (passengers > left) return res.status(400).json({ code: 'SEATS_GONE', left, error: left > 0 ? `Only ${left} seat${left === 1 ? '' : 's'} left on this trip.` : 'This shared trip is full now. Choose another.' });
+      if (!onTheWay(seatTrip, pk.point, dp.point)) return res.status(400).json({ code: 'NOT_ON_THE_WAY', error: `This driver is heading to ${seatTrip.to.address}. Your trip isn't on the way. Choose another, or book a ride of your own.` });
+    } else {
+      if (await db.find('contracts', c => c.providerId === driver.id && c.ride && OPEN_STATUSES.includes(c.status))) return res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver has just taken another ride. Choose another from the list.' });
+      if ((await openSharedTrips()).some(t => t.driverId === driver.id)) return res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver is giving shared rides now. Book a seat on their shared trip, or choose another driver.' });
+    }
     if (driver.rideDriver.vehicle === 'motorbike' && await motorbikeBlockedNow(me)) return res.status(400).json({ error: `${await nightWords()} Choose another vehicle.` });
     const maxKm = await getSetting('rideMaxKm');
     const km = openTrip ? null : kmBetween(pk.point, dp.point);
@@ -373,7 +398,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
     // v197: with no destination, the fare of a short trip (1 km) sets the lowest offer allowed
     const trip = openTrip ? { km: null, minutes: null, source: 'open' } : await routeTrip(pk.point, dp.point, driver.rideDriver.vehicle);
     if (!openTrip && trip.km > maxKm) return res.status(400).json(await tooFarAnswer(me, pk.point, dp.point, trip.km, maxKm));
-    const priced = await rideFares.fareFor(driver, openTrip ? { km: 1, minutes: 5, source: 'open' } : trip);
+    const priced = seatTrip ? seatPrice(seatTrip, passengers) : await rideFares.fareFor(driver, openTrip ? { km: 1, minutes: 5, source: 'open' } : trip);
     const fare = priced.fare;
     const local = (usd, l) => (priced.local != null ? ` (${priced.symbol}${Math.round(l != null ? l : usd * priced.rate).toLocaleString('en-US')})` : '');
     // v125: the rider can offer their own fare instead (the driver accepts, suggests another, or declines).
@@ -412,7 +437,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
     const contract = {
       id: `ct_${nanoid(10)}`, bookingNumber: await generateBookingNumber(),
       customerId: me.id, providerId: driver.id,
-      service: (openTrip ? `Ride: from ${pk.point.address} (destination agreed with the driver)` : `Ride: ${pk.point.address} to ${dp.point.address}`).slice(0, 200),
+      service: (seatTrip ? `Shared ride (${passengers} seat${passengers === 1 ? '' : 's'}): ${pk.point.address} to ${dp.point.address}` : openTrip ? `Ride: from ${pk.point.address} (destination agreed with the driver)` : `Ride: ${pk.point.address} to ${dp.point.address}`).slice(0, 200),
       date: today(), time: 'Ride now', address: openTrip ? pk.point.address : dp.point.address,
       jobLocation: { latitude: pk.point.latitude, longitude: pk.point.longitude, accuracyM: null, source: 'map', capturedAt: new Date().toISOString() },
       landmark: null,
@@ -433,6 +458,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
         cash, shareToken: nanoid(24), startedAt: null, endedAt: null, driverArrivedAt: null, live: null, sos: [],
         ...(autoMatch ? { autoMatch: { tried: [driver.id], vehicle: b.vehicle || null, since: new Date().toISOString() } } : {}),
         ...(guest ? { guest } : {}),
+        ...(seatTrip ? { shared: { tripId: seatTrip.id, seats: passengers, to: seatTrip.to } } : {}), // v202
       },
     };
     // v125: with card payments the rider pays first; the driver is asked once the payment is confirmed.
@@ -447,7 +473,8 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
       return res.status(402).json({ code: 'PAYMENT_FAILED', error: 'Your payment could not be started, so you were not charged and no ride was requested. Please try again.' });
     }
     await db.insert('contracts', contract);
-    if (contract.status === 'pending_provider_confirmation') await notify(driver.id, '🛵', `Ride request #${contract.bookingNumber} from ${fromWho}: ${pk.point.address} to ${dp.point.address} (about ${require('../store-orders').distWords(contract.ride.km, driver.country)}, $${fare.toFixed(2)}${local(fare, priced.local)}${cash ? ', the rider pays you in CASH' : ''}). Answer within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
+    if (seatTrip && contract.status === 'pending_provider_confirmation') await notify(driver.id, '👥', `Shared ride: ${fromWho} asks for ${passengers} seat${passengers === 1 ? '' : 's'} (#${contract.bookingNumber}), from ${pk.point.address} to ${dp.point.address}, $${fare.toFixed(2)}${local(fare, priced.local)}${cash ? ' in cash' : ''}. Accept or decline on the Rides page.`, 'bookingUpdates', { section: 'rides' });
+    else if (contract.status === 'pending_provider_confirmation') await notify(driver.id, '🛵', `Ride request #${contract.bookingNumber} from ${fromWho}: ${pk.point.address} to ${dp.point.address} (about ${require('../store-orders').distWords(contract.ride.km, driver.country)}, $${fare.toFixed(2)}${local(fare, priced.local)}${cash ? ', the rider pays you in CASH' : ''}). Answer within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
     else if (isOffer && openTrip) await notify(driver.id, '💬', `Ride request #${contract.bookingNumber} from ${fromWho}, pick-up at ${pk.point.address}. The rider will tell you where they are going. They offer $${offerFare.toFixed(2)}${local(offerFare)}${cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
     else if (isOffer) await notify(driver.id, '💬', `Ride request #${contract.bookingNumber} from ${fromWho}: ${pk.point.address} to ${dp.point.address} (about ${require('../store-orders').distWords(contract.ride.km, driver.country)}). The rider offers $${offerFare.toFixed(2)}${local(offerFare)} (your fare is $${fare.toFixed(2)}${local(fare, priced.local)})${cash ? ', paid in CASH' : ''}. Accept it, suggest a fare, or decline within ${minutes} minutes.`, 'bookingUpdates', { section: 'rides' });
     places.noteUse(me, pk.point); places.noteUse(me, dp.point); // v147: named places riders use become suggestions for the team
@@ -483,6 +510,8 @@ async function rideView(c, viewerId) {
   return {
     id: c.id, number: c.bookingNumber, status: c.status, createdAt: c.createdAt, role: isRider ? 'rider' : 'driver',
     pickupAwayKm,
+    agreedAt: c.agreedAt || null, // v201
+    shared: r.shared ? { seats: r.shared.seats, to: r.shared.to && r.shared.to.address, tripId: r.shared.tripId } : null, // v202
     autoMatch: isRider && r.autoMatch && Array.isArray(r.autoMatch.tried) ? { step: r.autoMatch.tried.length, max: AUTO_MATCH_MAX } : null,
     myStars: review ? review.stars : null,
     canRate: isRider && c.status === 'completed' && !review && Date.now() - new Date(doneAt).getTime() < RATE_DAYS * 86400000,
@@ -500,7 +529,7 @@ async function rideView(c, viewerId) {
     pinLocked: !!(r.pinLockedUntil && new Date(r.pinLockedUntil) > new Date()),
     driver: driver ? { ...publicDriver(driver), plate: accepted ? r.plate : null } : null,
     rider: rider ? (r.guest && !isRider ? { name: r.guest.name, forOther: true, bookedBy: firstName(rider.name) } : { name: isRider ? rider.name : firstName(rider.name) }) : null,
-    guest: isRider && r.guest ? { name: r.guest.name, phone: OPEN_STATUSES.includes(c.status) ? r.guest.phone : null } : null, // v198
+    guest: isRider && r.guest ? { name: r.guest.name, phone: OPEN_STATUSES.includes(c.status) ? r.guest.phone : null, texted: !!r.guestTextedAt } : null, // v198
     driverArrivedAt: r.driverArrivedAt || null, startedAt: r.startedAt || null, endedAt: r.endedAt || null,
     // v172: a photo of where the rider waits, and a pick-up moved by the rider (both only while the ride is open)
     pickupPhoto: OPEN_STATUSES.includes(c.status) && r.pickupPhoto && r.pickupPhoto.file ? { at: r.pickupPhoto.at } : null,
@@ -568,7 +597,7 @@ router.post('/rides/:id/phone-call', requireAuth, async (req, res) => {
     const sid = process.env.TWILIO_ACCOUNT_SID;
     const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
     const base = (process.env.TWILIO_API_URL || 'https://api.twilio.com').replace(/\/+$/, '');
-    const r = await fetch(`${base}/2010-04-01/Accounts/${encodeURIComponent(sid)}/Calls.json`, { method: 'POST', headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ To: from, From: process.env.TWILIO_FROM_NUMBER, Twiml: twiml, TimeLimit: '1260' }).toString() });
+    const r = await fetch(`${base}/2010-04-01/Accounts/${encodeURIComponent(sid)}/Calls.json`, { signal: (AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined), method: 'POST', headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ To: from, From: process.env.TWILIO_FROM_NUMBER, Twiml: twiml, TimeLimit: '1260' }).toString() });
     if (!r.ok) { console.error('[rides] phone call failed', r.status, (await r.text().catch(() => '')).slice(0, 200)); return res.status(502).json({ code: 'CALL_FAILED', error: 'The call could not be placed. Try Call in the app.' }); }
   } catch (e) { return res.status(502).json({ code: 'CALL_FAILED', error: 'The call could not be placed. Try Call in the app.' }); }
   await db.update('contracts', c.id, { ride: { ...c.ride, phoneCalls: [...((c.ride && c.ride.phoneCalls) || []), { by: req.user.sub, at: new Date().toISOString() }] } });
@@ -693,7 +722,11 @@ router.get('/rides/driver/me', requireAuth, requireRole('provider'), async (req,
     for (const km of [2, 5, 10]) { const trip = { km, minutes: Math.round(km / (CITY_KMH[veh] || 20) * 60), source: 'estimate' }; const f = await rideFares.fareFor(u, trip, { table: t, rateRows: rows }); examples.push({ km, minutes: trip.minutes, local: f.local, fare: f.fare, trothenLocal: f.proposedLocal }); }
     fareTable = { currency: t.currency, symbol: require('../currency-data').currencyForCountry(t.country).symbol, band: Number.isFinite(Number(t.band)) ? Number(t.band) : 20, row: t.vehicles[veh], fuelFactor: rideFares.fuelFactor(t), nightPct: Number((t.night || {}).pct) || 0, examples };
   }
-  res.json({ ...driverState(u), fareTable, requiredDocs: await requiredDocs(u.country, u.rideDriver && u.rideDriver.vehicle), requiredByVehicle: byVehicle, rules: await rulesState(u), commissionPercent: await getSetting('rideCommissionPercent'), availableHere: await ridesOnFor(u.country), country: u.country, vehicles: RIDE_VEHICLES, docKinds: DOC_KINDS, feePercent: await getSetting('rideFeePercent'),
+  if (await db.find('ridePasses', p => p.userId === u.id && p.paymentStatus === 'requested')) await ridePass.confirmMomoPasses(u.id).catch(() => 0); // v204
+  // v202: shared rides: the open trip, and what a seat may cost here
+  let sharedPrice = null;
+  if (isApproved(u) && (RIDE_VEHICLES[veh] || 1) >= 2) { const sf = await rideFares.fareFor(u, { km: 1, minutes: 5, source: 'open' }); sharedPrice = { floor: (await rideFares.offerFloor(u.country, sf.fare)) || 0.25, rate: sf.local != null && sf.fare ? sf.local / sf.fare : null, symbol: sf.symbol, seatsMax: RIDE_VEHICLES[veh] }; }
+  res.json({ ...driverState(u), shared: await sharedForDriver(u), sharedPrice, fareTable, requiredDocs: await requiredDocs(u.country, u.rideDriver && u.rideDriver.vehicle), requiredByVehicle: byVehicle, rules: await rulesState(u), commissionPercent: await getSetting('rideCommissionPercent'), availableHere: await ridesOnFor(u.country), country: u.country, vehicles: RIDE_VEHICLES, docKinds: DOC_KINDS, feePercent: await getSetting('rideFeePercent'),
     passEnabled: (await getSetting('ridePassEnabled')) !== false, passPlans: await ridePass.plans(), pass: await ridePass.summary(u.id), freePass: isApproved(u) ? await ridePass.freeOffer(u.id) : null, cashEnabled: (await getSetting('rideCashEnabled')) === true });
 });
 // v113: buy a Driver Pass. The price the driver saw must still be the price.
@@ -702,9 +735,17 @@ router.post('/rides/driver/pass', requireAuth, requireRole('provider'), passLimi
   const u = await db.find('users', x => x.id === req.user.sub);
   if (!isApproved(u)) return res.status(403).json({ error: 'You can buy a pass once your driver application is approved and your papers are in date.' });
   if (!(await ridesOnFor(u.country))) return res.status(403).json({ error: 'Rides are not open in your country right now.' });
-  const r = await ridePass.buy(u, (req.body || {}).planId, (req.body || {}).expectedPrice);
+  const r = await ridePass.buy(u, (req.body || {}).planId, (req.body || {}).expectedPrice, { working: isOnline(u) }); // v200: a driver who is Available starts at once
   if (!r.ok) return res.status(r.status).json({ code: r.code, price: r.price, error: r.error });
   res.status(201).json({ pass: await ridePass.summary(u.id) });
+});
+// v200: start a ready pass now
+router.post('/rides/driver/pass/start', requireAuth, requireRole('provider'), passLimiter, async (req, res) => {
+  const u = await db.find('users', x => x.id === req.user.sub);
+  if (!isApproved(u)) return res.status(403).json({ error: 'Your pass can start once your driver application is approved and your papers are in date.' });
+  const p = await ridePass.startReady(u.id, 'driver');
+  if (!p) return res.status(400).json({ code: 'NOTHING_TO_START', error: 'There is no pass waiting to start (or one is already running).' });
+  res.json({ pass: await ridePass.summary(u.id) });
 });
 // v164: start the free first week (once)
 router.post('/rides/driver/pass/free', requireAuth, requireRole('provider'), passLimiter, async (req, res) => {
@@ -846,10 +887,12 @@ router.post('/rides/driver/online', requireAuth, requireRole('provider'), async 
     }
     const rideDriver = { ...u.rideDriver, online: true, onlineUntil: new Date(Date.now() + 12 * 3600 * 1000).toISOString(), lastLocation: { latitude, longitude, at: new Date().toISOString() } };
     await db.update('users', u.id, { rideDriver });
+    await ridePass.startReady(u.id, 'available').catch(() => null); // v200: going Available starts a ready pass
     return res.json({ ...driverState({ ...u, rideDriver }), busy: !!busy });
   }
   const rideDriver = { ...u.rideDriver, online: false, onlineUntil: null };
   await db.update('users', u.id, { rideDriver });
+  await closeShared(u.id, 'offline'); // v202: going offline switches shared rides off (riders on board carry on)
   res.json(driverState({ ...u, rideDriver }));
 });
 
@@ -865,11 +908,122 @@ async function withRide(req, res, who, fn) {
 }
 const liveLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many location updates.' } });
 
+// ── v202: SHARED RIDES (seats, like shared taxis) ─────────────────────
+// Walter: "how about ride sharing … the driver can switch it on or off". As shared taxis and kekes
+// work in Monrovia: the driver switches "Shared rides" on, says where they are heading and how many
+// seats are free, and sets one price per seat. Riders going that way see the trip, with its seats
+// left, and book a seat (or two). Each seat is its own ride: its own PIN, its own payment (in the app
+// or cash), its own pick-up and drop-off, its own rating, so nothing changes for safety or money.
+// The driver accepts or declines each request; switching it off stops new requests (riders already
+// on board carry on). While it is on, the driver gets no private ride requests. Motorbikes can't
+// share (one seat). A trip closes by itself after SHARED_HOURS, or when the driver goes offline.
+const SHARED_HOURS = 4;
+async function openSharedTrips() {
+  const now = Date.now();
+  const list = await db.filter('sharedTrips', t => t.status === 'open' && new Date(t.closesAt).getTime() > now);
+  const out = [];
+  for (const t of list) { const d = await db.find('users', u => u.id === t.driverId); if (d && isOnline(d)) out.push(t); }
+  return out;
+}
+async function seatsTaken(tripId) {
+  return (await db.filter('contracts', c => c.ride && c.ride.shared && c.ride.shared.tripId === tripId && OPEN_STATUSES.includes(c.status))).reduce((n, c) => n + (c.ride.shared.seats || 1), 0);
+}
+function seatPrice(t, seats) {
+  const fare = money(t.perSeatUsd * seats);
+  const local = t.perSeatLocal != null ? Math.round(t.perSeatLocal * seats) : null;
+  return { fare, local, symbol: t.symbol, currency: t.currency, rate: local != null && fare ? local / fare : null, proposed: fare, proposedLocal: local, adjust: 0, source: 'shared', detail: { perSeat: t.perSeatUsd, perSeatLocal: t.perSeatLocal, seats } };
+}
+// A seat is "on the way" when the rider ends nearer the driver's destination than they start, and
+// their trip doesn't head off sideways (within 60° of the driver's direction).
+function bearingDeg(a, b) { const R2 = Math.PI / 180; const y = Math.sin((b.longitude - a.longitude) * R2) * Math.cos(b.latitude * R2); const x = Math.cos(a.latitude * R2) * Math.sin(b.latitude * R2) - Math.sin(a.latitude * R2) * Math.cos(b.latitude * R2) * Math.cos((b.longitude - a.longitude) * R2); return (Math.atan2(y, x) / R2 + 360) % 360; }
+function onTheWay(t, pickup, drop) {
+  const toEnd = kmBetween(drop, t.to), fromStart = kmBetween(pickup, t.to);
+  if (toEnd == null || fromStart == null) return false;
+  if (toEnd >= fromStart + 0.3) return false;
+  const tripKm = kmBetween(pickup, drop); if (tripKm != null && tripKm < 0.5) return true;
+  const diff = Math.abs(((bearingDeg(pickup, drop) - bearingDeg(pickup, t.to)) + 540) % 360 - 180);
+  return diff <= 60 || toEnd < 1;
+}
+async function sharedNear(me, pickup, drop, passengers, noBikes) {
+  const searchKm = await getSetting('rideSearchKm');
+  const out = [];
+  for (const t of await openSharedTrips()) {
+    if (t.driverId === me.id) continue;
+    const d = await db.find('users', u => u.id === t.driverId);
+    if (!d || !sameText(d.country, me.country) || (noBikes && d.rideDriver.vehicle === 'motorbike')) continue;
+    const loc = d.rideDriver.lastLocation; const away = loc ? kmBetween(loc, pickup) : null;
+    if (away === null || away > searchKm) continue;
+    const left = t.seats - await seatsTaken(t.id);
+    if (left < passengers) continue;
+    if (kmBetween(pickup, t.to) < 0.5) continue; // they are already where the driver is going
+    if (drop && !onTheWay(t, pickup, drop)) continue;
+    const near = { latitude: Math.round(loc.latitude / 0.003) * 0.003, longitude: Math.round(loc.longitude / 0.003) * 0.003 };
+    const etaMin = Math.max(2, Math.round(away * 1.3 / (require('../road-route').CITY_KMH[d.rideDriver.vehicle] || 20) * 60));
+    out.push({ id: t.id, driver: publicDriver(d), near, etaMin, awayKm: away, to: { address: t.to.address, latitude: t.to.latitude, longitude: t.to.longitude }, seatsLeft: left, seats: t.seats,
+      perSeat: t.perSeatUsd, perSeatLocal: t.perSeatLocal, symbol: t.symbol, currency: t.currency, cash: d.rideDriver.acceptsCash === true && (await getSetting('rideCashEnabled')) === true });
+  }
+  return out.sort((a, b) => a.awayKm - b.awayKm).slice(0, 20);
+}
+async function sharedForDriver(u) {
+  const t = (await db.filter('sharedTrips', x => x.driverId === u.id && x.status === 'open')).find(x => new Date(x.closesAt).getTime() > Date.now());
+  if (!t) return null;
+  return { id: t.id, to: t.to, seats: t.seats, taken: await seatsTaken(t.id), perSeat: t.perSeatUsd, perSeatLocal: t.perSeatLocal, symbol: t.symbol, closesAt: t.closesAt };
+}
+async function closeShared(driverId, why) {
+  for (const t of await db.filter('sharedTrips', x => x.driverId === driverId && x.status === 'open')) await db.update('sharedTrips', t.id, { status: 'closed', closedAt: new Date().toISOString(), closedWhy: why });
+}
+const sharedLimiter = rateLimit({ windowMs: 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Please wait a moment.' } });
+router.post('/rides/driver/shared', requireAuth, requireRole('provider'), sharedLimiter, async (req, res) => {
+  const u = await db.find('users', x => x.id === req.user.sub);
+  if (!isApproved(u)) return res.status(403).json({ error: 'Shared rides open once your driver application is approved and your papers are in date.' });
+  if (!isOnline(u)) return res.status(400).json({ code: 'GO_AVAILABLE', error: 'Set yourself Available first, so riders can find you.' });
+  const seatsMax = (RIDE_VEHICLES[u.rideDriver.vehicle] || 1);
+  if (seatsMax < 2) return res.status(400).json({ code: 'NO_SHARING', error: 'Shared rides are for kekes, cars and vans. A motorbike carries one rider.' });
+  const b = req.body || {};
+  const to = readPoint(b.to, 'Where you are heading');
+  if (to.error) return res.status(400).json({ error: to.error });
+  const seats = parseInt(b.seats, 10);
+  if (!(seats >= 1 && seats <= seatsMax)) return res.status(400).json({ error: `Choose 1 to ${seatsMax} free seats.` });
+  const loc = u.rideDriver.lastLocation;
+  if (loc && kmBetween(loc, to.point) != null && kmBetween(loc, to.point) < 0.5) return res.status(400).json({ error: 'That is where you are now. Choose where you are heading.' });
+  // the price per seat: at least a short trip's fair share, and never more than a whole private ride there
+  const perSeat = money(Number(b.perSeat));
+  const short = await rideFares.fareFor(u, { km: 1, minutes: 5, source: 'open' });
+  const floor = (await rideFares.offerFloor(u.country, short.fare)) || 0.25;
+  if (!(perSeat >= floor)) return res.status(400).json({ code: 'SEAT_TOO_LOW', floor, error: `A seat costs at least $${floor.toFixed(2)}${short.local != null ? ` (${short.symbol}${Math.round(floor * short.local / short.fare).toLocaleString('en-US')})` : ''}.` });
+  if (loc) {
+    const whole = await rideFares.fareFor(u, await routeTrip(loc, to.point, u.rideDriver.vehicle));
+    if (whole && whole.fare && perSeat > whole.fare) return res.status(400).json({ code: 'SEAT_TOO_HIGH', max: whole.fare, error: `A seat can't cost more than a whole private ride there ($${whole.fare.toFixed(2)}${whole.local != null ? `, ${whole.symbol}${Math.round(whole.local).toLocaleString('en-US')}` : ''}).` });
+  }
+  if (await db.find('contracts', c => c.providerId === u.id && c.ride && !c.ride.shared && OPEN_STATUSES.includes(c.status))) return res.status(400).json({ code: 'ON_A_RIDE', error: 'Finish your current ride first, then switch shared rides on.' });
+  const rate = short.local != null && short.fare ? short.local / short.fare : null;
+  const prev = await sharedForDriver(u);
+  if (prev && prev.taken > seats) return res.status(400).json({ error: `${prev.taken} seats are already booked on your trip. Choose at least ${prev.taken}.` });
+  await closeShared(u.id, 'replaced');
+  const now = new Date();
+  const t = { id: `sht_${nanoid(10)}`, driverId: u.id, vehicle: u.rideDriver.vehicle, to: to.point, seats, perSeatUsd: perSeat, perSeatLocal: rate != null ? Math.round(perSeat * rate) : null, symbol: short.symbol, currency: short.currency, status: 'open', createdAt: now.toISOString(), closesAt: new Date(now.getTime() + SHARED_HOURS * 3600 * 1000).toISOString() };
+  await db.insert('sharedTrips', t);
+  // seats already booked on the trip this one replaces stay with the driver, counted on the new one
+  if (prev) for (const c of await db.filter('contracts', c => c.ride && c.ride.shared && c.ride.shared.tripId === prev.id && OPEN_STATUSES.includes(c.status))) await db.update('contracts', c.id, { ride: { ...c.ride, shared: { ...c.ride.shared, tripId: t.id } } });
+  res.status(201).json({ shared: await sharedForDriver(u) });
+});
+router.delete('/rides/driver/shared', requireAuth, requireRole('provider'), sharedLimiter, async (req, res) => {
+  const u = await db.find('users', x => x.id === req.user.sub);
+  await closeShared(u.id, 'driver');
+  res.json({ shared: null });
+});
+
 router.post('/rides/:id/arrived', requireAuth, requireRole('provider'), (req, res) => withRide(req, res, 'driver', async (c) => {
   if (c.status !== 'active') return res.status(400).json({ error: `This ride is ${c.status}.` });
   if (c.ride.startedAt) return res.status(400).json({ error: 'The trip has already started.' });
   const ride = { ...c.ride, driverArrivedAt: c.ride.driverArrivedAt || new Date().toISOString() };
   const u = await db.update('contracts', c.id, { ride });
+  // v204: where the driver really stopped teaches Trothen where this pick-up place is (src/places.js)
+  const lv = c.ride.live;
+  if (!c.ride.driverArrivedAt && lv && lv.latitude != null && Date.now() - new Date(lv.at || 0).getTime() < 2 * 60 * 1000 && (lv.accuracyM == null || lv.accuracyM <= 50) && kmBetween(lv, c.ride.pickup) != null && kmBetween(lv, c.ride.pickup) <= 0.5) {
+    const drv = await db.find('users', x => x.id === c.providerId);
+    places.noteUse(drv, { address: c.ride.pickup.address, latitude: lv.latitude, longitude: lv.longitude, accuracyM: lv.accuracyM }).catch(() => {});
+  }
   await notify(c.customerId, '📍', `Your driver has arrived. Check the plate (${ride.plate}) and give them your PIN to start the trip.`, 'bookingUpdates', { section: 'rides' });
   res.json({ ride: await rideView(u, req.user.sub) });
 }));
@@ -1150,7 +1304,7 @@ router.get('/admin/rides/places', gate, async (req, res) => {
   const sugg = (await db.filter('placeSuggestions', x => places.sameText(x.country, country) && (x.riders || 0) >= places.SUGGEST_AFTER && !x.dismissed)).sort((a, b) => (b.riders || 0) - (a.riders || 0));
   res.json({
     country, kinds: places.KINDS,
-    places: list.map(p => ({ ...places.publicPlace(p), status: p.status, uses: p.uses || 0, aliases: p.aliases || [], riderPinHint: p.status === 'needs_pin' && (p.riderPins || []).length >= 2 ? places.middle(p.riderPins) : null })),
+    places: list.map(p => ({ ...places.publicPlace(p), status: p.status, uses: p.uses || 0, learned: /learned/.test(p.source || ''), learnedFrom: p.learnedFrom || null, aliases: p.aliases || [], riderPinHint: p.status === 'needs_pin' && (p.riderPins || []).length >= 2 ? places.middle(p.riderPins) : null })),
     suggestions: sugg.map(x => ({ id: x.id, name: x.name, riders: x.riders, at: places.middle(x.pins) })),
     counts: { live: list.filter(p => p.status === 'live').length, needsPin: list.filter(p => p.status === 'needs_pin').length },
   });
@@ -1316,7 +1470,7 @@ router.put('/admin/rides/fares', gate, async (req, res) => {
 
 router.put('/admin/rides/settings', gate, async (req, res) => {
   if (!req.adminUser.isSuperAdmin) return res.status(403).json({ error: 'This action requires a super admin account' });
-  const { docRules, enabledCountries, maxKm, searchKm, answerMinutes, feePercent, commissionPercent, requireInsurance, motorbikeNight, rulesRider, rulesDriver, autoReleaseHours, noStartHours, stuckHours, waitMinutes, trackKeepDays, passEnabled, passPlans, cashEnabled, passFreeDays } = req.body || {};
+  const { docRules, enabledCountries, maxKm, searchKm, answerMinutes, payMinutes, feePercent, commissionPercent, requireInsurance, motorbikeNight, rulesRider, rulesDriver, autoReleaseHours, noStartHours, stuckHours, waitMinutes, trackKeepDays, passEnabled, passPlans, cashEnabled, passFreeDays } = req.body || {};
   if (passFreeDays !== undefined) { if (!Number.isInteger(passFreeDays) || passFreeDays < 0 || passFreeDays > 30) return res.status(400).json({ error: 'The free first pass: 0 to 30 days (0 = off).' }); await setSetting('ridePassFreeDays', passFreeDays); } // v164
   if (passEnabled !== undefined) await setSetting('ridePassEnabled', passEnabled === true);
   if (cashEnabled !== undefined) await setSetting('rideCashEnabled', cashEnabled === true);
@@ -1349,7 +1503,7 @@ router.put('/admin/rides/settings', gate, async (req, res) => {
     await setSetting('rideEnabledCountries', [...new Set(enabledCountries.map(c => c.trim()))]);
   }
   const num = async (key, v, lo, hi, label) => { if (v === undefined) return null; if (typeof v !== 'number' || v < lo || v > hi) return `${label} must be between ${lo} and ${hi}`; await setSetting(key, v); return null; };
-  for (const err of [await num('rideMaxKm', maxKm, 2, 200, 'Longest ride (km)'), await num('rideSearchKm', searchKm, 1, 100, 'Driver search distance (km)'), await num('rideAnswerMinutes', answerMinutes, 1, 30, 'Minutes to answer'), await num('rideFeePercent', feePercent, 0, 30, 'Trothen share (%)'), await num('rideCommissionPercent', commissionPercent, 0, 30, 'Driver commission (%)'), await num('rideAutoReleaseHours', autoReleaseHours, 0, 168, 'Hours before the fare is released automatically (0 = never)'), await num('rideNoStartHours', noStartHours, 1, 48, 'Hours before a ride that never started is cancelled'), await num('rideStuckHours', stuckHours, 1, 48, 'Hours before an unfinished trip is flagged'), await num('rideWaitMinutes', waitMinutes, 3, 30, 'Minutes a driver waits for a rider'), await num('rideTrackKeepDays', trackKeepDays, 1, 365, 'Days GPS routes are kept')]) if (err) return res.status(400).json({ error: err });
+  for (const err of [await num('rideMaxKm', maxKm, 2, 200, 'Longest ride (km)'), await num('rideSearchKm', searchKm, 1, 100, 'Driver search distance (km)'), await num('rideAnswerMinutes', answerMinutes, 1, 30, 'Minutes to answer'), ...(payMinutes !== undefined ? [await num('ridePayMinutes', payMinutes, 2, 30, 'Minutes for the rider to pay')] : []), await num('rideFeePercent', feePercent, 0, 30, 'Trothen share (%)'), await num('rideCommissionPercent', commissionPercent, 0, 30, 'Driver commission (%)'), await num('rideAutoReleaseHours', autoReleaseHours, 0, 168, 'Hours before the fare is released automatically (0 = never)'), await num('rideNoStartHours', noStartHours, 1, 48, 'Hours before a ride that never started is cancelled'), await num('rideStuckHours', stuckHours, 1, 48, 'Hours before an unfinished trip is flagged'), await num('rideWaitMinutes', waitMinutes, 3, 30, 'Minutes a driver waits for a rider'), await num('rideTrackKeepDays', trackKeepDays, 1, 365, 'Days GPS routes are kept')]) if (err) return res.status(400).json({ error: err });
   try { await db.insert('accessLogs', { id: `al_${nanoid(10)}`, adminId: req.adminUser.id, resourceType: 'ride_settings', resourceId: JSON.stringify(req.body).slice(0, 240), ipAddress: req.ip, createdAt: new Date().toISOString() }); } catch (e) {}
   res.json({ ok: true });
 });

@@ -988,6 +988,7 @@ async function sweepWorkDone() {
     } catch (e) { console.error('[work-done] auto-complete failed:', c0.id, e.message); }
   }
   try { await sweepUnstartedBookings(); } catch (e) { console.error('[bookings] unstarted sweep failed:', e.message); } // v156
+  try { await sweepStalledJobs(); } catch (e) { console.error('[bookings] stalled sweep failed:', e.message); } // v205
   return n;
 }
 
@@ -998,6 +999,34 @@ async function sweepWorkDone() {
 // booking is cancelled and the customer refunded. Anyone pressing a button
 // in between (Mark Complete, I've finished, Report a Problem) stops this.
 const UNSTARTED_ASK_DAYS = 2, UNSTARTED_CANCEL_DAYS = 7;
+
+// v205: the gap after the start. The pro set off or arrived, and then neither person pressed
+// anything: no "I've finished", no Mark Complete, no problem reported. The money stayed held with
+// nobody told. A week after the last step both are asked once what happened. Nothing is cancelled
+// or paid by itself here, because the work may well have been done: if it still doesn't move,
+// Admin → System check lists it after 30 days for the team to settle.
+const STALLED_ASK_DAYS = 7;
+async function sweepStalledJobs() {
+  const now = Date.now();
+  const last = (c) => Math.max(Date.parse(c.onMyWayAt || 0) || 0, Date.parse(c.arrivedAt || 0) || 0);
+  const list = await db.filter('contracts', c => c.status === 'active' && !c.ride && !c.rental && (c.onMyWayAt || c.arrivedAt) && !c.workDoneAt && !c.stalledAskedAt && now - last(c) >= STALLED_ASK_DAYS * 86400e3);
+  let asked = 0;
+  for (const c0 of list) {
+    try {
+      await require('../contract-locks').whenFree(c0.id, async () => {
+        const c = await db.find('contracts', x => x.id === c0.id);
+        if (!c || c.status !== 'active' || c.workDoneAt || c.stalledAskedAt) return;
+        if (await db.find('disputes', d => d.contractId === c.id && !['resolved', 'closed', 'dismissed', 'rejected'].includes(d.status))) return;
+        await db.update('contracts', c.id, { stalledAskedAt: new Date().toISOString() });
+        const held = c.payMethod === 'cash' ? '' : ' Your payment is still held by Trothen.';
+        await notify(c.customerId, '❓', `Is "${c.service}" finished? The pro ${c.arrivedAt ? 'arrived' : 'set off'} over a week ago and nothing has been recorded since.${held} If the work is done, press Mark Complete in My Bookings. If something is wrong, press Report a Problem.`, 'bookingUpdates', { section: 'bookings' });
+        await notify(c.providerId, '❓', `Is "${c.service}" finished? Nothing has been recorded for over a week. If you finished the job, press "I've finished the job" in My Contracts${c.payMethod === 'cash' ? '' : ' so you can be paid'}. If something is in the way, message the customer.`, 'bookingUpdates', { section: 'contracts' });
+        asked++;
+      });
+    } catch (e) { console.error('[bookings] stalled:', c0.id, e.message); }
+  }
+  return asked;
+}
 async function sweepUnstartedBookings() {
   const today = Date.parse(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
   // the booking day, or a later agreed arrival day; a new time being agreed right now waits
@@ -1709,4 +1738,5 @@ module.exports = router;
 module.exports.completeContractCore = completeContractCore; // v108
 module.exports.sweepWorkDone = sweepWorkDone; // v147
 module.exports.sweepUnstartedBookings = sweepUnstartedBookings; // v156
+module.exports.sweepStalledJobs = sweepStalledJobs; // v205
 module.exports.CONFIRM_DAYS = CONFIRM_DAYS;

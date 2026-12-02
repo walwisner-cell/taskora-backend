@@ -1324,6 +1324,10 @@ router.patch('/me', requireAuth, async (req, res) => {
     if (!Object.values(patch.notifPrefs).every(v => typeof v === 'boolean')) {
       return res.status(400).json({ error: 'Every notifPrefs value must be true or false' });
     }
+    // v204: only the switches that exist are kept (any other key was stored as it came)
+    const KNOWN = ['bookingUpdates', 'emailUpdates', 'smsUpdates', 'messageSound', 'messages', 'newMatches', 'payoutAlerts', 'promotions'];
+    const unknown = Object.keys(patch.notifPrefs).filter(k => !KNOWN.includes(k));
+    if (unknown.length) return res.status(400).json({ error: 'That notification setting doesn\'t exist.' });
     // Merge, don't overwrite — toggling one preference (e.g. "Promotions")
     // shouldn't silently reset every other saved preference to defaults.
     const current = await db.find('users', u => u.id === req.user.sub);

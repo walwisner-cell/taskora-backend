@@ -42,7 +42,7 @@ async function call(method, path, params, idempotencyKey) {
   let body;
   if (params && method !== 'GET') { headers['Content-Type'] = 'application/x-www-form-urlencoded'; body = new URLSearchParams(flatten(params)).toString(); }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-  const res = await fetch(API + path, { method, headers, body });
+  const res = await fetch(API + path, { signal: (AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined), method, headers, body });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = (data && data.error && data.error.message) || `Stripe answered ${res.status}`;

@@ -107,10 +107,16 @@ async function cleanLocations() {
   let n = 0;
   if (keep > 0) {
     const cutoff = Date.now() - keep * DAY;
-    const list = await db.filter('contracts', c => c.ride && !['pending_provider_confirmation', 'active'].includes(c.status)
-      && (c.ride.track || c.ride.live || c.ride.startLocation)
+    // v204: and the phone number of someone a ride was booked for (their name stays on the record)
+    const OPEN = ['pending_provider_confirmation', 'pending_agreement', 'awaiting_payment', 'active'];
+    const list = await db.filter('contracts', c => c.ride && !OPEN.includes(c.status)
+      && (c.ride.track || c.ride.live || c.ride.startLocation || (c.ride.guest && c.ride.guest.phone) || c.ride.pickupPhoto || (c.ride.pickupMoves || []).some(m => m.latitude != null))
       && new Date(c.completedAt || c.ride.endedAt || c.updatedAt || c.createdAt).getTime() < cutoff);
-    for (const c of list) { await db.update('contracts', c.id, { ride: { ...c.ride, track: null, live: null, startLocation: null } }); n++; }
+    for (const c of list) {
+      // v205: and the photo of the pick-up spot (often a home's door or gate), and the points the pick-up was moved through
+      if (c.ride.pickupPhoto && c.ride.pickupPhoto.file) { try { require('fs').unlinkSync(require('path').join(require('./uploads').PRIVATE_UPLOADS_DIR, 'ride-photos', require('path').basename(String(c.ride.pickupPhoto.file)))); } catch (e) { /* already gone */ } }
+      await db.update('contracts', c.id, { ride: { ...c.ride, track: null, live: null, startLocation: null, pickupPhoto: null, pickupMoves: (c.ride.pickupMoves || []).map(m => ({ at: m.at, meters: m.meters })), ...(c.ride.guest ? { guest: { ...c.ride.guest, phone: null } } : {}) } }); n++;
+    }
   }
   // A driver's last-known position is not kept once they have been offline a day.
   const drivers = await db.filter('users', u => u.rideDriver && u.rideDriver.lastLocation && !(u.rideDriver.online && u.rideDriver.onlineUntil && new Date(u.rideDriver.onlineUntil).getTime() > Date.now())
@@ -147,11 +153,41 @@ async function checkDriverPapers() {
   return n;
 }
 
+// v201: Walter: "how long should I wait for the passenger". Once the fare is agreed, the rider has
+// ridePayMinutes (5 by default) to pay. If they don't, the ride is cancelled, nothing is charged, and
+// the driver is told they are free, so a driver is never held for hours by a rider who walked away.
+async function expireUnpaidRides() {
+  const now = Date.now();
+  const mins = Number(await require('./platform-settings').getSetting('ridePayMinutes')) || 5;
+  let n = 0;
+  const list = await db.filter('contracts', c => c.ride && c.status === 'awaiting_payment' && c.paymentDueAt && new Date(c.paymentDueAt).getTime() < now);
+  for (const c0 of list) {
+    try {
+      await require('./contract-locks').whenFree(c0.id, async () => {
+        const c = await db.find('contracts', x => x.id === c0.id);
+        if (!c || c.status !== 'awaiting_payment') return;
+        const e = await db.find('escrowTransactions', x => x.contractId === c.id);
+        if (e && e.status !== 'awaiting_payment') return; // paid, or being handled
+        if (e && e.paidBy === 'card' && e.cardSessionId) {
+          try { const sp = require('./stripe-pay'); const ses = await sp.getSession(e.cardSessionId); if (ses && ses.payment_status === 'paid') return; if (ses && ses.status === 'open') await sp.expireSession(e.cardSessionId); } catch (x) { /* no card service here */ }
+        }
+        if (e) await db.update('escrowTransactions', e.id, { status: 'payment_expired' });
+        await db.update('contracts', c.id, { status: 'cancelled', cancelledByRole: 'system', cancelReason: 'Not paid', cancelReasonCategory: 'rider_not_paid', cancelledAt: new Date().toISOString() });
+        try { await require('./loyalty').givePointsBack(c); } catch (x) { /* none */ }
+        await notify(c.customerId, '⌛', `Your ride #${c.bookingNumber} was cancelled because it wasn't paid within ${mins} minutes, so the driver could take other riders. Nothing was charged. Book again when you're ready.`, 'bookingUpdates', { section: 'rides' });
+        await notify(c.providerId, '⌛', `The rider didn't pay for ride #${c.bookingNumber} within ${mins} minutes, so it was cancelled. Don't go to the pick-up. You're free for other riders.`, 'bookingUpdates', { section: 'rides' });
+        n++;
+      });
+    } catch (x) { console.error('[ride-sweep] unpaid ride', c0.id, x.message); }
+  }
+  return n;
+}
+
 async function runRideSweeps() {
   const out = {};
-  for (const [name, fn] of [['released', releaseUnconfirmed], ['cancelled', cancelNeverStarted], ['stuck', flagStuckTrips], ['cleaned', cleanLocations], ['papers', checkDriverPapers]]) {
+  for (const [name, fn] of [['released', releaseUnconfirmed], ['cancelled', cancelNeverStarted], ['stuck', flagStuckTrips], ['cleaned', cleanLocations], ['papers', checkDriverPapers], ['passes', () => require('./ride-pass').sweepReady()], ['pass payments', () => require('./ride-pass').confirmMomoPasses()]]) {
     try { out[name] = await fn(); } catch (e) { console.error('[ride-sweep]', name, 'failed:', e.message); out[name] = -1; }
   }
   return out;
 }
-module.exports = { runRideSweeps, releaseUnconfirmed, cancelNeverStarted, flagStuckTrips, cleanLocations, checkDriverPapers };
+module.exports = { expireUnpaidRides, runRideSweeps, releaseUnconfirmed, cancelNeverStarted, flagStuckTrips, cleanLocations, checkDriverPapers };

@@ -74,6 +74,10 @@
 
   /* the help-video buttons sit on the page, not on the band */
   body .help-chip { background:#fff; }
+  /* v202: Walter: "when you want to watch, the colour is too blue". Under the mouse the button turned solid
+     blue and its blue words vanished. Like every quiet button now: a pale tint, the words stay readable. */
+  body .help-chip:hover, body .help-chip:focus-visible { background:#E8F0FA !important; color:var(--navy) !important; border-color:var(--teal) !important; }
+  body .btn-sm-ghost[style*="color"]:hover { background:#E8F0FA; }
   @media (max-width:760px) {
     body .dash-main.has-band > .dash-header .dash-title { font-size:26px; }
     body .dash-main .panel { border-radius:16px; }

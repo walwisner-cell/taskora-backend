@@ -79,8 +79,7 @@ async function askSupportChat(message, history = []) {
   const timeoutId = setTimeout(() => controller.abort(), 20000);
   let response;
   try {
-    response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
+    response = await fetch('https://api.anthropic.com/v1/messages', { signal: (AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined), method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': apiKey,

@@ -96,8 +96,7 @@ async function fetchAccessToken(product) {
   const apiKey = product === 'collection' ? process.env.LCMMMI_COLLECTIONS_API_KEY : process.env.LCMMMI_DISBURSEMENT_API_KEY;
 
   const basicAuth = Buffer.from(`${apiUser}:${apiKey}`).toString('base64');
-  const res = await fetch(`${BASE_URL}/${product}/token/`, {
-    method: 'POST',
+  const res = await fetch(`${BASE_URL}/${product}/token/`, { signal: (AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined), method: 'POST',
     headers: {
       Authorization: `Basic ${basicAuth}`,
       'Ocp-Apim-Subscription-Key': subscriptionKey,
@@ -139,6 +138,9 @@ function usdToLrd(amountUsd, rateOverride) {
 // callback, never from this call's own response. Callers must not treat
 // a successful return from this function as "the customer paid" — only
 // checkCollectionStatus() or a real webhook tells you that.
+// v206: when MTN doesn't answer in time (or the connection drops) it may still have received the request, so
+// the outcome is unknown, not failed. Both requests now return the reference in that case, so Trothen keeps
+// checking it rather than letting someone ask again and be charged, or paid, twice.
 async function requestMobileMoneyCollection(msisdn, amountUsd, contractId, rateOverride) {
   if (!isCollectionsConfigured()) {
     const reason = !isLiberiaMoMoEnabled()
@@ -150,8 +152,9 @@ async function requestMobileMoneyCollection(msisdn, amountUsd, contractId, rateO
   const token = await fetchAccessToken('collection');
   const amountLrd = usdToLrd(amountUsd, rateOverride);
 
-  const res = await fetch(`${BASE_URL}/collection/v1_0/requesttopay`, {
-    method: 'POST',
+  let res;
+  try {
+  res = await fetch(`${BASE_URL}/collection/v1_0/requesttopay`, { signal: (AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined), method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'X-Reference-Id': referenceId,
@@ -169,6 +172,9 @@ async function requestMobileMoneyCollection(msisdn, amountUsd, contractId, rateO
       payeeNote: 'Trothen escrow payment',
     }),
   });
+  } catch (e) {
+    return { success: true, uncertain: true, referenceId, amountLrd, status: 'PENDING', message: `No answer from MTN (${e.name === 'TimeoutError' || e.name === 'AbortError' ? 'timed out' : e.message}). Trothen keeps checking.` };
+  }
   if (res.status !== 202) {
     const body = await res.text().catch(() => '');
     return { success: false, error: 'request_failed', message: `LCMMMI collection request was not accepted: ${res.status} ${body}` };
@@ -181,13 +187,13 @@ async function requestMobileMoneyCollection(msisdn, amountUsd, contractId, rateO
 // MTN's documented API: PENDING, SUCCESSFUL, FAILED.
 async function checkCollectionStatus(referenceId) {
   const token = await fetchAccessToken('collection');
-  const res = await fetch(`${BASE_URL}/collection/v1_0/requesttopay/${referenceId}`, {
-    headers: {
+  const res = await fetch(`${BASE_URL}/collection/v1_0/requesttopay/${referenceId}`, { signal: (AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined), headers: {
       Authorization: `Bearer ${token}`,
       'X-Target-Environment': TARGET_ENVIRONMENT,
       'Ocp-Apim-Subscription-Key': process.env.LCMMMI_COLLECTIONS_SUBSCRIPTION_KEY,
     },
   });
+  if (res.status === 404) return { status: 'NOT_FOUND' }; // v206: MTN never received it (callers treat it as still waiting, until their own time runs out)
   if (!res.ok) throw new Error(`LCMMMI collection status check failed: ${res.status}`);
   return res.json(); // { status: 'PENDING'|'SUCCESSFUL'|'FAILED', ... }
 }
@@ -200,19 +206,20 @@ async function checkCollectionStatus(referenceId) {
 // before this can ever actually succeed, so a real balance check
 // belongs before this is called in production, not just the API call
 // itself.
-async function requestMobileMoneyDisbursement(msisdn, amountUsd, payoutId, rateOverride) {
+async function requestMobileMoneyDisbursement(msisdn, amountUsd, payoutId, rateOverride, referenceIdIn) {
   if (!isDisbursementConfigured()) {
     const reason = !isLiberiaMoMoEnabled()
       ? 'Liberia mobile money is intentionally not yet enabled (waiting on the go-ahead). See LCMMMI_INTEGRATION_ENABLED in src/liberia-momo.js.'
       : 'Liberia mobile money disbursement is missing required credentials. See the LCMMMI_DISBURSEMENT_* environment variables this needs.';
     return { success: false, error: 'not_configured', message: reason };
   }
-  const referenceId = require('crypto').randomUUID();
+  const referenceId = referenceIdIn || require('crypto').randomUUID();
   const token = await fetchAccessToken('disbursement');
   const amountLrd = usdToLrd(amountUsd, rateOverride);
 
-  const res = await fetch(`${BASE_URL}/disbursement/v1_0/transfer`, {
-    method: 'POST',
+  let res;
+  try {
+  res = await fetch(`${BASE_URL}/disbursement/v1_0/transfer`, { signal: (AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined), method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'X-Reference-Id': referenceId,
@@ -230,6 +237,9 @@ async function requestMobileMoneyDisbursement(msisdn, amountUsd, payoutId, rateO
       payeeNote: `Trothen payout ${payoutId}`,
     }),
   });
+  } catch (e) {
+    return { success: true, uncertain: true, referenceId, amountLrd, status: 'PENDING', message: `No answer from MTN (${e.name === 'TimeoutError' || e.name === 'AbortError' ? 'timed out' : e.message}). Trothen keeps checking.` };
+  }
   if (res.status !== 202) {
     const body = await res.text().catch(() => '');
     return { success: false, error: 'request_failed', message: `LCMMMI disbursement request was not accepted: ${res.status} ${body}` };
@@ -239,13 +249,13 @@ async function requestMobileMoneyDisbursement(msisdn, amountUsd, payoutId, rateO
 
 async function checkDisbursementStatus(referenceId) {
   const token = await fetchAccessToken('disbursement');
-  const res = await fetch(`${BASE_URL}/disbursement/v1_0/transfer/${referenceId}`, {
-    headers: {
+  const res = await fetch(`${BASE_URL}/disbursement/v1_0/transfer/${referenceId}`, { signal: (AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined), headers: {
       Authorization: `Bearer ${token}`,
       'X-Target-Environment': TARGET_ENVIRONMENT,
       'Ocp-Apim-Subscription-Key': process.env.LCMMMI_DISBURSEMENT_SUBSCRIPTION_KEY,
     },
   });
+  if (res.status === 404) return { status: 'NOT_FOUND' }; // v206: MTN never received it
   if (!res.ok) throw new Error(`LCMMMI disbursement status check failed: ${res.status}`);
   return res.json();
 }

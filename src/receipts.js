@@ -130,7 +130,7 @@ async function snapshot(ev) {
   }
   if (ev.kind === 'pass') {
     const p = await db.find('ridePasses', x => x.id === ev.passId);
-    const until = require('./booking-rules').whenFor(p.endsAt, await db.find('users', u => u.id === p.userId), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const until = !p.endsAt ? 'starts when you start it' : require('./booking-rules').whenFor(p.endsAt, await db.find('users', u => u.id === p.userId), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     return { for: 'pass', title: `Driver Pass: ${p.label}`, amountUsd: money(p.priceUsd), lines: [[`${p.label} (${p.days} day${p.days === 1 ? '' : 's'}, until ${until})`, usd(p.priceUsd)]], total: ['Total paid', usd(p.priceUsd)], local: '', method: p.paymentStatus === 'tokens' ? 'Your Trothen tokens' : methodWords({}), status: 'Paid. You keep the whole fare on every ride while the pass runs.' };
   }
   if (ev.kind === 'tokens') {

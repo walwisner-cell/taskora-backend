@@ -70,6 +70,7 @@ async function buildExport(userId) {
     tokenPurchases: mine(await safeAll('tokenPurchases'), 'userId'),
     receipts: mine(await safeAll('receipts'), 'userId'), // v166
     ridePasses: mine(await safeAll('ridePasses'), 'userId'),
+    sharedRideTrips: mine(await safeAll('sharedTrips'), 'driverId'), // v202
     rideSafetyReports: mine(await safeAll('rideSafetyEvents'), 'raisedBy'),
     marketListings: mine(await safeAll('marketListings'), 'sellerId').map(l => strip(l, ['reports'])), // v139
     marketReviews: mine(await safeAll('marketReviews'), 'sellerId', 'buyerId'),
@@ -181,8 +182,10 @@ async function eraseAccount(closure, adminId) {
     await db.update('contracts', c.id, { handover: { ...c.handover, pickup: strip(c.handover.pickup), dropoff: strip(c.handover.dropoff), trail: c.providerId === user.id ? [] : (c.handover.trail || []) } });
   }
   // Things only they used.
-  for (const coll of ['paymentMethods', 'pushSubscriptions', 'notifications', 'favorites']) {
-    for (const r of (await safeAll(coll)).filter(r => r.userId === user.id || r.customerId === user.id)) { try { await db.remove(coll, r.id); } catch (e) { /* skip */ } }
+  // v206: favourites live in 'favoriteProviders' (the old name 'favorites' was never used, so they stayed).
+  // A pro being erased also leaves every customer's favourites list.
+  for (const coll of ['paymentMethods', 'pushSubscriptions', 'notifications', 'favorites', 'favoriteProviders']) {
+    for (const r of (await safeAll(coll)).filter(r => r.userId === user.id || r.customerId === user.id || (coll === 'favoriteProviders' && r.providerId === user.id))) { try { await db.remove(coll, r.id); } catch (e) { /* skip */ } }
   }
   // v96: where they live. The job pin, landmark and address on their own
   // jobs and bookings are their home; the booking record stays, the
@@ -195,6 +198,40 @@ async function eraseAccount(closure, adminId) {
     for (const j of (await safeAll('jobs')).filter(j => j.customerId === user.id)) {
       await db.update('jobs', j.id, { jobLocation: null, landmark: null });
     }
+  }
+  // v205: rides. A rider's pick-up and drop-off are often their home: the points, the photo of the
+  // pick-up and the route go (the ride, its fare and times stay as the record). A driver's routes go.
+  // Someone they booked for loses their phone number. Their pins that taught Trothen places go too.
+  for (const c of (await safeAll('contracts')).filter(c => c.ride && (c.customerId === user.id || c.providerId === user.id))) {
+    const r = c.ride;
+    const point = (p) => (p ? { address: 'Removed', latitude: null, longitude: null } : p);
+    if (r.pickupPhoto && r.pickupPhoto.file) removeFileQuietly(require('path').join(PRIVATE_UPLOADS_DIR, 'ride-photos'), r.pickupPhoto.file);
+    const patch = c.customerId === user.id
+      ? { ...r, pickup: point(r.pickup), dropoff: point(r.dropoff), pickupPhoto: null, pickupMoves: [], track: null, live: null, startLocation: null, guest: r.guest ? { name: 'Removed', phone: null } : r.guest }
+      : { ...r, track: null, live: null, startLocation: null };
+    try { await db.update('contracts', c.id, { ride: patch }); } catch (e) { /* skip */ }
+  }
+  for (const sg of (await safeAll('placeSuggestions')).filter(x => (x.pins || []).some(p => p.userId === user.id))) {
+    const pins = sg.pins.filter(p => p.userId !== user.id);
+    try { await db.update('placeSuggestions', sg.id, { pins, riders: new Set(pins.map(p => p.userId)).size }); } catch (e) { /* skip */ }
+  }
+  for (const pl of (await safeAll('places')).filter(x => (x.riderPins || []).some(p => p.userId === user.id))) {
+    try { await db.update('places', pl.id, { riderPins: pl.riderPins.filter(p => p.userId !== user.id) }); } catch (e) { /* skip */ }
+  }
+  for (const t of (await safeAll('sharedTrips')).filter(t => t.driverId === user.id)) { try { await db.update('sharedTrips', t.id, { status: 'closed', to: { address: 'Removed', latitude: null, longitude: null } }); } catch (e) { /* skip */ } }
+  { const ph = String(user.phone || '').replace(/[^\d+]/g, ''); // v205: messages still waiting to be re-sent to them
+    for (const m of (await safeAll('messageOutbox')).filter(m => m.to && (m.to === user.email || (ph && String(m.to).replace(/[^\d+]/g, '').endsWith(ph.replace(/^\+/, '')))))) { try { await db.remove('messageOutbox', m.id); } catch (e) { /* skip */ } } }
+  // v206: reviews of goods, stays and Market orders keep a copy of the writer's name ("Mary K.").
+  // The review and its stars stay, as with every other review; the name goes.
+  for (const [coll, idKey, nameKey] of [['goodReviews', 'userId', 'authorName'], ['rentalReviews', 'guestId', 'guestName'], ['marketReviews', 'buyerId', 'buyerName']]) {
+    for (const r of (await safeAll(coll)).filter(r => r[idKey] === user.id)) { try { await db.update(coll, r.id, { [nameKey]: 'Former customer' }); } catch (e) { /* skip */ } }
+  }
+  // Sign-in codes and lock-outs that are still waiting.
+  for (const coll of ['passwordResets', 'pendingLogins', 'phoneVerifications', 'loginLockouts']) {
+    for (const r of (await safeAll(coll)).filter(r => r.userId === user.id || (user.email && r.email === user.email))) { try { await db.remove(coll, r.id); } catch (e) { /* skip */ } }
+  }
+  for (const coll of ['carts', 'savedGoods']) {
+    for (const r of (await safeAll(coll)).filter(r => r.userId === user.id)) { try { await db.remove(coll, r.id); } catch (e) { /* skip */ } }
   }
   // The profile itself: every personal field blanked. The id stays, so
   // bookings, payments, reviews and disputes still point at "a closed account".

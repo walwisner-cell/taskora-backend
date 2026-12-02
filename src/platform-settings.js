@@ -68,6 +68,8 @@ const DEFAULTS = {
   rideMaxKm: 40,          // longest trip a rider can request
   rideSearchKm: 15,       // how far from the pickup a driver can be and still be offered
   rideAnswerMinutes: 5,   // how long a driver has to answer a ride request
+  smsAlertsEnabled: true,  // v204: urgent updates also by text message, when Twilio is set up
+  ridePayMinutes: 5,      // v201: once the fare is agreed, how long the rider has to pay before the driver is freed
   rideCommissionPercent: 5, // taken from the driver at payout on ride earnings, instead of the plan rate (never higher than the plan rate)
   rideDocRules: [], // v114: which papers a ride driver must upload, by country and vehicle: [{country:'Liberia'|'*', vehicle:'motorbike'|'*', docs:['licence',...]}]. Empty = the standard list.
   rideRequireInsurance: true, // drivers must upload insurance or a road permit before approval

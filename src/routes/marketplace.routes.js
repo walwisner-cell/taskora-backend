@@ -207,7 +207,7 @@ function validateJobPhotoUrls(photoUrls) {
   if (photoUrls.length > MAX_JOB_PHOTOS_PER_POST) return null;
   const cleaned = [];
   for (const url of photoUrls) {
-    if (typeof url !== 'string' || !/^\/uploads\/jobphoto_[\w-]+\.(jpe?g|png|webp|gif)$/i.test(url)) return null;
+    if (typeof url !== 'string' || !/^\/uploads\/jobphoto_[\w-]+\.(jpe?g|png|webp|gif|mp4|mov|webm)$/i.test(url)) return null; // v206: the upload takes short videos too (MP4, MOV, WEBM), and the job must accept them
     cleaned.push(url);
   }
   return cleaned;
@@ -995,7 +995,10 @@ router.get('/providers', async (req, res) => {
     });
   }
 
-  res.json({ providers: finalProviders, locationScope, suggestedCountry });
+  // v204: the closest (or best) PROVIDERS_MAX at most, with the full count. A public list returning
+  // every pro in a country at once was slow on phones and an open door to copying the whole directory.
+  const PROVIDERS_MAX = 150;
+  res.json({ providers: finalProviders.slice(0, PROVIDERS_MAX), total: finalProviders.length, locationScope, suggestedCountry });
 });
 
 // GET /api/providers/:id  (profile page: includes reviews and portfolio photos)
@@ -2356,7 +2359,8 @@ async function handleRespondOffer(req, res) {
     return res.status(400).json({ error: `This booking is already ${contract.status} and can't be responded to again` });
   }
   // v168: a driver can't take a second ride while one is under way.
-  if (decision === 'accept' && contract.ride && await db.find('contracts', c => c.id !== contract.id && c.providerId === contract.providerId && c.ride && c.status === 'active')) {
+  // v202: on a shared trip, the other seats being under way is the point (every one of them a shared seat)
+  if (decision === 'accept' && contract.ride && await db.find('contracts', c => c.id !== contract.id && c.providerId === contract.providerId && c.ride && c.status === 'active' && !(contract.ride.shared && c.ride.shared))) {
     return res.status(409).json({ code: 'RIDE_BUSY', error: 'Finish the ride you are on before accepting another.' });
   }
 
@@ -2459,7 +2463,9 @@ async function acceptAndStart(contract, acceptingProvider, { isDirectBooking, is
     const customerNow = await db.find('users', u => u.id === contract.customerId);
     const opts = await require('../customer-payments').optionsFor(customerNow && customerNow.country);
     if (opts.protectedMode === 'simulated' || opts.protectedMode === 'card') {
-      const due = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      // v201: a ride can't hold the driver for a day: the rider has a few minutes to pay (ridePayMinutes)
+      const payMin = contract.ride ? (Number(await require('../platform-settings').getSetting('ridePayMinutes')) || 5) : null;
+      const due = new Date(Date.now() + (payMin ? payMin * 60 * 1000 : 24 * 60 * 60 * 1000)).toISOString();
       const waiting = await db.update('contracts', contract.id, { status: 'awaiting_payment', statusAfterPayment: 'active', paymentDueAt: due, waitingOn: null, agreedBy: 'provider', agreedAt: new Date().toISOString() });
       await settleJobAfterAgreement(waiting);
       const total = Math.round(((contract.amount || 0) + (contract.serviceFee || 0)) * 100) / 100;

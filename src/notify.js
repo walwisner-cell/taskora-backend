@@ -52,6 +52,10 @@ async function notify(userId, icon, text, category = null, linkTo = null) {
   // v158: booking updates, payout alerts and account notices also go by email
   // when the person isn't in the app (src/email-notify.js). In the background.
   require('./email-notify').maybeEmail(userId, text, category, linkTo).catch(() => {});
+  // v204: and time-critical ones as a text message, in real time (src/sms-notify.js)
+  require('./sms-notify').maybeSms(userId, text, category, linkTo).catch(() => {});
+  // v205: a ride booked for someone else: the person riding is texted the driver, plate and PIN (src/ride-guest-sms.js)
+  if (linkTo && linkTo.section === 'rides') setTimeout(() => { require('./ride-guest-sms').followRides(userId).catch(() => {}); }, 300);
 }
 
 module.exports = { notify };

@@ -68,13 +68,21 @@ async function sendByMomo(p, admin) {
   // MTN wants the number in international form (231…), however it was typed.
   const read = mm.readNumber(String(msisdn), route.country);
   if (read.error) return { error: `The wallet number on this payout doesn't look right (${read.error}) Ask the pro to check it in their payout details.` };
-  const r = await lm.requestMobileMoneyDisbursement(read.msisdn, p.amount, p.id, rate || null);
+  // v206: the payout is marked "sending", with its MTN reference, BEFORE MTN is asked. Before, if MTN took
+  // the money order but its answer was lost (a timeout, a dropped connection), the payout stayed "waiting
+  // to be sent" and could be sent a second time: the pro paid twice. Now it can't be sent again until MTN
+  // says it never received it (checked every few minutes).
+  const ref = require('crypto').randomUUID();
+  const claimed = await db.update('payouts', p.id, { status: 'sending', momoRef: ref, momoSentAt: new Date().toISOString(), sentBy: admin.id, problem: null });
+  if (!claimed) return { error: 'This payout changed. Reload and try again.' };
+  let r;
+  try { r = await lm.requestMobileMoneyDisbursement(read.msisdn, p.amount, p.id, rate || null, ref); } catch (e) { r = { success: true, uncertain: true, referenceId: ref, message: e.message }; }
   if (!r.success) {
-    await db.update('payouts', p.id, { problem: { reason: `${route.name} didn't accept it: ${r.message}`, at: new Date().toISOString(), by: admin.id } });
+    await db.update('payouts', p.id, { status: 'processing', momoRef: null, momoSentAt: null, problem: { reason: `${route.name} didn't accept it: ${r.message}`, at: new Date().toISOString(), by: admin.id } });
     return { error: `${route.name} didn't accept the payout: ${r.message}` };
   }
-  await db.update('payouts', p.id, { status: 'sending', momoRef: r.referenceId, momoSentAt: new Date().toISOString(), momoAmountLocal: r.amountLrd, sentBy: admin.id, problem: null });
-  return { ok: true, status: 'sending' };
+  await db.update('payouts', p.id, { momoAmountLocal: r.amountLrd || null, ...(r.uncertain ? { problem: { reason: `No answer from ${route.name} yet. Don't send it again: Trothen checks whether it arrived and puts it back if it didn't.`, at: new Date().toISOString(), by: admin.id } } : {}) });
+  return { ok: true, status: 'sending', uncertain: !!r.uncertain };
 }
 
 // Every few minutes: payouts sent through MTN, did they go through?
@@ -92,6 +100,9 @@ async function sweepSending() {
         await db.update('payouts', p.id, { status: 'paid', paidAt: new Date().toISOString(), paidVia: 'mtn_momo', paidReference: ref });
         await notify(p.providerId, '✅', `Your payout of ${money(p.amount)}${local(p)} was sent to ${p.destination || 'your MTN Mobile Money'}. MTN reference: ${ref}.`, 'payoutAlerts', { section: 'earnings' });
         done++;
+      } else if (status === 'NOT_FOUND' && Date.now() - Date.parse(p.momoSentAt || 0) > 15 * 60 * 1000) {
+        // v206: MTN never received it (the request was lost on the way): safe to send again
+        await db.update('payouts', p.id, { status: 'processing', momoRef: null, problem: { reason: 'MTN MoMo never received this payout (no answer when it was sent). It can be sent again.', at: new Date().toISOString(), by: 'system' } });
       } else if (status === 'FAILED' || status === 'REJECTED' || status === 'TIMEOUT') {
         const reason = (st && (st.reason || (st.reason && st.reason.message))) || status.toLowerCase();
         await db.update('payouts', p.id, { status: 'processing', momoRef: null, problem: { reason: `MTN MoMo: ${typeof reason === 'string' ? reason : JSON.stringify(reason)}`, at: new Date().toISOString() } });

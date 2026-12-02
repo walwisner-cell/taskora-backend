@@ -508,115 +508,9 @@ let featuredCarouselItems = [];
 
 let featuredCarouselRequestId = 0;
 
-async function loadFeaturedCarousel() {
-  const section = document.getElementById('featured-carousel-section');
-  if (!section) return;
-  if (featuredCarouselInterval) { clearInterval(featuredCarouselInterval); featuredCarouselInterval = null; }
+/* v206: an older loadFeaturedCarousel() stood here; the one later in this file is the one that runs */
 
-  // A real race exists here: this gets called once during initial page
-  // load (before we know who's logged in) and again right after session
-  // restore completes (once we do). Normal network timing means the
-  // first, anonymous call can genuinely resolve AFTER the second,
-  // correct one — silently overwriting a real, personalized result with
-  // a stale, anonymous one. This version guard makes sure only the
-  // most-recently-started call is ever allowed to actually render.
-  const requestId = ++featuredCarouselRequestId;
-
-  let providers = [];
-  let featuredScope = 'mixed';
-  let liveAd = null;
-  if (BACKEND_AVAILABLE) {
-    try {
-      const country = (AUTH.user && AUTH.user.country) || '';
-      const params = country ? `?country=${encodeURIComponent(country)}` : '';
-      const data = await apiFetch('GET', `/providers/featured${params}`);
-      providers = data.providers || [];
-      featuredScope = data.scope || 'mixed';
-    } catch (e) { console.warn('Could not load featured providers', e); }
-    try {
-      // Same "what city is this visitor in" logic used for search — signed
-      // in, we know their real city; otherwise, whatever they've typed into
-      // the location search box, if anything.
-      const locationInput = document.getElementById('search-location-input');
-      const visitorCity = (AUTH.user && AUTH.user.city) || (locationInput && locationInput.value.trim()) || '';
-      const params = visitorCity ? `?city=${encodeURIComponent(visitorCity)}` : '';
-      const adData = await apiFetch('GET', `/live-ads${params}`);
-      liveAd = adData.ad || null;
-    } catch (e) { console.warn('Could not load live ad', e); }
-  }
-
-  // A newer call already started (and possibly already finished) while
-  // this one was in flight — this result is stale, discard it rather
-  // than let it clobber the correct, more current one.
-  if (requestId !== featuredCarouselRequestId) return;
-
-  // The ad slot — a real live ad, or the "Advertise Here" invitation
-  // pitch — exists to attract advertisers on its own merits, regardless
-  // of how many Pro-tier providers happen to be featured alongside it.
-  // Previously this whole section only rendered if there were also
-  // featured providers to show, which meant it silently vanished
-  // entirely the moment there were zero Pro-tier providers — exactly
-  // what a brand-new site looks like before anyone's earned that tier.
-  // The ad slot itself is now always shown; providers are added in
-  // alongside it only when there actually are any.
-  featuredCarouselItems = [{ type: 'ad', data: liveAd }, ...providers.map(p => ({ type: 'provider', data: p }))];
-  featuredCarouselIndex = 0;
-
-  section.style.display = 'block';
-  section.innerHTML = `
-    <div class="featured-carousel">
-      <div class="featured-carousel-inner">
-        <div class="featured-carousel-label">Featured pros</div>
-        <div class="featured-carousel-track" id="featured-carousel-track"></div>
-        <div class="featured-carousel-dots" id="featured-carousel-dots"></div>
-      </div>
-    </div>`;
-  renderFeaturedCarouselSlides();
-  featuredCarouselInterval = setInterval(() => advanceFeaturedCarousel(1), 4500);
-}
-
-function renderFeaturedCarouselSlides() {
-  const track = document.getElementById('featured-carousel-track');
-  const dots = document.getElementById('featured-carousel-dots');
-  if (!track || !dots) return;
-  track.innerHTML = featuredCarouselItems.map((item, i) => {
-    if (item.type === 'ad') {
-      const ad = item.data;
-      if (ad) {
-        // A real, currently-live paid ad — approved and priced by either a
-        // regional admin (for their city) or a super admin (platform-wide).
-        return `<div class="featured-slide featured-slide-ad ${i === featuredCarouselIndex ? 'active' : ''}">
-          <div class="featured-slide-avatar" style="background:rgba(255,255,255,.15);">✦</div>
-          <div class="featured-slide-body">
-            <div class="featured-slide-name">${escapeHtml(ad.displayHeadline)}</div>
-            <div class="featured-slide-sub">${escapeHtml(ad.displaySubtext)}</div>
-          </div>
-          ${ad.displayLink ? `<button class="btn-sm" style="background:#fff;color:var(--navy);flex-shrink:0;" data-ad-link="${escapeHtml(ad.displayLink)}" onclick="openAdLink(this)">Learn More</button>` : ''}
-        </div>`;
-      }
-      // No ad is currently live for this visitor — show the pitch slide
-      // that gets a business to actually submit one.
-      return `<div class="featured-slide featured-slide-ad ${i === featuredCarouselIndex ? 'active' : ''}">
-        <div class="featured-slide-avatar" style="background:rgba(255,255,255,.15);">✦</div>
-        <div class="featured-slide-body">
-          <div class="featured-slide-name">Your business could be here</div>
-          <div class="featured-slide-sub">Reach customers browsing Trothen right now</div>
-        </div>
-        <button class="btn-sm" style="background:#fff;color:var(--navy);flex-shrink:0;" onclick="openAdvertiseForm()">Advertise Here</button>
-      </div>`;
-    }
-    const p = item.data;
-    return `<div class="featured-slide ${i === featuredCarouselIndex ? 'active' : ''}">
-      <div class="featured-slide-avatar" ${p.profilePhotoUrl ? '' : `style="background:${p.color}"`}>${p.profilePhotoUrl ? `<img src="${encodeURI(p.profilePhotoUrl)}" alt="${escapeHtml(p.name)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">` : p.initials}</div>
-      <div class="featured-slide-body">
-        <div class="featured-slide-name">${escapeHtml(p.name)} <span class="badge ${p.plan === 'superpro' ? 'badge-warn' : 'badge-success'}" style="font-size:9.5px;">${p.plan === 'superpro' ? 'SUPER PRO' : 'PRO'}</span></div>
-        <div class="featured-slide-sub">${escapeHtml(p.role)} · ${escapeHtml(p.city)} · ★ ${p.rating ? Number(p.rating).toFixed(1) : 'New'}</div>
-      </div>
-      <button class="btn-sm btn-sm-primary featured-slide-cta" onclick="viewProviderProfile('${p.id}')">View</button>
-    </div>`;
-  }).join('');
-  dots.innerHTML = featuredCarouselItems.map((_, i) => `<div class="featured-carousel-dot ${i === featuredCarouselIndex ? 'active' : ''}" onclick="goToFeaturedSlide(${i})"></div>`).join('');
-}
+/* v206: an older renderFeaturedCarouselSlides() stood here; the one later in this file is the one that runs */
 
 function advanceFeaturedCarousel(delta) {
   if (!featuredCarouselItems.length) return;
@@ -624,14 +518,7 @@ function advanceFeaturedCarousel(delta) {
   renderFeaturedCarouselSlides();
 }
 
-function goToFeaturedSlide(i) {
-  featuredCarouselIndex = i;
-  renderFeaturedCarouselSlides();
-  // Manual interaction resets the auto-advance timer so it doesn't jump
-  // again right after someone just clicked.
-  if (featuredCarouselInterval) clearInterval(featuredCarouselInterval);
-  featuredCarouselInterval = setInterval(() => advanceFeaturedCarousel(1), 4500);
-}
+/* v206: an older goToFeaturedSlide() stood here; the one later in this file is the one that runs */
 
 let currentPro = null;
 let currentCurrencyInfo = null;
@@ -981,20 +868,83 @@ function locationPickerHTML(prefix) {
     <input class="form-input" type="text" id="${prefix}-landmark" maxlength="200" placeholder="${escapeHtml(tr('e.g. Blue gate behind the Total station, ELWA Junction'))}"/>
   </div>`;
 }
+// v201: Walter: "can this be more clear so users don't get confused if they want to remove and choose a
+// different address. can a map also show". The pinned place now reads top to bottom, as in ride and
+// delivery apps: what was pinned (the address in words), a small map with the pin (and, when the phone
+// only knows roughly where it is, the circle it could be in), then three plain buttons: "Change address"
+// (clears it and puts you back in the search box), "Move the pin" (the map) and "Remove".
+const PIN_MAPS = {};
+function pinWords(prefix) {
+  if (prefix === 'ridefrom') return { title: 'Pick-up place', who: 'your driver' };
+  if (prefix === 'rideto') return { title: 'Destination', who: 'your driver' };
+  if (prefix === 'sharedto') return { title: 'Heading to', who: 'riders' }; // v202: a driver's shared trip
+  return { title: 'Your location', who: 'whoever comes to you' };
+}
 function renderJobPin(prefix) {
   const el = document.getElementById(prefix + '-pin-status');
   if (!el) return;
   const pin = JOB_PIN[prefix];
+  if (PIN_MAPS[prefix]) { try { PIN_MAPS[prefix].remove(); } catch (e) {} delete PIN_MAPS[prefix]; }
   if (!pin) { el.innerHTML = ''; return; }
   const rough = pin.accuracyM != null && pin.accuracyM > 150;
-  el.innerHTML = `<div style="padding:9px 11px;border-radius:8px;border:1px solid ${rough ? '#E9D6A8' : '#BFE3D2'};background:${rough ? '#FBF3E4' : '#EEF8F3'};">
-    <strong>${escapeHtml(tr(rough ? 'Rough location pinned' : 'Location pinned'))}</strong>${(typeof PIN_REFINING !== 'undefined' && PIN_REFINING[prefix]) ? ` <span style="color:var(--slate);font-size:12.5px;">· ${escapeHtml(tr('getting more exact…'))}</span>` : ''}${pin.accuracyM != null ? ' · ' + describeAccuracy(pin.accuracyM) : (pin.source === 'map' ? ' · ' + escapeHtml(tr('chosen on the map')) : '')}
-    <div style="margin-top:3px;">Plus Code: <strong>${plusCodeFor(pin.latitude, pin.longitude)}</strong> · <a href="https://www.google.com/maps/search/?api=1&query=${pin.latitude},${pin.longitude}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);text-decoration:underline;">${escapeHtml(tr('Check it on the map'))}</a></div>
-    ${placeLineHTML(pin)}
-    ${pin.accuracyM != null && pin.accuracyM > 2000 ? '<div style="margin-top:4px;"><strong>' + escapeHtml(tr('This is only a guess, and may be far from where you are.')) + '</strong> ' + escapeHtml(tr('Computers without GPS guess their location from the internet connection. Choose the spot on the map instead, or use your phone.')) + '</div>'
-      : rough ? '<div style="margin-top:4px;">' + escapeHtml(tr('That is not exact. Step outside and pin again, or add a clear landmark below so your pro can find you.')) + '</div>' : ''}
-    <button type="button" style="margin-top:4px;background:none;border:none;padding:0;color:var(--teal);font-size:13px;text-decoration:underline;cursor:pointer;" onclick="openMapPicker('${prefix}')">${escapeHtml(tr('Adjust on the map'))}</button> · <button type="button" style="margin-top:4px;background:none;border:none;padding:0;color:var(--teal);font-size:13px;text-decoration:underline;cursor:pointer;" onclick="JOB_PIN['${prefix}']=null;renderJobPin('${prefix}')">${escapeHtml(tr('Remove pin'))}</button>
+  const guess = pin.accuracyM != null && pin.accuracyM > 2000;
+  const w = pinWords(prefix);
+  const refining = typeof PIN_REFINING !== 'undefined' && PIN_REFINING[prefix];
+  const btn = 'display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;';
+  el.innerHTML = `<div class="pin-card" style="margin-top:8px;border-radius:12px;border:1px solid ${rough ? '#E9D6A8' : '#BFE3D2'};background:${rough ? '#FBF3E4' : '#EEF8F3'};overflow:hidden;">
+    <div style="padding:10px 12px 8px;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span aria-hidden="true">📍</span><strong>${escapeHtml(tr(w.title))}</strong>
+        <span style="font-size:12.5px;font-weight:600;padding:1px 8px;border-radius:999px;background:${rough ? '#F3E2B8' : '#D3EFE2'};color:${rough ? '#7A5A00' : '#1F6B49'};">${escapeHtml(tr(refining ? 'getting more exact…' : rough ? 'Rough' : 'Exact'))}</span></div>
+      ${placeLineHTML(pin) ? placeLineHTML(pin).replace('font-size:13px;margin-top:2px;', 'font-size:15px;margin-top:4px;font-weight:600;color:var(--navy);') : ''}
+    </div>
+    <div id="${prefix}-pin-map" role="img" aria-label="${escapeHtml(tr('Map of the pinned place'))}" style="height:150px;background:#E6EBF0;cursor:pointer;" onclick="openMapPicker('${prefix}')" title="${escapeHtml(tr('Move the pin'))}"></div>
+    <div style="padding:8px 12px 12px;">
+      <div style="font-size:13px;color:var(--slate);">${pin.accuracyM != null ? escapeHtml(describeAccuracy(pin.accuracyM)) + ' · ' : ''}Plus Code <strong>${plusCodeFor(pin.latitude, pin.longitude)}</strong> · <a href="https://www.google.com/maps/search/?api=1&query=${pin.latitude},${pin.longitude}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);">${escapeHtml(tr('Open in Google Maps'))}</a></div>
+      ${guess ? '<div style="margin-top:6px;font-size:13.5px;"><strong>' + escapeHtml(tr('This is only a guess, and may be far from where you are.')) + '</strong> ' + escapeHtml(tr('Computers without GPS guess their location from the internet connection. Choose the spot on the map instead, or use your phone.')) + '</div>'
+        : rough ? '<div style="margin-top:6px;font-size:13.5px;">' + escapeHtml(trf ? trf('The pin may be up to {m} m off. Move it to the exact spot, or add a landmark, so {who} can find you.', { m: Math.round(pin.accuracyM), who: tr(w.who) }) : tr('That is not exact.')) + '</div>' : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        <button type="button" style="${btn}background:var(--navy);color:#fff;border:0;" onclick="changeJobPin('${prefix}')">${escapeHtml(tr('Change address'))}</button>
+        <button type="button" style="${btn}background:#fff;color:var(--navy);border:1.5px solid #C9D3DE;" onclick="openMapPicker('${prefix}')">${escapeHtml(tr('Move the pin'))}</button>
+        <button type="button" style="${btn}background:#fff;color:#A23A22;border:1.5px solid #E5C3BA;" onclick="removeJobPin('${prefix}')" aria-label="${escapeHtml(tr('Remove this place'))}">${escapeHtml(tr('Remove'))}</button>
+      </div>
+    </div>
   </div>`;
+  drawPinMap(prefix, pin);
+}
+async function drawPinMap(prefix, pin) {
+  const box = document.getElementById(prefix + '-pin-map');
+  if (!box || typeof loadLeaflet !== 'function') return;
+  const ok = await loadLeaflet(); if (!ok || !window.L) return;
+  if (!document.getElementById(prefix + '-pin-map') || JOB_PIN[prefix] !== pin) return; // changed meanwhile
+  try {
+    const map = L.map(box, { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false, attributionControl: true, trothenQuiet: true, noTrothenControls: true });
+    PIN_MAPS[prefix] = map;
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap', trothenQuiet: true }).addTo(map);
+    const ll = [pin.latitude, pin.longitude];
+    const rough = pin.accuracyM != null && pin.accuracyM > 30;
+    if (rough) L.circle(ll, { radius: Math.min(pin.accuracyM, 3000), color: '#1A73E8', weight: 1, fillColor: '#1A73E8', fillOpacity: 0.12 }).addTo(map);
+    L.circleMarker(ll, { radius: 9, color: '#fff', weight: 3, fillColor: prefix === 'rideto' ? '#12161F' : '#1A73E8', fillOpacity: 1 }).addTo(map);
+    if (rough) map.fitBounds(L.latLng(ll).toBounds(Math.min(pin.accuracyM, 3000) * 2.4)); else map.setView(ll, 16);
+    map.on('click', () => openMapPicker(prefix));
+  } catch (e) { /* the map is a help, not a must */ }
+}
+function removeJobPin(prefix) {
+  JOB_PIN[prefix] = null; renderJobPin(prefix);
+  const q = document.getElementById(prefix + '-q'); if (q) q.value = '';
+  if (typeof showToast === 'function') showToast(tr('Place removed'));
+}
+// Change address: forget this one and go back to where a place is chosen (the search box on Rides,
+// otherwise the "Use my location" button and the typed-location box)
+function changeJobPin(prefix) {
+  if (typeof window.ridesFixPin === 'function' && document.getElementById(prefix + '-q')) {
+    const q = document.getElementById(prefix + '-q'); q.value = '';
+    window.ridesFixPin(prefix);
+    return;
+  }
+  JOB_PIN[prefix] = null; renderJobPin(prefix);
+  const d = document.querySelector(`#${prefix}-typed-loc`); const det = d && d.closest('details'); if (det) det.open = true;
+  const target = d || document.getElementById(prefix + '-pin-btn');
+  if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => target.focus(), 300); }
 }
 // v166: Walter: "when pinning location it takes very long". It waited for a
 // very exact fix (30 m) for up to 25 seconds before showing anything. Now it
@@ -2674,14 +2624,7 @@ async function refreshNotifications() {
   } catch (e) { CURRENT_NOTIFICATIONS = FALLBACK_NOTIFICATIONS; }
 }
 
-function notifPanelInnerHTML() {
-  return `
-    <div class="notif-panel-head" style="display:flex;justify-content:space-between;align-items:center;">
-      <span>Notifications</span>
-      ${CURRENT_NOTIFICATIONS.length ? `<a onclick="clearAllNotifications()" style="font-size:13px;font-weight:600;color:var(--teal);cursor:pointer;">Clear all</a>` : ''}
-    </div>
-    ${CURRENT_NOTIFICATIONS.length ? CURRENT_NOTIFICATIONS.map(n => `<div class="notif-item ${n.linkTo ? 'notif-clickable' : ''}" ${n.linkTo ? `onclick='navigateFromNotification(${JSON.stringify(n.linkTo)})'` : ''}><span class="notif-item-icon">${n.icon}</span><div><div class="notif-item-text">${escapeHtml(n.text)}</div><div class="notif-item-time">${escapeHtml(timeAgo(n.createdAt))}</div></div>${n.linkTo ? '<span class="notif-item-arrow">→</span>' : ''}<button class="notif-dismiss-btn" onclick="event.stopPropagation();dismissNotification('${n.id}')" title="Dismiss">✕</button></div>`).join('') : '<div style="padding:16px;color:var(--slate);font-size:13.5px;text-align:center;">No notifications yet.</div>'}`;
-}
+/* v206: an older notifPanelInnerHTML() stood here; the one later in this file is the one that runs */
 
 // The real fix for notifications that never went away — previously
 // there was no way to actually remove one at all, only a "read" flag
@@ -5219,44 +5162,7 @@ async function uploadDisputeEvidence(disputeId) {
 // Careers. Previously this just opened a mailto: link, which does nothing
 // on a device with no default mail client configured and leaves no record
 // anywhere on the platform.
-async function openSelfServeAdConfirm() {
-  if (BACKEND_AVAILABLE) {
-    try {
-      const { ad } = await apiFetch('GET', '/my-ad-status');
-      if (ad) {
-        const modalHtml = `
-          <div class="modal-overlay open" id="selfserve-status-overlay" onclick="if(event.target===this)this.remove()">
-            <div class="modal" style="max-width:440px;text-align:center;">
-              <div class="modal-body" style="padding-top:28px;">
-                <div style="font-size:36px;margin-bottom:12px;">${ad.isLive ? '✅' : '⏳'}</div>
-                <h3 style="margin-bottom:10px;">${ad.isLive ? 'Your ad is live' : 'Your ad is pending review'}</h3>
-                <p style="color:var(--slate);font-size:14px;margin-bottom:6px;">"${escapeHtml(ad.displayHeadline)}"${ad.targetCity ? ` · Showing in ${escapeHtml(ad.targetCity)}` : ' · Platform-wide'}</p>
-                <p style="color:var(--slate);font-size:14px;">${ad.isLive ? 'Contact support if you\'d like to take it down or make changes.' : 'Reviews are usually completed quickly.'}</p>
-                <button class="btn-sm btn-sm-outline" style="margin-top:16px;" onclick="document.getElementById('selfserve-status-overlay').remove()">Close</button>
-              </div>
-            </div>
-          </div>`;
-        document.body.insertAdjacentHTML('beforeend', modalHtml);
-        return;
-      }
-    } catch (e) { console.warn('Could not check existing ad status', e); }
-  }
-  const modalHtml = `
-    <div class="modal-overlay open" id="selfserve-confirm-overlay" onclick="if(event.target===this)this.remove()">
-      <div class="modal" style="max-width:440px;text-align:center;">
-        <div class="modal-body" style="padding-top:28px;">
-          <div style="font-size:36px;margin-bottom:12px;">📣</div>
-          <h3 style="margin-bottom:10px;">Advertise your own profile?</h3>
-          <p style="color:var(--slate);font-size:14px;margin-bottom:20px;">You are signed in as a provider. Would you like to promote your own Trothen profile as a featured listing instead of submitting a request for another business?</p>
-          <div style="display:flex;gap:10px;justify-content:center;">
-            <button class="btn-sm btn-sm-outline" onclick="document.getElementById('selfserve-confirm-overlay').remove()">No, never mind</button>
-            <button class="confirm-btn" style="width:auto;padding:10px 20px;" onclick="document.getElementById('selfserve-confirm-overlay').remove();openSelfServeAdForm()">Yes, continue</button>
-          </div>
-        </div>
-      </div>
-    </div>`;
-  document.body.insertAdjacentHTML('beforeend', modalHtml);
-}
+/* v206: an older openSelfServeAdConfirm() stood here; the one later in this file is the one that runs */
 
 async function openSelfServeAdForm() {
   const u = AUTH.user;
@@ -5681,7 +5587,8 @@ const CUSTOMER_SECTIONS = {
     <div class="panel" id="handbook-panel" style="display:none;"><div class="panel-title">Getting Started Guide</div><div style="font-size:13.5px;color:var(--slate);margin-bottom:10px;">A quick walkthrough of how Trothen works.</div><a class="btn-sm btn-sm-outline" id="handbook-download-link" href="#" target="_blank" rel="noopener noreferrer">📄 Download Guide</a></div>
     <div class="panel"><div class="panel-title">Notifications</div>
       ${notifToggleHTML('bookingUpdates', 'Booking updates', 'Status changes on your active bookings', true)}
-      ${notifToggleHTML('emailUpdates', 'Email me updates', 'Booking updates and payments by email too, when you are not in Trothen', true)}
+      ${notifToggleHTML('emailUpdates', 'Email me updates', 'Booking updates and payments by email too, the moment they happen', true)}
+      ${notifToggleHTML('smsUpdates', 'Text me urgent updates', 'Bookings, rides and payments by text message (SMS) too, the moment they happen. Useful when you have no data.', true)}
       ${notifToggleHTML('messages', 'Messages', 'New messages from pros', true)}
       ${notifToggleHTML('messageSound', 'Message sound alert', 'Play a sound when a new message arrives, so it doesn\'t come in silently', false)}
       ${pushToggleHTML()}
@@ -6944,7 +6851,8 @@ const PROVIDER_SECTIONS = {
     <div class="panel"><div class="panel-title">Notifications</div>
       ${notifToggleHTML('newMatches', 'New job matches', 'New jobs in your category', true)}
       ${notifToggleHTML('payoutAlerts', 'Payout alerts', 'When a payout is released', true)}
-      ${notifToggleHTML('emailUpdates', 'Email me updates', 'New job matches, bookings, booking changes and payouts by email too, when you are not in Trothen', true)}
+      ${notifToggleHTML('emailUpdates', 'Email me updates', 'New job matches, bookings, booking changes and payouts by email too, the moment they happen', true)}
+      ${notifToggleHTML('smsUpdates', 'Text me urgent updates', 'Bookings, rides, payments and payouts by text message (SMS) too, the moment they happen. Useful when you have no data.', true)}
       ${notifToggleHTML('messages', 'Messages', 'New messages from customers', true)}
       ${notifToggleHTML('messageSound', 'Message sound alert', 'Play a sound when a new message arrives, so it doesn\'t come in silently', false)}
       ${pushToggleHTML()}
@@ -9304,72 +9212,14 @@ function adInquiryStatusBadge(status) {
   return `<span class="badge ${cls}">${AD_INQUIRY_STATUS_LABELS[status] || status}</span>`;
 }
 
-function advertisingInquiriesTableHTML(list) {
-  if (!list.length) return `<div style="color:var(--slate);font-size:14px;padding:12px 0;">No advertising inquiries yet. They will appear here when someone submits the "Advertise Here" form.</div>`;
-  return `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Company</th><th>Contact</th><th>Email</th><th>Target</th><th>Message</th><th>Status</th><th>Live</th><th>Action</th></tr></thead><tbody>
-  ${list.map(i => `<tr>
-    <td style="white-space:nowrap;">${escapeHtml((i.createdAt || '').slice(0, 10))}</td>
-    <td style="font-weight:600;">${escapeHtml(i.companyName)}</td>
-    <td>${escapeHtml(i.contactName)}</td>
-    <td style="font-size:13px;color:var(--slate);">${escapeHtml(i.email)}</td>
-    <td>${i.targetCity ? escapeHtml(i.targetCity) : '<span style="color:var(--slate);">All Regions</span>'}</td>
-    <td style="max-width:220px;font-size:13.5px;word-break:break-word;overflow-wrap:break-word;">${escapeHtml(i.message)}</td>
-    <td>${adInquiryStatusBadge(i.status)}</td>
-    <td>${i.isLive ? `<span class="badge badge-success">Live · ${escapeHtml(i.price)} ${escapeHtml(i.currencyCode) || ''}</span>` : '<span class="badge badge-neutral">Not live</span>'}</td>
-    <td class="row-actions">
-      ${i.status !== 'contacted' ? `<button class="btn-sm btn-sm-outline" onclick="updateAdvertisingInquiryStatus('${i.id}', 'contacted')">Mark Contacted</button>` : ''}
-      ${i.status !== 'closed' ? `<button class="btn-sm btn-sm-outline" onclick="updateAdvertisingInquiryStatus('${i.id}', 'closed')">Close</button>` : `<button class="btn-sm btn-sm-outline" onclick="updateAdvertisingInquiryStatus('${i.id}', 'new')">Reopen</button>`}
-      ${i.isLive
-        ? `<button class="btn-sm btn-sm-outline" onclick="takeDownAd('${i.id}')">Take Down</button>`
-        : `<button class="btn-sm btn-sm-primary" data-ad-id="${i.id}" data-ad-company="${escapeHtml(i.companyName)}" data-ad-city="${escapeHtml(i.targetCity || '')}" onclick="openGoLiveForm(this.dataset.adId, this.dataset.adCompany, this.dataset.adCity || null)">Approve &amp; Go Live</button>`}
-    </td>
-  </tr>`).join('')}
-  </tbody></table></div>`;
-}
+/* v206: an older advertisingInquiriesTableHTML() stood here; the one later in this file is the one that runs */
 
 // The regional-autonomy piece made visible: turning an inquiry into an
 // actual paid, live homepage ad slot, with a real price set by whichever
 // admin owns that city (or a super admin, for platform-wide slots).
-function openGoLiveForm(id, companyName, targetCity) {
-  const modalHtml = `
-    <div class="modal-overlay open" id="golive-modal-overlay" onclick="if(event.target===this)document.getElementById('golive-modal-overlay').remove()">
-      <div class="modal">
-        <div class="modal-header">
-          <button class="modal-close" onclick="document.getElementById('golive-modal-overlay').remove()">✕</button>
-          <h3>Approve and Go Live: ${escapeHtml(companyName)}</h3>
-          <p>${targetCity ? `This will start showing on the homepage for visitors in ${escapeHtml(targetCity)}.` : 'This will start showing on the homepage for every visitor, platform-wide.'}</p>
-        </div>
-        <div class="modal-body">
-          <div class="form-group"><label class="form-label">Price</label><input class="form-input" type="number" min="0" step="0.01" id="golive-price" placeholder="e.g. 50"/></div>
-          <div class="form-group"><label class="form-label">Currency</label><input class="form-input" id="golive-currency" value="USD" placeholder="USD"/></div>
-          <div class="form-group"><label class="form-label">Headline shown on homepage</label><input class="form-input" id="golive-headline" value="${escapeHtml(companyName)}"/></div>
-          <div class="form-group"><label class="form-label">Subtext shown on homepage</label><input class="form-input" id="golive-subtext" placeholder="e.g. Your local hardware store, open 7 days"/></div>
-          <div class="form-group"><label class="form-label">Link <span style="color:var(--slate);font-weight:400;">(optional)</span></label><input class="form-input" id="golive-link" placeholder="https://..."/></div>
-        </div>
-        <div class="modal-footer">
-          <button class="confirm-btn" onclick="submitGoLive('${id}')">Go Live</button>
-        </div>
-      </div>
-    </div>`;
-  document.body.insertAdjacentHTML('beforeend', modalHtml);
-}
+/* v206: an older openGoLiveForm() stood here; the one later in this file is the one that runs */
 
-async function submitGoLive(id) {
-  const price = parseFloat(document.getElementById('golive-price').value);
-  const currencyCode = (document.getElementById('golive-currency').value.trim() || 'USD').toUpperCase();
-  const displayHeadline = document.getElementById('golive-headline').value.trim();
-  const displaySubtext = document.getElementById('golive-subtext').value.trim();
-  const displayLink = document.getElementById('golive-link').value.trim();
-  if (isNaN(price) || price < 0) return showToast('Enter a valid price');
-  if (!BACKEND_AVAILABLE) return showToast('Requires a live backend connection');
-  try {
-    await apiFetch('PATCH', `/admin/advertising-inquiries/${id}/live`, { isLive: true, price, currencyCode, displayHeadline, displaySubtext, displayLink });
-    showToast('Ad is now live on the homepage');
-    document.getElementById('golive-modal-overlay').remove();
-    await loadAdminData();
-    selectAdminSection('advertising');
-  } catch (e) { showToast(e.message || 'Could not go live'); }
-}
+/* v206: an older submitGoLive() stood here; the one later in this file is the one that runs */
 
 async function takeDownAd(id) {
   if (!BACKEND_AVAILABLE) return showToast('Requires a live backend connection');
@@ -12124,7 +11974,7 @@ async function searchOtherCountry(country) {
   document.getElementById('providers-sub').textContent = 'Searching…';
   try {
     const result = await apiFetch('GET', `/providers?country=${encodeURIComponent(country)}`);
-    document.getElementById('providers-sub').textContent = `${result.providers.length} pros found in ${country}`;
+    document.getElementById('providers-sub').textContent = `${result.total || result.providers.length} pros found in ${country}${(result.total || 0) > result.providers.length ? ` (the ${result.providers.length} nearest shown)` : ''}`;
     document.getElementById('providers-grid').innerHTML =
       `<div style="grid-column:1/-1;font-size:13.5px;color:var(--slate);margin-bottom:14px;">Showing pros in ${escapeHtml(country)}. These are suggestions, not results for your country.</div>` +
       providerCardsHTML(result.providers);
@@ -12170,7 +12020,7 @@ async function handleSearchClick() {
         : result.locationScope === 'country_empty'
         ? `<div style="grid-column:1/-1;font-size:13.5px;color:var(--navy);background:var(--offwhite);border:1px dashed var(--border);border-radius:8px;padding:12px 14px;margin-bottom:14px;">📍 No pros in ${country} yet for this search.${result.suggestedCountry ? ` <a onclick="searchOtherCountry('${result.suggestedCountry}')" style="cursor:pointer;font-weight:600;">Would you like to see pros in ${result.suggestedCountry} instead?</a> This is a suggestion only. Nothing is booked automatically.` : ''}</div>`
         : '';
-      document.getElementById('providers-sub').textContent = `${result.providers.length} pros found`;
+      document.getElementById('providers-sub').textContent = `${result.total || result.providers.length} pros found${(result.total || 0) > result.providers.length ? ` (the ${result.providers.length} nearest shown)` : ''}`;
       document.getElementById('providers-grid').innerHTML = scopeNote + (result.providers.length || !scopeNote ? providerCardsHTML(result.providers) : '');
       markResultsArrived();
       return;
@@ -13122,73 +12972,7 @@ function answerSupportQuestion(text) {
 // as repositioning, not a click, so it never accidentally opens the panel
 // mid-drag.
 let chatBubbleDragState = null;
-function initChatBubbleDrag() {
-  const bubble = document.getElementById('support-chat-bubble');
-  if (!bubble) return;
-
-  // Restore a previously-saved position, if any — clamped again here in
-  // case the window is smaller now than when it was saved (e.g. this is a
-  // smaller screen than last time), so it can never restore off-screen.
-  try {
-    const saved = JSON.parse(localStorage.getItem('trothen_chat_bubble_pos') || 'null');
-    if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
-      const size = bubble.offsetWidth || 60;
-      const clampedLeft = Math.min(Math.max(0, saved.left), window.innerWidth - size);
-      const clampedTop = Math.min(Math.max(0, saved.top), window.innerHeight - size);
-      applyBubblePosition(clampedLeft, clampedTop);
-    }
-  } catch (e) { /* ignore a corrupted saved value, just use the default position */ }
-
-  const startDrag = (clientX, clientY) => {
-    const rect = bubble.getBoundingClientRect();
-    chatBubbleDragState = { startX: clientX, startY: clientY, originLeft: rect.left, originTop: rect.top, moved: false };
-    bubble.classList.add('dragging');
-  };
-  const moveDrag = (clientX, clientY) => {
-    if (!chatBubbleDragState) return;
-    const dx = clientX - chatBubbleDragState.startX;
-    const dy = clientY - chatBubbleDragState.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) chatBubbleDragState.moved = true;
-    const size = bubble.offsetWidth;
-    const newLeft = Math.min(Math.max(0, chatBubbleDragState.originLeft + dx), window.innerWidth - size);
-    const newTop = Math.min(Math.max(0, chatBubbleDragState.originTop + dy), window.innerHeight - size);
-    applyBubblePosition(newLeft, newTop);
-  };
-  const endDrag = () => {
-    if (!chatBubbleDragState) return;
-    bubble.classList.remove('dragging');
-    if (chatBubbleDragState.moved) {
-      const rect = bubble.getBoundingClientRect();
-      localStorage.setItem('trothen_chat_bubble_pos', JSON.stringify({ left: rect.left, top: rect.top }));
-    }
-    // Leave chatBubbleDragState set through the click handler below so it
-    // can tell a drag from a click, then clear it right after.
-  };
-
-  bubble.addEventListener('mousedown', (e) => { startDrag(e.clientX, e.clientY); });
-  document.addEventListener('mousemove', (e) => { if (chatBubbleDragState) moveDrag(e.clientX, e.clientY); });
-  document.addEventListener('mouseup', endDrag);
-
-  bubble.addEventListener('touchstart', (e) => { const t = e.touches[0]; startDrag(t.clientX, t.clientY); }, { passive: true });
-  document.addEventListener('touchmove', (e) => { if (chatBubbleDragState) { const t = e.touches[0]; moveDrag(t.clientX, t.clientY); } }, { passive: true });
-  document.addEventListener('touchend', endDrag);
-  // Real bug fix: without this, a touch sequence the browser cancels
-  // instead of ending normally — a scroll gesture taking over, a system
-  // interruption, anything mobile browsers do fairly often — left
-  // chatBubbleDragState permanently set. A normal touchend is always
-  // followed by a click event, and it's actually handleChatBubbleClick
-  // (not endDrag itself, on purpose — see its comment) that clears the
-  // state afterward; a cancelled touch never generates that click, so
-  // reusing endDrag alone here wouldn't have been enough. The next
-  // unrelated touchmove ANYWHERE on the page (this listener is on
-  // document, not just the bubble) would then be read as still dragging
-  // the bubble, snapping it to wherever that unrelated touch happened to
-  // be. This is almost certainly what "moving anyhow" was.
-  document.addEventListener('touchcancel', () => {
-    endDrag();
-    chatBubbleDragState = null;
-  });
-}
+/* v206: an older initChatBubbleDrag() stood here; the one later in this file is the one that runs */
 
 function applyBubblePosition(left, top) {
   const bubble = document.getElementById('support-chat-bubble');
@@ -13238,14 +13022,7 @@ function initChatBubbleModalGuard() {
   updateVisibility();
 }
 
-function handleChatBubbleClick(event) {
-  // A real drag just happened — swallow this click rather than also
-  // toggling the chat open/closed.
-  const wasDrag = chatBubbleDragState && chatBubbleDragState.moved;
-  chatBubbleDragState = null;
-  if (wasDrag) return;
-  toggleSupportChat();
-}
+/* v206: an older handleChatBubbleClick() stood here; the one later in this file is the one that runs */
 
 function toggleSupportChat() {
   const panel = document.getElementById('support-chat-panel');
@@ -13380,11 +13157,7 @@ function sendSupportChatMessage() {
   });
 }
 
-async function askRealSupportChat(message) {
-  if (!BACKEND_AVAILABLE) throw new Error('offline');
-  const { answer } = await apiFetch('POST', '/support-chat/ask', { message, history: SUPPORT_CHAT_HISTORY.slice(-6) });
-  return answer;
-}
+/* v206: an older askRealSupportChat() stood here; the one later in this file is the one that runs */
 
 // The notice at the top of every page, built from what the server says is
 // actually connected right now (GET /api/system-status) instead of fixed
@@ -14862,14 +14635,7 @@ let MY_STORE = null;
 function myStoreShellHTML() {
   return `<div class="dash-header"><div><div class="dash-title">${escapeHtml(tr('My Store'))}</div><div class="dash-sub">${escapeHtml(tr('Optional. Sell goods to your customers alongside your work.'))}</div></div></div><div id="my-store-body"><div class="panel" style="color:var(--slate);">${escapeHtml(tr('Loading…'))}</div></div>`;
 }
-async function loadMyStore() {
-  const body = document.getElementById('my-store-body');
-  if (!body) return;
-  if (!BACKEND_AVAILABLE) { body.innerHTML = `<div class="panel">The store needs a live connection.</div>`; return; }
-  try { MY_STORE = await apiFetch('GET', '/store/mine'); }
-  catch (e) { body.innerHTML = `<div class="panel">${escapeHtml(e.message || 'Could not load your store')}</div>`; return; }
-  renderMyStore();
-}
+/* v206: an older loadMyStore() stood here; the one later in this file is the one that runs */
 function goodStatusBadge(g) {
   if (g.forSale === false) return `<span class="badge badge-neutral">${escapeHtml(tr('Not for sale (stock only)'))}</span>`;
   if (g.status === 'pending') return `<span class="badge badge-warn">${escapeHtml(tr('Waiting for a manager to check'))}</span>`;
@@ -14879,102 +14645,10 @@ function goodStatusBadge(g) {
   if (g.stock === 0) return `<span class="badge badge-neutral">${escapeHtml(tr('In your store · sold out'))}</span>`;
   return `<span class="badge badge-success">${escapeHtml(tr('In your store'))}</span>`;
 }
-function renderMyStore() {
-  const body = document.getElementById('my-store-body');
-  if (!body || !MY_STORE) return;
-  const s = MY_STORE.store, goods = MY_STORE.goods, set = MY_STORE.settings;
-  const forSale = goods.filter(g => g.forSale !== false);
-  const approved = forSale.filter(g => g.status === 'approved' && !g.hidden).length;
-  let state;
-  if (!set.enabled) state = `<span class="badge badge-neutral">${escapeHtml(tr('Stores are switched off by Trothen at the moment'))}</span>`;
-  else if (s && s.closedByAdmin) state = `<span class="badge badge-danger">${escapeHtml(tr('Closed by the Trothen team'))}</span> <span style="font-size:13.5px;">${escapeHtml(s.closedReason || '')}</span>`;
-  else if (MY_STORE.live) state = `<span class="badge badge-success">${escapeHtml(tr('Open: customers can see your store'))}</span>`;
-  else if (!s || !s.name) state = `<span class="badge badge-neutral">${escapeHtml(tr('Not set up yet'))}</span>`;
-  else if (!MY_STORE.verified) state = `<span class="badge badge-warn">${escapeHtml(tr('Your store will show once your ID is verified'))}</span>`;
-  else if (!s.open) state = `<span class="badge badge-neutral">${escapeHtml(tr('Closed: switch it on below when you are ready'))}</span>`;
-  else if (!approved) state = `<span class="badge badge-warn">${escapeHtml(tr('Not showing yet: it needs at least one approved good'))}</span>`;
-  else state = '';
-  body.innerHTML = `
-    <div class="panel">
-      <div class="panel-title">${escapeHtml(tr('Your store'))}</div>
-      <div style="margin-bottom:12px;">${state}</div>
-      <div class="form-group"><label class="form-label" for="ms-name">${escapeHtml(tr('Store name'))}</label><input class="form-input" id="ms-name" maxlength="60" value="${escapeHtml((s && s.name) || '')}" placeholder="${escapeHtml(tr('e.g. Fatu Beauty Shelf'))}"/></div>
-      <div class="form-group"><label class="form-label" for="ms-desc">${escapeHtml(tr('What you sell'))} <small style="font-weight:400;color:var(--slate);">${escapeHtml(tr('optional'))}</small></label><input class="form-input" id="ms-desc" maxlength="300" value="${escapeHtml((s && s.description) || '')}" placeholder="${escapeHtml(tr('e.g. Hair, wave and hair care'))}"/></div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:14px;cursor:pointer;"><input type="checkbox" id="ms-open" ${s && s.open ? 'checked' : ''} ${s && s.closedByAdmin ? 'disabled' : ''}/> ${escapeHtml(tr('My store is open'))}</label>
-      ${MY_STORE.rules && !MY_STORE.rules.agreed ? `
-      <div style="border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:14px;background:var(--offwhite);">
-        <div style="font-weight:700;color:var(--navy);margin-bottom:6px;">${escapeHtml(tr('Store rules'))}</div>
-        <ol style="margin:0 0 10px 18px;padding:0;font-size:13.5px;line-height:1.6;">${String(MY_STORE.rules.text).split('\n').filter(l => l.trim()).map(l => `<li>${escapeHtml(tr(l.trim()))}</li>`).join('')}</ol>
-        <label style="display:flex;align-items:flex-start;gap:8px;font-size:14px;cursor:pointer;"><input type="checkbox" id="ms-agree" style="margin-top:3px;"/> <span>${escapeHtml(tr('I have read these rules and I agree to them'))}</span></label>
-      </div>` : (MY_STORE.rules && MY_STORE.rules.agreedAt ? `<div style="font-size:13px;color:var(--slate);margin-bottom:12px;">${escapeHtml(tr('You agreed to the store rules on'))} ${escapeHtml(new Date(MY_STORE.rules.agreedAt).toLocaleDateString())}. <a onclick="showStoreRules()" style="color:var(--teal);cursor:pointer;font-weight:600;">${escapeHtml(tr('Read them again'))}</a></div>` : '')}
-      <button class="btn-sm btn-sm-primary" onclick="saveMyStore()">${escapeHtml(tr('Save'))}</button>
-      <div class="ver-note" style="margin-top:14px;">${escapeHtml(tr('How it works: customers see only your store name under your profile. When they open the store they see your goods and prices. What they pick is added to their booking and paid for when they book. A manager checks every good before it shows.'))} ${set.feePaidBy === 'pro' ? escapeHtml(tr('Fee per order, deducted from your payment:')) : escapeHtml(tr('Customers pay a fee per order of'))} <strong>${usd(set.purchaseFee)}</strong>. ${escapeHtml(tr('No commission is taken on your goods.'))}</div>
-    </div>
-    <div class="panel">
-      <div class="panel-title" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><span>${escapeHtml(tr('Goods'))} (${goods.length}/${set.maxGoodsPerStore})</span><button class="btn-sm btn-sm-primary" onclick="openGoodForm()" ${set.enabled ? '' : 'disabled'}>+ ${escapeHtml(tr('Add a good'))}</button></div>
-      ${goods.length ? goods.map(g => `
-        <div style="display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--border);align-items:flex-start;flex-wrap:wrap;">
-          ${g.photoUrls[0] ? v105Photo(g.photoUrls[0], 64) : `<div style="width:64px;height:64px;border-radius:8px;background:var(--offwhite);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">📦</div>`}
-          <div style="flex:1;min-width:180px;">
-            <div style="font-weight:700;color:var(--navy);">${escapeHtml(g.name)} <span style="font-weight:400;color:var(--slate);">· ${usd2(g.price)}${g.unit ? ' / ' + escapeHtml(g.unit) : ''}</span></div>
-            ${g.description ? `<div style="font-size:13.5px;color:var(--slate);margin-top:2px;">${escapeHtml(g.description)}</div>` : ''}
-            <div style="margin-top:6px;">${goodStatusBadge(g)} <span style="font-size:13px;color:${g.stock !== null && g.stock <= (g.lowStockAt || 0) ? '#B4472E' : 'var(--slate)'};margin-left:6px;">${g.stock === null ? escapeHtml(tr('Stock not counted')) : escapeHtml(tr('In stock:')) + ' ' + g.stock}${g.sold ? ' · ' + escapeHtml(tr('Sold:')) + ' ' + g.sold : ''}</span></div>
-            ${g.status === 'rejected' && g.reviewNote ? `<div style="font-size:13.5px;color:#B4472E;margin-top:6px;">${escapeHtml(tr('Why:'))} ${escapeHtml(g.reviewNote)} ${escapeHtml(tr('Change it and save, and it will be checked again.'))}</div>` : ''}
-          </div>
-          <div class="row-actions" style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn-sm btn-sm-outline" onclick="openGoodForm(${jsArg(g.id)})">${escapeHtml(tr('Edit'))}</button>
-            <button class="btn-sm btn-sm-outline" onclick="adjustGoodStock(${jsArg(g.id)})">${escapeHtml(tr('Stock in / out'))}</button>
-            ${g.forSale !== false && g.status === 'approved' ? `<button class="btn-sm btn-sm-outline" onclick="toggleGoodHidden(${jsArg(g.id)}, ${g.hidden ? 'false' : 'true'})">${escapeHtml(tr(g.hidden ? 'Show' : 'Hide'))}</button>` : ''}
-            <button class="btn-sm btn-sm-ghost" onclick="deleteGood(${jsArg(g.id)})">${escapeHtml(tr('Remove'))}</button>
-          </div>
-        </div>`).join('') : `<div style="color:var(--slate);font-size:14px;padding:8px 0;">${escapeHtml(tr('No items yet. Add your first item with a photo and a price.'))}</div>`}
-    </div>`;
-}
-async function saveMyStore() {
-  const name = document.getElementById('ms-name').value.trim();
-  if (name.length < 3) return showToast(tr('Give your store a name of at least 3 characters'));
-  try {
-    const agree = document.getElementById('ms-agree');
-    const wantsOpen = document.getElementById('ms-open').checked;
-    if (wantsOpen && agree && !agree.checked) return showToast(tr('Please read and tick the store rules before opening your store'));
-    const r = await apiFetch('PUT', '/store/mine', { name, description: document.getElementById('ms-desc').value.trim(), open: wantsOpen, agreeRules: !!(agree && agree.checked) || undefined });
-    showToast(r.live ? tr('Saved. Your store is open.') : tr('Saved.'));
-    await loadMyStore();
-  } catch (e) { showToast(e.message || 'Could not save your store'); }
-}
+/* v206: an older renderMyStore() stood here; the one later in this file is the one that runs */
+/* v206: an older saveMyStore() stood here; the one later in this file is the one that runs */
 let GOOD_FORM = { id: null, photos: [] };
-function openGoodForm(id) {
-  if (!MY_STORE) return;
-  if (!id && !(MY_STORE.store && MY_STORE.store.name)) return showToast(tr('Name your store and press Save first'));
-  const g = id ? MY_STORE.goods.find(x => x.id === id) : null;
-  GOOD_FORM = { id: id || null, photos: g ? g.photoUrls.slice() : [] };
-  const v = (x) => (x === null || x === undefined) ? '' : escapeHtml(x);
-  v105Overlay('good-form-overlay', `
-    <div class="modal-header"><button class="modal-close" onclick="v105Close('good-form-overlay')" aria-label="Close">✕</button><h3>${escapeHtml(tr(g ? 'Edit this good' : 'Add a good'))}</h3><p>${escapeHtml(tr('A manager checks it before customers can see it.'))}</p></div>
-    <div class="modal-body" style="overflow:auto;flex:1 1 auto;min-height:0;">
-      <div class="form-group"><label class="form-label" for="gf-name">${escapeHtml(tr('Name'))}</label><input class="form-input" id="gf-name" maxlength="80" value="${v(g && g.name)}" placeholder="${escapeHtml(tr('e.g. Hair wave, 14 inch'))}" oninput="goodNameTip()"/><div id="gf-name-tip" class="ver-note" style="display:none;margin-top:4px;border-left:3px solid #C98A2B;padding-left:8px;"></div></div>
-      <div class="form-group"><label class="form-label" for="gf-desc">${escapeHtml(tr('Description'))} <small style="font-weight:400;color:var(--slate);">${escapeHtml(tr('optional'))}</small></label><textarea class="form-input" id="gf-desc" maxlength="2000" rows="5" style="resize:vertical;min-height:110px;" placeholder="${escapeHtml(tr('What the photo doesn\'t show. For clothes: material (e.g. 100% cotton), fit (true to size, loose, stretchy), measurements, care (hand wash cold), what\'s included.'))}">${v(g && g.description)}</textarea></div>
-      <div class="dates-row">
-        <div class="form-group"><label class="form-label" for="gf-price">${escapeHtml(tr('Price (US$)'))}</label><input class="form-input" id="gf-price" type="number" min="0.01" step="0.01" inputmode="decimal" value="${v(g && g.price)}"/></div>
-        <div class="form-group"><label class="form-label" for="gf-unit">${escapeHtml(tr('Sold by'))} <small style="font-weight:400;color:var(--slate);">${escapeHtml(tr('optional'))}</small></label><input class="form-input" id="gf-unit" maxlength="20" value="${v(g && g.unit)}" placeholder="${escapeHtml(tr('pack, bottle, metre…'))}"/></div>
-      </div>
-      <div class="form-group"><label class="form-label">${escapeHtml(tr('Photos'))} <small style="font-weight:400;color:var(--slate);">${escapeHtml(tr('at least one, up to four'))}</small></label>
-        <div id="gf-photos" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;"></div>
-        <input type="file" accept="image/*" id="gf-file" style="display:none;" onchange="addGoodPhoto(this)"/>
-        <button type="button" class="btn-sm btn-sm-outline" id="gf-add-photo" onclick="document.getElementById('gf-file').click()">📷 ${escapeHtml(tr('Take or choose a photo'))}</button>
-      </div>
-      <div class="dates-row">
-        <div class="form-group"><label class="form-label" for="gf-stock">${escapeHtml(tr('How many you have'))} <small style="font-weight:400;color:var(--slate);">${escapeHtml(tr('blank = not counted'))}</small></label><input class="form-input" id="gf-stock" type="number" min="0" step="1" inputmode="numeric" value="${v(g && g.stock)}"/></div>
-        <div class="form-group"><label class="form-label" for="gf-low">${escapeHtml(tr('Warn me at'))} <small style="font-weight:400;color:var(--slate);">${escapeHtml(tr('optional'))}</small></label><input class="form-input" id="gf-low" type="number" min="0" step="1" inputmode="numeric" value="${v(g && g.lowStockAt)}"/></div>
-      </div>
-      <div class="form-group"><label class="form-label" for="gf-cost">${escapeHtml(tr('What it cost you (US$)'))} <small style="font-weight:400;color:var(--slate);">${escapeHtml(tr('optional, only you see this'))}</small></label><input class="form-input" id="gf-cost" type="number" min="0" step="0.01" inputmode="decimal" value="${v(g && g.costPrice)}"/></div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;"><input type="checkbox" id="gf-forsale" ${!g || g.forSale !== false ? 'checked' : ''}/> ${escapeHtml(tr('For sale in my store'))}</label>
-      <div class="ver-note" style="margin-top:6px;">${escapeHtml(tr('Untick this for things you only want to count, like your own supplies. They are never shown to customers.'))}</div>
-      ${g && g.forSale !== false && g.status === 'approved' ? `<div class="ver-note" style="margin-top:10px;">${escapeHtml(tr('You can change the price and stock at any time. If you change the name, description or photos, the good is checked again and leaves your store until it is approved.'))}</div>` : ''}
-    </div>
-    <div class="modal-footer" style="display:flex;gap:10px;"><button class="btn-sm btn-sm-outline" style="flex:1;" onclick="v105Close('good-form-overlay')">${escapeHtml(tr('Cancel'))}</button><button class="confirm-btn" style="flex:1;" id="gf-save" onclick="saveGood()">${escapeHtml(tr('Save'))}</button></div>`, 520);
-  renderGoodPhotos();
-}
+/* v206: an older openGoodForm() stood here; the one later in this file is the one that runs */
 function renderGoodPhotos() {
   const box = document.getElementById('gf-photos'); if (!box) return;
   box.innerHTML = GOOD_FORM.photos.map((u, i) => `<div style="position:relative;">${v105Photo(u, 72)}<button type="button" onclick="GOOD_FORM.photos.splice(${i},1);renderGoodPhotos()" aria-label="Remove photo" style="position:absolute;top:-6px;right:-6px;background:#12161F;color:#fff;border:none;border-radius:50%;width:22px;height:22px;cursor:pointer;font-size:12px;line-height:1;">✕</button></div>`).join('');
@@ -14989,26 +14663,7 @@ async function addGoodPhoto(input) {
   if (btn) { btn.disabled = false; btn.textContent = '📷 ' + tr('Take or choose a photo'); }
   renderGoodPhotos();
 }
-async function saveGood() {
-  const num = (id) => { const raw = document.getElementById(id).value.trim(); return raw === '' ? null : Number(raw); };
-  const body = {
-    name: document.getElementById('gf-name').value.trim(), description: document.getElementById('gf-desc').value.trim(),
-    price: num('gf-price'), unit: document.getElementById('gf-unit').value.trim(), photoUrls: GOOD_FORM.photos,
-    stock: num('gf-stock'), lowStockAt: num('gf-low'), costPrice: num('gf-cost'), forSale: document.getElementById('gf-forsale').checked,
-    ...(document.getElementById('gf-size') ? { size: document.getElementById('gf-size').value || null } : {}), // v174
-  };
-  if (body.name.length < 2) return showToast(tr('Give the good a name'));
-  if (!(body.price > 0)) return showToast(tr('Enter a price above zero'));
-  if (body.forSale && !body.photoUrls.length) return showToast(tr('Add at least one photo'));
-  if ((body.stock !== null && !Number.isInteger(body.stock)) || (body.lowStockAt !== null && !Number.isInteger(body.lowStockAt))) return showToast(tr('Stock must be a whole number'));
-  const btn = document.getElementById('gf-save'); btn.disabled = true;
-  try {
-    const r = GOOD_FORM.id ? await apiFetch('PATCH', '/store/goods/' + encodeURIComponent(GOOD_FORM.id), body) : await apiFetch('POST', '/store/goods', body);
-    v105Close('good-form-overlay');
-    showToast(!body.forSale ? tr('Saved.') : (r.good.status === 'pending' ? tr('Saved. A manager will check it before it shows in your store.') : tr('Saved.')));
-    await loadMyStore();
-  } catch (e) { btn.disabled = false; showToast(e.message || 'Could not save'); }
-}
+/* v206: an older saveGood() stood here; the one later in this file is the one that runs */
 async function adjustGoodStock(id) {
   const g = MY_STORE && MY_STORE.goods.find(x => x.id === id); if (!g) return;
   const raw = prompt(`${g.name}\n${tr('You have')}: ${g.stock === null ? 0 : g.stock}\n\n${tr('How many came in? Type a number like 10. For stock going out (damaged, used yourself), type a minus number like -2.')}`);
@@ -15090,36 +14745,7 @@ async function openProStore(providerId) {
   for (const id of Object.keys(b)) { const g = onShelf.get(id); if (!g || g.soldOut) delete b[id]; else if (g.left !== null && b[id] > g.left) b[id] = g.left; }
   renderProStore();
 }
-function renderProStore() {
-  const d = STORE_VIEW.data, pid = STORE_VIEW.providerId;
-  if (!d || !document.getElementById('pro-store-overlay')) return;
-  const basket = STORE_BASKET[pid] || {};
-  document.getElementById('ps-title').textContent = d.store.name;
-  document.getElementById('ps-sub').textContent = (d.store.description ? d.store.description + ' · ' : '') + tr('Sold by') + ' ' + d.store.providerName;
-  document.getElementById('ps-body').innerHTML = d.goods.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;">${d.goods.map(g => { const q = basket[g.id] || 0; return `
-    <div style="border:1px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;background:var(--white);">
-      ${g.photoUrls[0] ? `<img src="${escapeHtml(g.photoUrls[0])}" alt="${escapeHtml(g.name)}" loading="lazy" onclick="v105Zoom(${jsArg(g.photoUrls[0])})" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:zoom-in;"/>` : ''}
-      ${g.photoUrls.length > 1 ? `<div style="display:flex;gap:4px;">${g.photoUrls.slice(1).map(u => v105Photo(u, 34)).join('')}</div>` : ''}
-      <div style="font-weight:700;color:var(--navy);font-size:14px;line-height:1.3;">${escapeHtml(g.name)}</div>
-      ${g.description ? `<div style="font-size:12.5px;color:var(--slate);line-height:1.4;">${escapeHtml(g.description)}</div>` : ''}
-      <div style="font-weight:800;color:var(--navy);margin-top:auto;">${usd2(g.price)}${g.unit ? `<span style="font-weight:400;color:var(--slate);font-size:12.5px;"> / ${escapeHtml(g.unit)}</span>` : ''}</div>
-      ${g.soldOut ? `<span class="badge badge-neutral" style="align-self:flex-start;">${escapeHtml(tr('Sold out'))}</span>`
-        : `${g.left !== null ? `<div style="font-size:12px;color:#8C6423;">${escapeHtml(tr('Only'))} ${g.left} ${escapeHtml(tr('left'))}</div>` : ''}
-           <div style="display:flex;align-items:center;gap:8px;">
-             <button type="button" class="btn-sm btn-sm-outline" style="min-width:36px;" onclick="changeBasket(${jsArg(g.id)},-1)" aria-label="${escapeHtml(tr('One fewer'))}" ${q ? '' : 'disabled'}>−</button>
-             <span style="min-width:20px;text-align:center;font-weight:700;" aria-live="polite">${q}</span>
-             <button type="button" class="btn-sm btn-sm-primary" style="min-width:36px;" onclick="changeBasket(${jsArg(g.id)},1)" aria-label="${escapeHtml(tr('One more'))}">+</button>
-           </div>`}
-    </div>`; }).join('')}</div>` : `<p style="color:var(--slate);">${escapeHtml(tr('Nothing on the shelf right now.'))}</p>`;
-  const lines = d.goods.filter(g => basket[g.id]);
-  const total = lines.reduce((s, g) => s + g.price * basket[g.id], 0);
-  const count = basketCount(pid);
-  document.getElementById('ps-foot').innerHTML = count
-    ? `<div style="font-size:13.5px;color:var(--slate);margin-bottom:8px;">${count} ${escapeHtml(tr(count === 1 ? 'good picked' : 'goods picked'))} · <strong style="color:var(--navy);">${usd2(total)}</strong>${d.purchaseFee > 0 ? ` + ${usd2(d.purchaseFee)} ${escapeHtml(tr('store purchase fee'))}` : ''}. ${escapeHtml(tr('You pay when you book.'))}</div>
-       <div style="display:flex;gap:10px;flex-wrap:wrap;"><button class="confirm-btn" style="flex:1 1 200px;" onclick="bookWithBasket(false)">${escapeHtml(tr('Book this pro with these goods'))}</button><button class="btn-sm btn-sm-outline" style="flex:1 1 160px;" onclick="bookWithBasket(true)">${escapeHtml(tr('Just the goods, no job'))}</button></div>`
-    : `<div style="font-size:13.5px;color:var(--slate);">${escapeHtml(tr('Pick what you need with +. It is added to your booking and paid for when you book.'))}</div>`;
-  document.getElementById('ps-foot').insertAdjacentHTML('beforeend', `<div style="font-size:12.5px;color:var(--muted);margin-top:8px;">${escapeHtml(tr('These goods are sold by the pro, not by Trothen. Your money is held until you have them. If something is missing, wrong or damaged, use "Report a Problem" on the booking.'))}</div>`);
-}
+/* v206: an older renderProStore() stood here; the one later in this file is the one that runs */
 function changeBasket(goodId, delta) {
   const pid = STORE_VIEW.providerId, d = STORE_VIEW.data; if (!pid || !d) return;
   const g = d.goods.find(x => x.id === goodId); if (!g || g.soldOut) return;
@@ -15174,24 +14800,7 @@ function bookingJobAmount() {
   if (wantsOffer) { const el = document.getElementById('job-offer-amount'); return el ? (parseFloat(el.value) || 0) : 0; }
   return currentPro.price * 2;
 }
-function drawBookingGoods() {
-  const slot = document.getElementById('booking-goods-slot'); const p = BOOKING_BASKET_PRICED;
-  if (!slot || !p || !currentPro) return;
-  const job = bookingJobAmount();
-  const jobFee = job > 0 ? Math.round(Math.min(Math.max(job * 0.09, 2.99), 25) * 100) / 100 : 0;
-  const total = job + jobFee + p.goodsTotal + p.purchaseFee;
-  slot.innerHTML = `
-    <div class="booking-summary" style="margin-top:10px;">
-      <div class="summary-row" style="font-weight:700;color:var(--navy);"><span>🛍️ ${escapeHtml(tr('Goods from the store'))}</span><span><a onclick="closeModal();openProStore(${jsArg(currentPro.id)})" style="color:var(--teal);cursor:pointer;font-weight:600;">${escapeHtml(tr('Change'))}</a></span></div>
-      ${p.items.map(i => `<div class="summary-row"><span>${i.qty} × ${escapeHtml(i.name)}</span><span>${usd2(i.lineTotal)}</span></div>`).join('')}
-      <div class="summary-row"><span>${escapeHtml(tr('Materials cost (goods)'))}</span><span>${usd2(p.goodsTotal)}</span></div>
-      ${p.purchaseFee > 0 ? `<div class="summary-row"><span>${escapeHtml(tr('Store purchase fee'))}</span><span>${usd2(p.purchaseFee)}</span></div>` : ''}
-      <div class="summary-row total"><span>${escapeHtml(tr(BOOKING_GOODS_ONLY ? 'Total to pay now' : 'Total to pay now, job and goods'))}</span><span>${job > 0 || BOOKING_GOODS_ONLY ? usd2(total) : escapeHtml(tr('Enter your offer above'))}</span></div>
-    </div>
-    <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;margin:8px 0 4px;"><input type="checkbox" id="booking-goods-only" ${BOOKING_GOODS_ONLY ? 'checked' : ''} onchange="BOOKING_GOODS_ONLY=this.checked;applyGoodsOnlyToForm();drawBookingGoods()"/> ${escapeHtml(tr('I only want the goods, no job'))}</label>
-    <div class="ver-note">${escapeHtml(tr('Your money is held until you confirm you have the goods. The goods are sold by the pro, not by Trothen.'))}</div>`;
-  applyGoodsOnlyToForm();
-}
+/* v206: an older drawBookingGoods() stood here; the one later in this file is the one that runs */
 function applyGoodsOnlyToForm() {
   const hide = BOOKING_GOODS_ONLY;
   const sum = document.getElementById('booking-summary'); if (sum) sum.style.display = hide ? 'none' : '';
@@ -15209,11 +14818,7 @@ function bookingGoodsPayload() {
   return storeItems.length ? { storeItems, goodsOnly: BOOKING_GOODS_ONLY } : {};
 }
 // Goods lines shown on a booking, for both sides.
-function contractGoodsHTML(id) {
-  const c = RAW_CONTRACTS[id];
-  if (!c || !Array.isArray(c.storeItems) || !c.storeItems.length) return '';
-  return `<div style="font-size:12.5px;color:var(--slate);margin-top:4px;line-height:1.5;">🛍️ ${escapeHtml(tr('Goods:'))} ${c.storeItems.map(i => `${i.qty} × ${escapeHtml(i.name)}`).join(', ')} <span style="white-space:nowrap;">(${usd2(c.storeGoodsTotal)}${c.goodsOnly ? '' : ' ' + escapeHtml(tr('of the amount'))})</span></div>`;
-}
+/* v206: an older contractGoodsHTML() stood here; the one later in this file is the one that runs */
 
 // ── PICK-UP AND DROP-OFF ───────────────────────────────────────────────
 // Either side takes photos when goods or materials are picked up and when
@@ -15227,17 +14832,7 @@ function handoverButtonHTML(id, status) {
   if (status !== 'active' && !n) return '';
   return `<button class="btn-sm btn-sm-outline" onclick="openHandover(${jsArg(id)})" title="${escapeHtml(tr('Photos and location when goods or materials are picked up and dropped off'))}">📦 ${escapeHtml(tr('Pick-up & drop-off'))}${n ? ' (' + n + ')' : ''}</button>`;
 }
-function handoverEntryHTML(e, label) {
-  const when = new Date(e.at).toLocaleString(undefined, { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' });
-  const mine = AUTH.user && e.byId === AUTH.user.id;
-  const who = mine ? tr('you') : tr(e.by === 'provider' ? 'the pro' : 'the customer');
-  return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;">
-    <div style="font-weight:700;color:var(--navy);font-size:14px;">${escapeHtml(label)} · ${escapeHtml(when)} <span style="font-weight:400;color:var(--slate);">· ${escapeHtml(tr('by'))} ${escapeHtml(who)}</span></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${e.photoUrls.map(u => v105Photo(u, 76)).join('')}</div>
-    ${e.note ? `<div style="font-size:13.5px;margin-top:6px;">${escapeHtml(e.note)}</div>` : ''}
-    <div style="font-size:13px;color:var(--slate);margin-top:6px;">${e.location ? `📍 ${plusCodeFor(e.location.latitude, e.location.longitude)}${e.location.accuracyM ? ' (' + describeAccuracy(e.location.accuracyM) + ')' : ''} · <a href="https://www.google.com/maps/search/?api=1&query=${e.location.latitude},${e.location.longitude}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);font-weight:600;">${escapeHtml(tr('Open in Maps'))}</a>` : escapeHtml(tr('No location was recorded with this one.'))}</div>
-  </div>`;
-}
+/* v206: an older handoverEntryHTML() stood here; the one later in this file is the one that runs */
 async function openHandover(contractId) {
   // Fresh copy, so both sides see what the other just added.
   try { const { contracts } = await apiFetch('GET', '/contracts/mine'); cacheRawContracts(contracts); } catch (e) { /* show what we have */ }
@@ -17641,21 +17236,7 @@ function openNotification(i) {
   closeAllNotifPanels();
   if (to) navigateFromNotification(to);
 }
-function notifPanelInnerHTML() {
-  const list = CURRENT_NOTIFICATIONS || [];
-  return `<div class="np-wrap" onclick="event.stopPropagation()">
-    <div class="np-head"><span class="np-title">${escapeHtml(tr('Notifications'))}</span>
-      ${list.length ? `<button type="button" onclick="clearAllNotifications()">${escapeHtml(tr('Clear all'))}</button>` : ''}
-      <button type="button" class="np-close" onclick="closeAllNotifPanels()" aria-label="${escapeHtml(tr('Close'))}">✕</button></div>
-    <div class="np-list">${list.length ? list.map((n, i) => {
-      const to = notifTarget(n);
-      return `<div class="np-item ${n.read ? '' : 'unread'}" role="button" tabindex="0" onclick="openNotification(${i})" onkeydown="if(event.key==='Enter')openNotification(${i})">
-        <span class="np-icon" aria-hidden="true">${escapeHtml(n.icon || '🔔')}</span>
-        <div class="np-body"><div class="np-text">${escapeHtml(n.text)}</div><div class="np-time">${escapeHtml(timeAgo(n.createdAt))}</div>${to ? `<div class="np-go">${escapeHtml(tr('Open'))} →</div>` : ''}</div>
-        <button type="button" class="np-x" onclick="event.stopPropagation();dismissNotification(${jsArg(n.id)})" aria-label="${escapeHtml(tr('Remove this notification'))}">✕</button>
-      </div>`; }).join('') : `<div class="np-empty">${escapeHtml(tr('No notifications yet.'))}</div>`}</div>
-  </div>`;
-}
+/* v206: an older notifPanelInnerHTML() stood here; the one later in this file is the one that runs */
 // Open the list just under the menu bar, wherever the bar is on the screen.
 { const _toggleNotif = toggleNotifPanel; toggleNotifPanel = async function (e) {
   const bell = e && e.currentTarget; const panel = bell && bell.parentElement && bell.parentElement.querySelector('.notif-panel');
@@ -17804,3 +17385,36 @@ for (const id of MAIN_ES_SCREENS) if (!PAGE_ES_SCREENS.includes(id)) PAGE_ES_SCR
 
 const BIZ_ES = {"# Trothen booking, # own invoices": "# reserva de Trothen, # facturas propias", "# Trothen bookings, # own invoices": "# reservas de Trothen, # facturas propias", "# Trothen booking, # own invoice": "# reserva de Trothen, # factura propia", "# Trothen bookings, # own invoice": "# reservas de Trothen, # factura propia", "# in this period": "# en este periodo", "(switched off in Tax & invoice details)": "(desactivado en Datos de impuestos y facturas)", "+ Add a line": "+ Añadir una línea", "+ Add a tool": "+ Añadir una herramienta", "+ Add an expense": "+ Añadir un gasto", "+ Add an item": "+ Añadir un artículo", "+ New estimate": "+ Nuevo estimado", "+ New invoice": "+ Nueva factura", "+ New quote": "+ Nueva cotización", "A bill for work done": "Una cuenta por trabajo realizado", "A fixed price for the work": "Un precio fijo por el trabajo", "Your best guess at the price": "Tu mejor cálculo del precio", "A quote is a fixed price. An estimate is your best guess, and the paper says the final price may change. Build it, then send it to a customer on Trothen (they can accept or decline it there), or download the PDF and send it by WhatsApp or email. When they say yes, turn it into an invoice with one tap.": "Una cotización es un precio fijo. Un estimado es tu mejor cálculo, y el documento dice que el precio final puede cambiar. Prepáralo y envíalo a un cliente en Trothen (allí puede aceptarlo o rechazarlo), o descarga el PDF y envíalo por WhatsApp o correo. Cuando diga que sí, conviértelo en factura con un toque.", "Accepted": "Aceptada", "Action": "Acción", "Add a tool": "Añadir una herramienta", "Add an expense": "Añadir un gasto", "Add at least one line with a description": "Añade al menos una línea con descripción", "Add one": "Añadir uno", "All time": "Todo", "Amount": "Importe", "Amount (US$)": "Importe (US$)", "At #": "Al #", "Average Trothen booking": "Reserva media en Trothen", "Best-selling goods": "Productos más vendidos", "Bought on": "Comprada el", "Broken": "Rota", "Business Tools": "Herramientas de negocio", "Cancel": "Cancelar", "Close": "Cerrar", "Condition": "Estado", "Contact line on your papers": "Línea de contacto en tus documentos", "Costs": "Costos", "Costs #": "Costos #", "Costs (your expenses, Trothen commission and plan fees)": "Costos (tus gastos, comisión de Trothen y cuotas del plan)", "Could not load your customers": "No se pudieron cargar tus clientes", "Could not make the invoice": "No se pudo crear la factura", "Could not remove": "No se pudo quitar", "Could not save": "No se pudo guardar", "Could not send": "No se pudo enviar", "Could not update": "No se pudo actualizar", "Could not upload": "No se pudo subir", "Could not load this": "No se pudo cargar", "Customer": "Cliente", "Date": "Fecha", "Declined": "Rechazada", "Description": "Descripción", "Different items": "Artículos distintos", "Discount (US$)": "Descuento (US$)", "Download as a spreadsheet (CSV)": "Descargar como hoja de cálculo (CSV)", "Draft": "Borrador", "Each": "Cada uno", "Edit": "Editar", "Edit INV-#": "Editar INV-#", "Edit Q-#": "Editar Q-#", "Edit E-#": "Editar E-#", "Edit expense": "Editar gasto", "Edit tool": "Editar herramienta", "Enter the amount spent": "Escribe el importe gastado", "Enter the date": "Escribe la fecha", "Enter who it is for": "Escribe para quién es", "Estimate": "Estimado", "Every job a customer marks complete gets an invoice here without you doing anything. Your customer can download the same invoice from their bookings.": "Cada trabajo que un cliente marca como completado recibe aquí una factura sin que hagas nada. Tu cliente puede descargar la misma factura desde sus reservas.", "Every line needs a quantity and a price": "Cada línea necesita cantidad y precio", "Expenses": "Gastos", "Expenses # · Trothen #": "Gastos # · Trothen #", "Expenses you recorded": "Gastos que registraste", "For": "Para", "From": "Desde", "Give the tool a name": "Ponle nombre a la herramienta", "Good": "Buena", "Goods": "Productos", "Goods sold through your store": "Productos vendidos en tu tienda", "Income": "Ingresos", "Income #": "Ingresos #", "Income and costs by month": "Ingresos y costos por mes", "Income before tax": "Ingresos antes de impuestos", "Income is counted when a job is marked complete and payment is released. It is shown before commission, which is listed under Costs.": "El ingreso cuenta cuando el cliente marca el trabajo como completado y el dinero se te libera. Se muestra antes de la comisión de Trothen; la comisión está en Costos. Los pagos están en modo de prueba durante el acceso anticipado.", "Income, expenses and tax for this period": "Ingresos, gastos e impuestos de este periodo", "Inventory": "Inventario", "Invoice": "Factura", "Invoice · #": "Factura · #", "Invoices": "Facturas", "Invoices for Trothen bookings": "Facturas de reservas en Trothen", "Job": "Trabajo", "Jobs through Trothen": "Trabajos por Trothen", "Kind": "Tipo", "Left over": "Restante", "Left over (profit before tax)": "Restante (ganancia antes de impuestos)", "Licences & insurance": "Licencias y seguros", "Line at the bottom of your papers": "Línea al pie de tus documentos", "Lines": "Líneas", "Lost": "Perdida", "Make invoice": "Crear factura", "Mark an invoice Paid when the money reaches you. Only paid invoices count as income in your summary and tax report. Trothen does not hold or protect money for work that was not booked through Trothen.": "Marca una factura como Pagada cuando recibas el dinero. Solo las facturas pagadas cuentan como ingreso en tu resumen e informe de impuestos. Trothen no retiene ni protege dinero de trabajos que no se reservaron por Trothen.", "Marketing": "Publicidad", "Materials": "Materiales", "Month": "Mes", "Month by month": "Mes a mes", "My prices on Trothen already include this tax": "Mis precios en Trothen ya incluyen este impuesto", "Name": "Nombre", "Needs service": "Necesita servicio", "Needs your attention": "Necesita tu atención", "New estimate": "Nuevo estimado", "New invoice": "Nueva factura", "New quote": "Nueva cotización", "Next service due": "Próximo servicio", "No expenses in this period. Add what you spend on materials, stock, transport and the rest, and your summary will show what is really left over.": "No hay gastos en este periodo. Añade lo que gastas en materiales, inventario, transporte y lo demás, y tu resumen mostrará lo que de verdad queda.", "No expenses recorded in this period.": "No hay gastos registrados en este periodo.", "No goods sold in this period.": "No se vendieron productos en este periodo.", "No quotes or estimates yet.": "Aún no hay cotizaciones ni estimados.", "No tax rate set": "Sin tasa de impuesto", "No tools listed yet. List them so you know what you own, where each one is, and when it needs servicing.": "Aún no hay herramientas. Anótalas para saber qué tienes, dónde está cada una y cuándo necesita servicio.", "None yet. Write one here, or make one from a quote.": "Aún ninguna. Escribe una aquí o créala desde una cotización.", "None yet. They appear here as jobs are completed.": "Aún ninguna. Aparecen aquí cuando se completan trabajos.", "Note": "Nota", "Notes": "Notas", "Nothing here yet. Add the goods you sell and the supplies you want to keep count of.": "Aún no hay nada. Añade los productos que vendes y los materiales que quieres contar.", "Nothing recorded in this period yet.": "Aún no hay nada registrado en este periodo.", "Number": "Número", "Other": "Otro", "Paid": "Pagada", "Paid to": "Pagado a", "Pay by": "Pagar antes de", "Phone & data": "Teléfono y datos", "Phone, WhatsApp or email": "Teléfono, WhatsApp o correo", "Price each": "Precio por unidad", "Profit before tax": "Ganancia antes de impuestos", "Quantity": "Cantidad", "Quotation": "Cotización", "Quotation · #": "Cotización · #", "Estimate · #": "Estimado · #", "Quotes & estimates": "Cotizaciones y estimados", "Quotes, invoices, stock, tools, expenses and your numbers in one place": "Cotizaciones, facturas, inventario, herramientas, gastos y tus números en un solo lugar", "Receipt": "Recibo", "Receipt photo": "Foto del recibo", "Remove": "Quitar", "Remove line": "Quitar línea", "Remove this expense?": "¿Quitar este gasto?", "Remove this tool from your list?": "¿Quitar esta herramienta de tu lista?", "Removed": "Quitado", "Rent & utilities": "Alquiler y servicios", "Save": "Guardar", "Saved": "Guardado", "Send": "Enviar", "Send INV-# on Trothen": "Enviar INV-# por Trothen", "Send Q-# on Trothen": "Enviar Q-# por Trothen", "Send E-# on Trothen": "Enviar E-# por Trothen", "Send again": "Enviar de nuevo", "Send on Trothen": "Enviar por Trothen", "Send to": "Enviar a", "Sent": "Enviada", "Sent on Trothen #/#/#": "Enviada por Trothen #/#/#", "Serial S#": "Serie S#", "Serial or mark": "Serie o marca", "Service due": "Servicio pendiente", "Show": "Mostrar", "Status": "Estado", "Status updated": "Estado actualizado", "Stock": "Inventario", "Stock for the store": "Inventario para la tienda", "Stock goes down by itself when a customer books goods from your store, and comes back if that booking is declined, cancelled before hand-over, or runs out of time. Use \"Stock in / out\" for deliveries, damage and anything you use yourself.": "El inventario baja solo cuando un cliente reserva productos de tu tienda, y vuelve si esa reserva se rechaza, se cancela antes de la entrega o se vence. Usa \"Entrada / salida de inventario\" para entregas, daños y lo que uses tú.", "Stock on hand (at cost)": "Inventario disponible (al costo)", "Stock on hand, at what it cost you": "Inventario disponible, a lo que te costó", "Stock on hand, at your selling prices": "Inventario disponible, a tus precios de venta", "Subtotal # · Discount −# · Tax # ·": "Subtotal # · Descuento −# · Impuesto # ·", "Subtotal # · Tax # ·": "Subtotal # · Impuesto # ·", "Summary": "Resumen", "Tax & invoice details": "Datos de impuestos y facturas", "Tax (%)": "Impuesto (%)", "Tax collected": "Impuesto cobrado", "Tax collected in total": "Impuesto cobrado en total", "Tax collected on your own invoices": "Impuesto cobrado en tus propias facturas", "Tax inside your Trothen prices": "Impuesto dentro de tus precios en Trothen", "Tax rate (%)": "Tasa de impuesto (%)", "Tax report": "Informe de impuestos", "Tax, GST, VAT…": "Impuesto, IVA…", "Their phone or email": "Su teléfono o correo", "This month": "Este mes", "This report adds up what is recorded on Trothen and what you entered yourself. It is not tax advice and it does not work out what you owe. Give it to your accountant or tax office, who can tell you what applies where you live.": "Este informe suma lo registrado en Trothen y lo que tú anotaste. No es asesoría fiscal y no calcula lo que debes. Entrégalo a tu contador u oficina de impuestos, que te dirán qué aplica donde vives.", "This year": "Este año", "Tick this only if you are registered for the tax. Your Trothen invoices will then show how much of each price is tax. It does not change what customers pay.": "Márcalo solo si estás registrado para el impuesto. Tus facturas de Trothen mostrarán cuánto de cada precio es impuesto. No cambia lo que pagan los clientes.", "Tips": "Propinas", "To": "Hasta", "Tool": "Herramienta", "Tools": "Herramientas", "Tools & equipment": "Herramientas y equipo", "Tools (#)": "Herramientas (#)", "Total": "Total", "Total #": "Total #", "Transport & fuel": "Transporte y combustible", "Trothen commission": "Comisión de Trothen", "Trothen plan fees": "Cuotas del plan de Trothen", "Trothen store purchase fees": "Tarifas de Trothen por compras en tienda", "Used on new quotes and invoices. Leave at # if you don't charge tax.": "Se usa en cotizaciones y facturas nuevas. Déjalo en # si no cobras impuesto.", "Valid until": "Válida hasta", "Value": "Valor", "Value (US$)": "Valor (US$)", "Void": "Anulada", "Wages & helpers": "Sueldos y ayudantes", "What it is": "Qué es", "What the tax is called": "Cómo se llama el impuesto", "What the work is": "Cuál es el trabajo", "What you spent, by kind": "Lo que gastaste, por tipo", "Where it is / who has it": "Dónde está / quién la tiene", "Where it is, or who has it": "Dónde está, o quién la tiene", "Where the income came from": "De dónde vino el ingreso", "Who it is for": "Para quién es", "Your customer gets a notice and finds it under \"Quotes & Invoices\". They can accept or decline it. Once they accept, the price can no longer be changed. The name on it becomes their Trothen name. This list shows customers you already have a booking or a conversation with.": "Tu cliente recibe un aviso y lo encuentra en \"Cotizaciones y facturas\". Puede aceptarlo o rechazarlo. Una vez aceptado, el precio ya no se puede cambiar. El nombre en el documento pasa a ser su nombre en Trothen. Esta lista muestra clientes con quienes ya tienes una reserva o una conversación.", "Your customer gets a notice and finds it under \"Quotes & Invoices\". They can download it. The name on it becomes their Trothen name. This list shows customers you already have a booking or a conversation with.": "Tu cliente recibe un aviso y lo encuentra en \"Cotizaciones y facturas\". Puede descargarlo. El nombre en el documento pasa a ser su nombre en Trothen. Esta lista muestra clientes con quienes ya tienes una reserva o una conversación.", "You can send this on Trothen to a customer you already have a booking or a conversation with. There is nobody on that list yet. Download the PDF and send it yourself for now.": "Puedes enviarlo por Trothen a un cliente con quien ya tengas una reserva o una conversación. Aún no hay nadie en esa lista. Por ahora descarga el PDF y envíalo tú.", "Your own invoices": "Tus propias facturas", "Your own invoices marked paid": "Tus propias facturas marcadas como pagadas", "Your tax number": "Tu número fiscal", "description, how many, price each": "descripción, cantidad, precio por unidad", "e.g. Makita drill": "p. ej. Taladro Makita", "e.g. Rewire the kitchen": "p. ej. Recablear la cocina", "e.g. Thank you for your business": "p. ej. Gracias por su preferencia", "e.g. Van, or lent to Moses": "p. ej. Camioneta, o prestada a Moisés", "for work done outside Trothen": "por trabajo hecho fuera de Trothen", "incl. # Tax": "incl. # de impuesto", "made automatically": "creadas automáticamente", "optional": "opcional", "optional, printed on it": "opcional, se imprime en el documento", "optional, printed on your papers": "opcional, se imprime en tus documentos", "worth #": "valor #", "📄 Download the report (PDF)": "📄 Descargar el informe (PDF)", "📷 Take or choose a photo": "📷 Tomar o elegir una foto", "🧰 # tools need attention ·": "🧰 # herramientas necesitan atención ·", "🧰 # tool needs attention ·": "🧰 # herramienta necesita atención ·", "🧾 # invoice sent and not yet paid (#) ·": "🧾 # factura enviada y aún sin pagar (#) ·", "🧾 # invoices sent and not yet paid (#) ·": "🧾 # facturas enviadas y aún sin pagar (#) ·", "📝 # quote sent and waiting for an answer ·": "📝 # cotización enviada y esperando respuesta ·", "📝 # quotes sent and waiting for an answer ·": "📝 # cotizaciones enviadas y esperando respuesta ·", "Item": "Artículo", "In stock": "En existencia", "Warn at": "Avisar al llegar a", "Cost": "Costo", "Price": "Precio", "Sold": "Vendidos", "Last changes": "Últimos cambios", "Stock in / out": "Entrada / salida de inventario", "Not counted": "Sin contar", "For sale": "A la venta", "Not for sale": "No está a la venta", "# · low": "# · bajo", "Loading…": "Cargando…", "Uploading…": "Subiendo…", "Invoice INV-# made": "Factura INV-# creada", "Business tools need a live connection.": "Las herramientas de negocio necesitan conexión.", "Jobs": "Trabajos", "Stock in": "Entrada", "Stock out": "Salida", "Set by hand": "Ajuste manual", "Add from your goods…": "Añadir de tus productos…", "+ Add from your goods…": "+ Añadir de tus productos…", "Add a good from your stock": "Añadir un producto de tu inventario", "Expenses, line by line": "Gastos, línea por línea", "Paid through Trothen": "Pagada por Trothen", "#-#-# · due": "#-#-# · vencido"};
 
+
+// v206: two gaps between the server and the screens.
+// 1. Every email and text message links to a place in the app (".../?section=rides"), but nothing read
+//    that part of the link: it opened the home page. Now the link is kept until the person is signed in
+//    (straight away when they already are), and then opens the right screen.
+// 2. A notification whose place doesn't exist for that kind of account (a pro's "referrals", say) showed
+//    "This section could not be loaded". It now opens the nearest real screen, or Overview.
+const NOTIF_SECTION_ALIASES = { referrals: 'settings', business: 'business', quotes: 'bookings', orders: 'bookings', saved: 'favorites', payments: 'payments', earnings: 'earnings', custpay: 'payments' };
+function sectionForRole(role, section) {
+  const map = role === 'customer' ? CUSTOMER_SECTIONS : role === 'provider' ? PROVIDER_SECTIONS : ADMIN_SECTIONS;
+  const provAlias = role === 'provider' && section === 'bookings' ? 'contracts' : null;
+  for (const s of [section, provAlias, NOTIF_SECTION_ALIASES[section]]) if (s && map && typeof map[s] === 'function') return s;
+  return 'overview';
+}
+{ const _nav = navigateFromNotification; navigateFromNotification = function (linkTo) {
+  if (AUTH.user && linkTo && linkTo.section) linkTo = { ...linkTo, section: sectionForRole(AUTH.user.role, String(linkTo.section)) };
+  return _nav.call(this, linkTo);
+}; }
+(function openLinkedSection() {
+  let want = null;
+  try {
+    const q = new URLSearchParams(location.search); want = q.get('section');
+    if (want) { q.delete('section'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+  } catch (e) { want = null; }
+  if (!want || !/^[a-z-]{2,40}$/.test(want)) return;
+  const started = Date.now();
+  const t = setInterval(() => {
+    if (Date.now() - started > 15 * 60 * 1000) return clearInterval(t); // not signed in within 15 minutes: forget it
+    if (!AUTH || !AUTH.user || typeof navigateFromNotification !== 'function') return;
+    clearInterval(t);
+    setTimeout(() => { try { navigateFromNotification({ section: want }); } catch (e) { /* stay where they are */ } }, 600);
+  }, 500);
+})();
