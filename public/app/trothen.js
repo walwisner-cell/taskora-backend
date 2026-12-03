@@ -877,7 +877,9 @@ const PIN_MAPS = {};
 function pinWords(prefix) {
   if (prefix === 'ridefrom') return { title: 'Pick-up place', who: 'your driver' };
   if (prefix === 'rideto') return { title: 'Destination', who: 'your driver' };
-  if (prefix === 'sharedto') return { title: 'Heading to', who: 'riders' }; // v202: a driver's shared trip
+  if (prefix === 'sharedto') return { title: 'Your run ends at', who: 'riders' }; // v202: a driver's shared trip
+  if (prefix === 'sharedfrom') return { title: 'Your run starts at', who: 'riders' }; // v207: the route a shared-ride driver runs
+  if (/^sharedvia/.test(prefix)) return { title: 'On the way', who: 'riders' };
   return { title: 'Your location', who: 'whoever comes to you' };
 }
 function renderJobPin(prefix) {
@@ -890,6 +892,7 @@ function renderJobPin(prefix) {
   const guess = pin.accuracyM != null && pin.accuracyM > 2000;
   const w = pinWords(prefix);
   const refining = typeof PIN_REFINING !== 'undefined' && PIN_REFINING[prefix];
+  const compact = /^shared/.test(prefix); // v207: the places of a driver's run: one map of the whole run instead of one per place
   const btn = 'display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;';
   el.innerHTML = `<div class="pin-card" style="margin-top:8px;border-radius:12px;border:1px solid ${rough ? '#E9D6A8' : '#BFE3D2'};background:${rough ? '#FBF3E4' : '#EEF8F3'};overflow:hidden;">
     <div style="padding:10px 12px 8px;">
@@ -897,9 +900,9 @@ function renderJobPin(prefix) {
         <span style="font-size:12.5px;font-weight:600;padding:1px 8px;border-radius:999px;background:${rough ? '#F3E2B8' : '#D3EFE2'};color:${rough ? '#7A5A00' : '#1F6B49'};">${escapeHtml(tr(refining ? 'getting more exact…' : rough ? 'Rough' : 'Exact'))}</span></div>
       ${placeLineHTML(pin) ? placeLineHTML(pin).replace('font-size:13px;margin-top:2px;', 'font-size:15px;margin-top:4px;font-weight:600;color:var(--navy);') : ''}
     </div>
-    <div id="${prefix}-pin-map" role="img" aria-label="${escapeHtml(tr('Map of the pinned place'))}" style="height:150px;background:#E6EBF0;cursor:pointer;" onclick="openMapPicker('${prefix}')" title="${escapeHtml(tr('Move the pin'))}"></div>
+    ${compact ? '' : `<div id="${prefix}-pin-map" role="img" aria-label="${escapeHtml(tr('Map of the pinned place'))}" style="height:150px;background:#E6EBF0;cursor:pointer;" onclick="openMapPicker('${prefix}')" title="${escapeHtml(tr('Move the pin'))}"></div>`}
     <div style="padding:8px 12px 12px;">
-      <div style="font-size:13px;color:var(--slate);">${pin.accuracyM != null ? escapeHtml(describeAccuracy(pin.accuracyM)) + ' · ' : ''}Plus Code <strong>${plusCodeFor(pin.latitude, pin.longitude)}</strong> · <a href="https://www.google.com/maps/search/?api=1&query=${pin.latitude},${pin.longitude}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);">${escapeHtml(tr('Open in Google Maps'))}</a></div>
+      <div style="font-size:13px;color:var(--slate);${compact ? 'display:none;' : ''}">${pin.accuracyM != null ? escapeHtml(describeAccuracy(pin.accuracyM)) + ' · ' : ''}Plus Code <strong>${plusCodeFor(pin.latitude, pin.longitude)}</strong> · <a href="https://www.google.com/maps/search/?api=1&query=${pin.latitude},${pin.longitude}" target="_blank" rel="noopener noreferrer" style="color:var(--teal);">${escapeHtml(tr('Open in Google Maps'))}</a></div>
       ${guess ? '<div style="margin-top:6px;font-size:13.5px;"><strong>' + escapeHtml(tr('This is only a guess, and may be far from where you are.')) + '</strong> ' + escapeHtml(tr('Computers without GPS guess their location from the internet connection. Choose the spot on the map instead, or use your phone.')) + '</div>'
         : rough ? '<div style="margin-top:6px;font-size:13.5px;">' + escapeHtml(trf ? trf('The pin may be up to {m} m off. Move it to the exact spot, or add a landmark, so {who} can find you.', { m: Math.round(pin.accuracyM), who: tr(w.who) }) : tr('That is not exact.')) + '</div>' : ''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
@@ -909,6 +912,7 @@ function renderJobPin(prefix) {
       </div>
     </div>
   </div>`;
+  if (compact) { if (typeof window.ridesDrawRunMap === 'function') window.ridesDrawRunMap(); return; }
   drawPinMap(prefix, pin);
 }
 async function drawPinMap(prefix, pin) {

@@ -346,14 +346,15 @@
   }
   function pinBox(prefix, label) {
     const from = prefix === 'ridefrom';
-    return `<div class="rq-stop ${from ? 'from' : 'to'}"><span class="rq-ic ${from ? 'dot' : 'sq'}" aria-hidden="true"></span>
+    const dotIc = from || prefix === 'sharedfrom' || /^sharedvia/.test(prefix); // v207
+    return `<div class="rq-stop ${dotIc ? 'from' : 'to'}"><span class="rq-ic ${dotIc ? 'dot' : 'sq'}" aria-hidden="true"></span>
       <label class="sr-only" for="${prefix}-q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">${e(tr(label))}</label>
-      <input class="rq-in" id="${prefix}-q" type="search" autocomplete="off" placeholder="${e(tr(from ? 'Search your pick-up place' : prefix === 'sharedto' ? 'Search where you are heading' : 'Where to? (optional)'))}" oninput="ridesPlaceSearch('${prefix}')"/>
+      <input class="rq-in" id="${prefix}-q" type="search" autocomplete="off" placeholder="${e(tr(from ? 'Search your pick-up place' : prefix === 'sharedto' ? 'Search where your run ends' : prefix === 'sharedfrom' ? 'Starts where you are now' : /^sharedvia/.test(prefix) ? 'Search a place on the way' : 'Where to? (optional)'))}" oninput="ridesPlaceSearch('${prefix}')"/>
       <div id="${prefix}-hits"></div>
       <div class="rq-links">${from ? `<button type="button" class="rq-link" id="${prefix}-pin-btn" onclick="pinJobLocation('${prefix}')">${IC(ICONS.pin, 16)} ${e(tr('Use my location'))}</button>` : ''}<button type="button" class="rq-link" onclick="openMapPicker('${prefix}')">${IC(ICONS.map, 16)} ${e(tr('Choose on a map'))}</button><button type="button" class="rq-link" onclick="ridesSavePlace('${prefix}')">${IC(ICONS.star, 16)} ${e(tr('Save this place'))}</button></div>
       <div id="${prefix}-pin-status" style="font-size:13.5px;" aria-live="polite"></div>
       <div class="rq-extra">
-        <label class="rq-lbl" for="${prefix}-name">${e(tr(from ? 'Name of the pick-up place' : 'Name of the place you are going'))}</label>
+        <label class="rq-lbl" for="${prefix}-name">${e(tr(from ? 'Name of the pick-up place' : /^shared/.test(prefix) ? 'Name of the place (riders see it)' : 'Name of the place you are going'))}</label>
         <input class="rq-sub" id="${prefix}-name" maxlength="120" placeholder="${e(tr('e.g. Red Light Market'))}"/>
         ${from ? `<label class="rq-lbl" for="ridefrom-note">${e(tr('Note for the driver (optional)'))}</label><input class="rq-sub" id="ridefrom-note" maxlength="140" placeholder="${e(tr('e.g. blue gate, I\'m wearing red'))}"/>` : ''}
       </div>
@@ -595,7 +596,12 @@
       const pax = Number(el('ride-pax').value) || 1;
       const r = await apiFetch('GET', `/rides/drivers?pLat=${a.latitude}&pLng=${a.longitude}&dLat=${b.latitude}&dLng=${b.longitude}&passengers=${pax}`);
       R.quote = { a, b, pax, an: (el('ridefrom-name').value || '').trim() || 'Pickup', bn: (el('rideto-name').value || '').trim() || 'Destination', note: ((el('ridefrom-note') || {}).value || '').trim(), fee: r.feePercent, appPay: r.appPay !== false, payMode: r.payMode };
-      if (!r.drivers.length) { out.innerHTML = `<div class="ver-note">${e(tr('No drivers are online near you right now. Try again in a few minutes.'))}</div>`; return; }
+      // v207: when the only drivers near are giving shared rides, show them. Before, the rider was told
+      // "No drivers are online", and the shared trips going their way were never shown.
+      if (!r.drivers.length) {
+        if ((r.shared || []).length) { R.choose = { r, vehicle: null, pay: r.appPay === false ? 'cash' : 'app' }; out.innerHTML = sharedHTML(r) + `<div class="ver-note">${e(tr('No private rides near you right now.'))}</div>`; try { out.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (x) {} return; }
+        out.innerHTML = `<div class="ver-note">${e(tr('No drivers are online near you right now. Try again in a few minutes.'))}</div>`; return;
+      }
       R.floorPct = r.offerFloorPercent; // v142
       R.localOf = {}; r.drivers.forEach(d => { if (d.fareLocal != null && d.fareLocal > 0) R.localOf[d.id] = { per: d.fare / d.fareLocal, symbol: d.symbol || '' }; }); // offers can be typed in L$
       const tf = r.trothenFares || {}, tfKeys = Object.keys(tf);
@@ -1046,6 +1052,13 @@
   // shared taxis: a driver switches them on, says where they are heading, how many seats are free and the
   // price of a seat. Riders going that way see the trip here and book a seat (or two); each seat is a
   // ride of its own (PIN, payment, rating), so the money and safety rules don't change.
+  // v207: the run in words. A run that starts where the driver is now reads "Heading to X" (or "Through A → B").
+  function runWords(t, own) {
+    const r = t.route || [];
+    const named = r.filter(p => !p.here).map(p => p.address);
+    if (r.length < 2 || (r[0].here && named.length === 1)) return `${e(tr(own ? 'heading to' : 'Heading to'))} <strong>${e((named[0]) || (t.to && t.to.address) || '')}</strong>${t.roundTrip ? ', ' + e(tr('and back')) : ''}`;
+    return `${e(tr(own ? (r[0].here ? 'running through' : 'running') : (r[0].here ? 'Runs through' : 'Runs')))} <strong>${named.map(e).join(' → ')}</strong>${t.roundTrip ? ', ' + e(tr('and back')) : ''}`;
+  }
   function sharedHTML(r) {
     const list = (r && r.shared) || [];
     if (!list.length) return '';
@@ -1060,7 +1073,7 @@
           <div style="flex:1;min-width:0;"><div class="rq-drv-name">${e(first)} <span>${d.rating ? '★ ' + e(Number(d.rating).toFixed(1)) : e(tr('New'))}</span></div>
           <div class="rq-drv-sub">${e(tr(VEH_NAME[d.vehicle] || d.vehicle))}${d.make ? ' · ' + e(d.make) : ''} · <span class="rq-eta">${e(t.etaMin)} ${e(tr('min away'))}</span></div></div>
           <div style="text-align:right;"><div style="font:800 20px/1.1 var(--font-display,inherit);color:var(--navy);">${e(price)}</div><div style="font-size:12.5px;color:var(--slate);">${e(tr('per seat'))}</div></div></div>
-        <div style="display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:14.5px;"><span class="sq" aria-hidden="true" style="width:10px;height:10px;background:#12161F;flex:none;"></span><span>${e(tr('Heading to'))} <strong>${e(t.to.address)}</strong></span></div>
+        <div style="display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-size:14.5px;"><span class="sq" aria-hidden="true" style="width:10px;height:10px;background:#12161F;flex:none;"></span><span>${runWords(t)}</span></div>
         <div style="font-size:13.5px;color:var(--slate);margin-bottom:8px;">${e(trf(t.seatsLeft === 1 ? '{n} seat left' : '{n} seats left', { n: t.seatsLeft }))} · ${e(tr('Other riders going the same way may share the car.'))}</div>
         ${q.b ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${r.appPay !== false ? `<button type="button" class="btn-sm btn-sm-primary" onclick="ridesSeat(${jsArg(t.id)},'app')">${e(trf(seatsWanted === 1 ? 'Book a seat · {p}' : 'Book {n} seats · {p}', { n: seatsWanted, p: total }))}</button>` : ''}
@@ -1068,7 +1081,7 @@
         : `<div class="ver-note" style="margin:0;">${e(tr('Add where you are getting off above (on the way), then find drivers again to book a seat.'))}</div>`}
       </div>`;
     };
-    return `<h3 class="rq-h" style="margin-top:4px;">👥 ${e(tr('Shared rides going your way'))}</h3>
+    return `<h3 class="rq-h" id="rq-shared-head" style="margin-top:4px;">👥 ${e(tr('Shared rides going your way'))}</h3>
       <div class="ver-note" style="margin:-4px 0 10px;">${e(tr('Cheaper: you pay for your seat only, and the driver may pick up other riders on the way. Each seat has its own PIN and payment.'))}</div>
       ${list.map(card).join('')}
       <h3 class="rq-h">${e(tr('Or a ride of your own'))}</h3>`;
@@ -1096,42 +1109,140 @@
     const sp = d.sharedPrice; if (!sp || d.status !== 'approved') return '';
     const t = d.shared;
     const loc = (n) => (sp.rate ? `${sp.symbol || ''}${Math.round(n * sp.rate).toLocaleString()}` : money(n));
-    if (t) {
+    if (!t) R.sharedEditing = false;
+    if (t && !R.sharedEditing) {
       const price = t.perSeatLocal != null ? `${t.symbol || ''}${Number(t.perSeatLocal).toLocaleString()}` : money(t.perSeat);
       return `<div class="panel" id="rd-shared"><div class="panel-title">👥 ${e(tr('Shared rides'))}</div>
         <div class="rq-status" style="--st:#1F7A55;"><span class="rq-status-dot" aria-hidden="true"></span>
-          <div style="flex:1;min-width:0;"><div style="font-weight:800;color:#1F6B49;font-size:17px;">${e(tr('On'))}: ${e(trf('heading to {p}', { p: t.to.address }))}</div>
+          <div style="flex:1;min-width:0;"><div style="font-weight:800;color:#1F6B49;font-size:17px;">${e(tr('On'))}: ${runWords(t, true)}</div>
           <div style="font-size:14px;color:var(--slate);">${e(price)} ${e(tr('per seat'))} · ${e(trf('{a} of {b} seats booked', { a: t.taken, b: t.seats }))} · ${e(tr('switches off by itself at'))} ${e(new Date(t.closesAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</div></div>
           <button type="button" class="btn-sm btn-sm-outline" onclick="ridesSharedOff()">${e(tr('Switch off'))}</button></div>
+        <div style="margin-top:8px;"><button type="button" class="rq-link" onclick="ridesSharedChange()">${e(tr('Change the run, seats or price'))}</button></div>
         <div class="ver-note" style="margin-top:8px;">${e(tr('Riders going your way book seats; you accept or decline each one. While shared rides are on you get no private ride requests. Switching off stops new seats; riders already booked carry on.'))}</div></div>`;
     }
     const seatOpts = Array.from({ length: sp.seatsMax }, (_, i) => i + 1).map(n => `<option value="${n}" ${n === sp.seatsMax ? 'selected' : ''}>${n}</option>`).join('');
     return `<div class="panel" id="rd-shared"><div class="panel-title">👥 ${e(tr('Shared rides'))}</div>
-      <div class="ver-note" style="margin:0 0 12px;">${e(tr('Off. Switch on to carry several riders going your way, each paying for a seat, like a shared taxi.'))}</div>
-      ${d.online ? `<div class="rq-box" style="padding:12px;">${pinBox('sharedto', 'Where are you heading?')}</div>
+      <div class="ver-note" style="margin:0 0 12px;">${e(tr(R.sharedEditing ? 'Change your run, seats or price. Riders already booked carry on.' : 'Off. Switch on to carry several riders going your way, each paying for a seat, like a shared taxi.'))}</div>
+      ${d.online ? `${d.sharedLast && d.sharedLast.to && !R.sharedEditing ? `<div class="rq-box" style="padding:12px;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><div style="flex:1;min-width:180px;font-size:14.5px;">${e(tr('Your last run'))}: <strong>${e([d.sharedLast.from ? d.sharedLast.from.address : tr('where you are'), ...(d.sharedLast.via || []).map(v => v.address), d.sharedLast.to.address].join(' → '))}</strong>${d.sharedLast.roundTrip ? ', ' + e(tr('and back')) : ''}</div><button type="button" class="btn-sm btn-sm-primary" onclick="ridesSharedUseLast()">${e(tr('Use it'))}</button></div>` : ''}
+      <div class="form-label" style="margin:0 0 6px;font-weight:700;">${e(tr('Where do you run?'))}</div>
+      <div class="ver-note" style="margin:0 0 8px;">${e(tr('Riders whose pick-up and drop-off are both on your route, in your direction, can book. Add the places you pass through, so the route follows your road.'))}</div>
+      <div class="rq-box" style="padding:12px;">${pinBox('sharedfrom', 'Where your run starts')}
+        ${Array.from({ length: R.sharedVia || 0 }, (_, i) => `<div style="position:relative;">${pinBox('sharedvia' + (i + 1), 'A place on the way')}<button type="button" class="rq-link" style="margin:-4px 0 6px 30px;" onclick="ridesSharedVia(-1, ${i + 1})">${e(tr('Remove this place'))}</button></div>`).join('')}
+        ${(R.sharedVia || 0) < 3 ? `<button type="button" class="rq-link" style="margin:2px 0 8px 30px;" onclick="ridesSharedVia(1)">+ ${e(tr('Add a place on the way'))}</button>` : ''}
+        ${pinBox('sharedto', 'Where your run ends')}</div>
+      <div id="rd-shared-runmap" role="img" aria-label="${e(tr('Map of your run'))}" style="height:200px;border-radius:12px;overflow:hidden;border:1px solid var(--border);background:#E6EBF0;margin-top:10px;display:none;"></div>
+      <label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:15px;cursor:pointer;min-height:44px;"><input type="checkbox" id="rd-shared-back" onchange="ridesDrawRunMap()" style="width:22px;height:22px;margin-top:1px;flex:none;"/> <span>${e(tr('I run back the same way (back and forth)'))}</span></label>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
         <div class="form-group" style="flex:1;min-width:120px;margin:0;"><label class="form-label" for="rd-shared-seats">${e(tr('Free seats'))}</label><select class="form-input" id="rd-shared-seats">${seatOpts}</select></div>
         <div class="form-group" style="flex:2;min-width:170px;margin:0;"><label class="form-label" for="rd-shared-price">${e(tr('Price per seat'))}${sp.rate ? ' (' + e(sp.symbol || '') + ')' : ' (US$)'}</label><input class="form-input" id="rd-shared-price" type="number" inputmode="decimal" min="1" step="1" placeholder="${e(trf('at least {m}', { m: loc(sp.floor) }))}"/></div>
       </div>
       <div class="ver-note" style="margin-top:6px;">${e(trf('At least {m}, and no more than a whole private ride there.', { m: loc(sp.floor) }))}</div>
-      <button type="button" class="confirm-btn" style="margin-top:12px;" onclick="ridesSharedOn()">${e(tr('Switch on shared rides'))}</button>`
+      <button type="button" class="confirm-btn" style="margin-top:12px;" onclick="ridesSharedOn()">${e(tr(R.sharedEditing ? 'Save the changes' : 'Switch on shared rides'))}</button>${R.sharedEditing ? `<button type="button" class="btn-sm btn-sm-outline" style="margin-top:8px;width:100%;min-height:44px;" onclick="R_sharedCancel()">${e(tr('Keep it as it was'))}</button>` : ''}`
       : `<div class="ver-note" style="margin:0;">${e(tr('Set yourself Available first, then switch shared rides on.'))}</div>`}
     </div>`;
   }
+  // v207: the run: where it starts (or where the driver is now), up to 3 places on the way, where it ends,
+  // and back and forth. What the driver types is kept if the page redraws.
+  const SHARED_PREFIXES = () => ['sharedfrom', ...Array.from({ length: R.sharedVia || 0 }, (_, i) => 'sharedvia' + (i + 1)), 'sharedto'];
+  function placeOf(prefix) {
+    const pin = JOB_PIN[prefix]; if (!pin) return null;
+    const name = ((el(prefix + '-name') || {}).value || '').trim() || ((el(prefix + '-q') || {}).value || '').trim();
+    return { latitude: pin.latitude, longitude: pin.longitude, address: name };
+  }
+  function saveSharedDraft() {
+    if (R.sharedDraftSet) { R.sharedDraftSet = false; return; } // just set on purpose: keep it
+    if (!el('rd-shared-price')) return;
+    const names = {}; for (const p of SHARED_PREFIXES()) { const n = el(p + '-name'); if (n && n.value) names[p] = n.value; }
+    R.sharedDraft = { names, back: !!(el('rd-shared-back') || {}).checked, seats: (el('rd-shared-seats') || {}).value, price: (el('rd-shared-price') || {}).value };
+  }
+  function restoreSharedDraft() {
+    for (const p of SHARED_PREFIXES()) if (JOB_PIN[p] && el(p + '-pin-status') && typeof renderJobPin === 'function') renderJobPin(p);
+    const g = R.sharedDraft; if (!g || !el('rd-shared-price')) return;
+    for (const [p, v] of Object.entries(g.names || {})) { const n = el(p + '-name'); if (n && !n.value) n.value = v; }
+    if (el('rd-shared-back')) el('rd-shared-back').checked = !!g.back;
+    if (g.seats && el('rd-shared-seats')) el('rd-shared-seats').value = g.seats;
+    if (g.price && el('rd-shared-price') && !el('rd-shared-price').value) el('rd-shared-price').value = g.price;
+    window.ridesDrawRunMap();
+  }
+  // v207: one map of the whole run: where it starts (or where the driver is), the places on the way, the end
+  let runMap = null;
+  window.ridesDrawRunMap = async function () {
+    const box = el('rd-shared-runmap'); if (!box) return;
+    const here = ((R.drv || {}).lastLocation) || null;
+    const pts = SHARED_PREFIXES().map(p => JOB_PIN[p]).filter(Boolean);
+    const start = JOB_PIN.sharedfrom || here;
+    const line = [start, ...SHARED_PREFIXES().filter(p => p !== 'sharedfrom').map(p => JOB_PIN[p]).filter(Boolean)].filter(Boolean);
+    if (!pts.length) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    if (typeof loadLeaflet !== 'function' || !(await loadLeaflet()) || !window.L || !el('rd-shared-runmap')) return;
+    try {
+      if (runMap && runMap.getContainer() !== el('rd-shared-runmap')) { try { runMap.remove(); } catch (x) {} runMap = null; }
+      if (!runMap) { runMap = L.map(el('rd-shared-runmap'), { zoomControl: false, attributionControl: true, trothenQuiet: true, noTrothenControls: true }); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap', trothenQuiet: true }).addTo(runMap); runMap._runLayer = L.layerGroup().addTo(runMap); }
+      const g = runMap._runLayer; g.clearLayers();
+      const ll = line.map(p => [p.latitude, p.longitude]);
+      if (ll.length > 1) L.polyline(ll, { color: '#12161F', weight: 4, opacity: 0.85, dashArray: el('rd-shared-back') && el('rd-shared-back').checked ? '10 6' : null }).addTo(g);
+      line.forEach((p, i) => L.circleMarker([p.latitude, p.longitude], { radius: i === line.length - 1 ? 8 : 6, color: '#fff', weight: 3, fillColor: i === line.length - 1 ? '#12161F' : '#1A73E8', fillOpacity: 1 }).addTo(g));
+      if (ll.length > 1) runMap.fitBounds(L.latLngBounds(ll).pad(0.2)); else runMap.setView(ll[0], 15);
+      setTimeout(() => { try { runMap.invalidateSize(); } catch (x) {} }, 200);
+    } catch (x) { /* the map is a help, not needed */ }
+  };
+  window.ridesSharedVia = function (step, which) {
+    saveSharedDraft(); R.sharedDraftSet = true;
+    if (step < 0) { // remove place n: move the ones after it up
+      const n = R.sharedVia || 0;
+      for (let i = which; i < n; i++) { JOB_PIN['sharedvia' + i] = JOB_PIN['sharedvia' + (i + 1)]; if (R.sharedDraft) R.sharedDraft.names['sharedvia' + i] = R.sharedDraft.names['sharedvia' + (i + 1)] || ''; }
+      delete JOB_PIN['sharedvia' + n]; if (R.sharedDraft) delete R.sharedDraft.names['sharedvia' + n];
+      R.sharedVia = Math.max(0, n - 1);
+    } else R.sharedVia = Math.min(3, (R.sharedVia || 0) + 1);
+    R.lastHtml = null; loadDriverPage();
+    if (step > 0) setTimeout(() => { const q = el('sharedvia' + R.sharedVia + '-q'); if (q) q.focus(); }, 400);
+  };
+  window.ridesSharedUseLast = function () {
+    const l = (R.drv || {}).sharedLast; if (!l) return;
+    const sp = (R.drv || {}).sharedPrice || {};
+    const set = (p, v) => { if (v) JOB_PIN[p] = { latitude: v.latitude, longitude: v.longitude, accuracyM: null, source: 'place', at: Date.now() }; else delete JOB_PIN[p]; };
+    set('sharedfrom', l.from); (l.via || []).forEach((v, i) => set('sharedvia' + (i + 1), v)); set('sharedto', l.to);
+    R.sharedVia = (l.via || []).length;
+    const names = { sharedto: l.to.address }; if (l.from) names.sharedfrom = l.from.address; (l.via || []).forEach((v, i) => { names['sharedvia' + (i + 1)] = v.address; });
+    R.sharedDraft = { names, back: !!l.roundTrip, seats: String(l.seats || ''), price: l.perSeat ? String(sp.rate ? Math.round(l.perSeat * sp.rate) : l.perSeat) : '' };
+    R.sharedDraftSet = true; R.lastHtml = null; loadDriverPage();
+  };
+  window.ridesSharedChange = function () {
+    const t = (R.drv || {}).shared; if (!t) return;
+    const sp = (R.drv || {}).sharedPrice || {};
+    const r = t.route && t.route.length > 1 ? t.route.map(p => (p.here ? null : p)) : [null, t.to];
+    const set = (p, v) => { if (v) JOB_PIN[p] = { latitude: v.latitude, longitude: v.longitude, accuracyM: null, source: 'place', at: Date.now() }; };
+    set('sharedfrom', r[0]); r.slice(1, -1).forEach((v, i) => set('sharedvia' + (i + 1), v)); set('sharedto', r[r.length - 1]);
+    R.sharedVia = Math.max(0, r.length - 2);
+    const names = { sharedto: r[r.length - 1].address }; if (r[0]) names.sharedfrom = r[0].address; r.slice(1, -1).forEach((v, i) => { names['sharedvia' + (i + 1)] = v.address; });
+    R.sharedDraft = { names, back: !!t.roundTrip, seats: String(t.seats), price: String(t.perSeatLocal != null ? t.perSeatLocal : t.perSeat) };
+    R.sharedEditing = true; R.sharedDraftSet = true; R.lastHtml = null; loadDriverPage();
+  };
   window.ridesSharedOn = async function () {
     const d = R.drv || {}; const sp = d.sharedPrice || {};
-    const pin = JOB_PIN.sharedto;
-    if (!pin) { showToast(tr('Choose where you are heading')); const q = el('sharedto-q'); if (q) q.focus(); return; }
-    const name = ((el('sharedto-name') || {}).value || '').trim() || ((el('sharedto-q') || {}).value || '').trim();
-    if (!name) { showToast(tr('Type the name of the place you are heading to')); const n = el('sharedto-name'); if (n) n.focus(); return; }
+    const to = placeOf('sharedto');
+    if (!to) { showToast(tr('Choose where your run ends')); const q = el('sharedto-q'); if (q) q.focus(); return; }
+    if (!to.address) { showToast(tr('Type the name of the place your run ends')); const n = el('sharedto-name'); if (n) n.focus(); return; }
+    const from = placeOf('sharedfrom');
+    if (from && !from.address) { showToast(tr('Type the name of the place your run starts')); const n = el('sharedfrom-name'); if (n) n.focus(); return; }
+    const via = [];
+    for (let i = 1; i <= (R.sharedVia || 0); i++) {
+      const v = placeOf('sharedvia' + i);
+      if (!v) { showToast(tr('Choose the place on the way, or remove it')); const q = el('sharedvia' + i + '-q'); if (q) q.focus(); return; }
+      if (!v.address) { showToast(tr('Type the name of the place on the way')); const n = el('sharedvia' + i + '-name'); if (n) n.focus(); return; }
+      via.push(v);
+    }
     const typed = Number((el('rd-shared-price') || {}).value);
     if (!(typed > 0)) { showToast(tr('Type the price of a seat')); const p = el('rd-shared-price'); if (p) p.focus(); return; }
     const perSeat = sp.rate ? Math.round(typed / sp.rate * 100) / 100 : typed;
     try {
-      await apiFetch('POST', '/rides/driver/shared', { to: { latitude: pin.latitude, longitude: pin.longitude, address: name }, seats: Number(el('rd-shared-seats').value), perSeat });
-      showToast(tr('Shared rides are on')); delete JOB_PIN.sharedto; R.lastHtml = null; loadDriverPage();
+      await apiFetch('POST', '/rides/driver/shared', { ...(from ? { from } : {}), via, to, roundTrip: !!(el('rd-shared-back') || {}).checked, seats: Number(el('rd-shared-seats').value), perSeat });
+      showToast(tr(R.sharedEditing ? 'Your run is changed' : 'Shared rides are on'));
+      for (const p of SHARED_PREFIXES()) delete JOB_PIN[p];
+      R.sharedVia = 0; R.sharedDraft = null; R.sharedDraftSet = true; R.sharedEditing = false; R.lastHtml = null; loadDriverPage();
     } catch (x) { showToast(x.message || tr('Could not switch shared rides on')); }
   };
+  window.R_sharedCancel = function () { for (const p of SHARED_PREFIXES()) delete JOB_PIN[p]; R.sharedVia = 0; R.sharedDraft = null; R.sharedDraftSet = true; R.sharedEditing = false; R.lastHtml = null; loadDriverPage(); };
   window.ridesSharedOff = async function () {
     try { await apiFetch('DELETE', '/rides/driver/shared'); showToast(tr('Shared rides are off')); R.lastHtml = null; loadDriverPage(); }
     catch (x) { showToast(x.message || tr('Could not switch it off')); }
@@ -1535,10 +1646,11 @@
     const keep = help && help.innerHTML.trim() ? help.outerHTML : '';
     const y = window.scrollY;
     clearDriverMaps(); // v171
+    saveSharedDraft(); // v207
     body().innerHTML = full; R.lastHtml = full;
     if (opts && opts.quiet) window.scrollTo(0, y); // v168: a quiet redraw keeps the driver where they were
     drawDriverMaps(); // v171: the trip map
-    if (typeof JOB_PIN !== 'undefined' && JOB_PIN.sharedto && el('sharedto-pin-status') && !el('sharedto-pin-status').innerHTML && typeof renderJobPin === 'function') renderJobPin('sharedto'); // v202
+    if (typeof JOB_PIN !== 'undefined') restoreSharedDraft(); // v202, v207: the run being typed
     tickClocks(); // v198: the countdowns, at once
     loadRidePhotos(); // v172: the rider's photo of the spot
     // v171: a ride just accepted starts sharing the driver's position now, not at the next 30-second check.

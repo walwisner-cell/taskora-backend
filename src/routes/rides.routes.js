@@ -380,11 +380,12 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
     if (driverInFlight.has(driver.id)) return seatTrip ? res.status(409).json({ code: 'TRY_AGAIN', error: 'Another rider is booking a seat on this trip at this moment. Try again in a few seconds.' }) : res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver has just taken another ride. Choose another from the list.' }); // v203: a shared trip takes one booking at a time
     driverInFlight.add(driver.id); lockedDriver = driver.id;
     if (seatTrip) {
-      if (openTrip) return res.status(400).json({ code: 'SHARED_DROP', error: 'Say where you are getting off, on the way to ' + seatTrip.to.address + '.' });
+      if (openTrip) return res.status(400).json({ code: 'SHARED_DROP', error: 'Say where you are getting off, on the way: ' + SR.routeWords(seatTrip) + '.' });
       if (b.offerFare != null && b.offerFare !== '') return res.status(400).json({ error: 'A shared seat has a set price per seat.' });
       const left = seatTrip.seats - await seatsTaken(seatTrip.id);
       if (passengers > left) return res.status(400).json({ code: 'SEATS_GONE', left, error: left > 0 ? `Only ${left} seat${left === 1 ? '' : 's'} left on this trip.` : 'This shared trip is full now. Choose another.' });
-      if (!onTheWay(seatTrip, pk.point, dp.point)) return res.status(400).json({ code: 'NOT_ON_THE_WAY', error: `This driver is heading to ${seatTrip.to.address}. Your trip isn't on the way. Choose another, or book a ride of your own.` });
+      const onWay = seatTrip.route ? SR.onRoute(seatTrip, pk.point, dp.point, driver.rideDriver && driver.rideDriver.lastLocation) : onTheWay(seatTrip, pk.point, dp.point);
+      if (!onWay) return res.status(400).json({ code: 'NOT_ON_THE_WAY', error: seatTrip.route ? `This driver runs ${SR.routeWords(seatTrip)}. Your pick-up and drop-off must both be on that route, in that direction. Choose another, or book a ride of your own.` : `This driver is heading to ${seatTrip.to.address}. Your trip isn't on the way. Choose another, or book a ride of your own.` });
     } else {
       if (await db.find('contracts', c => c.providerId === driver.id && c.ride && OPEN_STATUSES.includes(c.status))) return res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver has just taken another ride. Choose another from the list.' });
       if ((await openSharedTrips()).some(t => t.driverId === driver.id)) return res.status(400).json({ code: 'PICK_DRIVER', error: 'That driver is giving shared rides now. Book a seat on their shared trip, or choose another driver.' });
@@ -726,7 +727,7 @@ router.get('/rides/driver/me', requireAuth, requireRole('provider'), async (req,
   // v202: shared rides: the open trip, and what a seat may cost here
   let sharedPrice = null;
   if (isApproved(u) && (RIDE_VEHICLES[veh] || 1) >= 2) { const sf = await rideFares.fareFor(u, { km: 1, minutes: 5, source: 'open' }); sharedPrice = { floor: (await rideFares.offerFloor(u.country, sf.fare)) || 0.25, rate: sf.local != null && sf.fare ? sf.local / sf.fare : null, symbol: sf.symbol, seatsMax: RIDE_VEHICLES[veh] }; }
-  res.json({ ...driverState(u), shared: await sharedForDriver(u), sharedPrice, fareTable, requiredDocs: await requiredDocs(u.country, u.rideDriver && u.rideDriver.vehicle), requiredByVehicle: byVehicle, rules: await rulesState(u), commissionPercent: await getSetting('rideCommissionPercent'), availableHere: await ridesOnFor(u.country), country: u.country, vehicles: RIDE_VEHICLES, docKinds: DOC_KINDS, feePercent: await getSetting('rideFeePercent'),
+  res.json({ ...driverState(u), shared: await sharedForDriver(u), sharedLast: (u.rideDriver && u.rideDriver.lastSharedRun) || null, sharedPrice, fareTable, requiredDocs: await requiredDocs(u.country, u.rideDriver && u.rideDriver.vehicle), requiredByVehicle: byVehicle, rules: await rulesState(u), commissionPercent: await getSetting('rideCommissionPercent'), availableHere: await ridesOnFor(u.country), country: u.country, vehicles: RIDE_VEHICLES, docKinds: DOC_KINDS, feePercent: await getSetting('rideFeePercent'),
     passEnabled: (await getSetting('ridePassEnabled')) !== false, passPlans: await ridePass.plans(), pass: await ridePass.summary(u.id), freePass: isApproved(u) ? await ridePass.freeOffer(u.id) : null, cashEnabled: (await getSetting('rideCashEnabled')) === true });
 });
 // v113: buy a Driver Pass. The price the driver saw must still be the price.
@@ -918,6 +919,7 @@ const liveLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, standardHeaders: t
 // on board carry on). While it is on, the driver gets no private ride requests. Motorbikes can't
 // share (one seat). A trip closes by itself after SHARED_HOURS, or when the driver goes offline.
 const SHARED_HOURS = 4;
+const SR = require('../shared-route'); // v207: the route a driver runs
 async function openSharedTrips() {
   const now = Date.now();
   const list = await db.filter('sharedTrips', t => t.status === 'open' && new Date(t.closesAt).getTime() > now);
@@ -952,14 +954,22 @@ async function sharedNear(me, pickup, drop, passengers, noBikes) {
     const d = await db.find('users', u => u.id === t.driverId);
     if (!d || !sameText(d.country, me.country) || (noBikes && d.rideDriver.vehicle === 'motorbike')) continue;
     const loc = d.rideDriver.lastLocation; const away = loc ? kmBetween(loc, pickup) : null;
-    if (away === null || away > searchKm) continue;
+    // v207: a driver running a set route may be further off and still pass by: up to twice the usual distance
+    if (away === null || away > (t.route ? searchKm * 2 : searchKm)) continue;
     const left = t.seats - await seatsTaken(t.id);
     if (left < passengers) continue;
-    if (kmBetween(pickup, t.to) < 0.5) continue; // they are already where the driver is going
-    if (drop && !onTheWay(t, pickup, drop)) continue;
+    if (t.route) { if (!SR.onRoute(t, pickup, drop, loc)) continue; } // v207: on the driver's run, and not already passed
+    else {
+      if (kmBetween(pickup, t.to) < 0.5) continue; // they are already where the driver is going
+      if (drop && !onTheWay(t, pickup, drop)) continue;
+    }
     const near = { latitude: Math.round(loc.latitude / 0.003) * 0.003, longitude: Math.round(loc.longitude / 0.003) * 0.003 };
-    const etaMin = Math.max(2, Math.round(away * 1.3 / (require('../road-route').CITY_KMH[d.rideDriver.vehicle] || 20) * 60));
+    // v207: on a set run, the driver reaches the rider along the route, not in a straight line
+    let wayKm = away;
+    if (t.route) { const a = SR.project(t.route, loc), b2 = SR.project(t.route, pickup); if (a && b2 && a.offKm <= SR.CORRIDOR_KM && b2.alongKm >= a.alongKm) wayKm = Math.max(away, b2.alongKm - a.alongKm); }
+    const etaMin = Math.max(2, Math.round(wayKm * 1.3 / (require('../road-route').CITY_KMH[d.rideDriver.vehicle] || 20) * 60));
     out.push({ id: t.id, driver: publicDriver(d), near, etaMin, awayKm: away, to: { address: t.to.address, latitude: t.to.latitude, longitude: t.to.longitude }, seatsLeft: left, seats: t.seats,
+      route: t.route ? t.route.map(p => ({ address: p.address, here: !!p.here, latitude: p.here ? undefined : p.latitude, longitude: p.here ? undefined : p.longitude })) : null, roundTrip: !!t.roundTrip, runs: SR.routeWords(t),
       perSeat: t.perSeatUsd, perSeatLocal: t.perSeatLocal, symbol: t.symbol, currency: t.currency, cash: d.rideDriver.acceptsCash === true && (await getSetting('rideCashEnabled')) === true });
   }
   return out.sort((a, b) => a.awayKm - b.awayKm).slice(0, 20);
@@ -967,7 +977,7 @@ async function sharedNear(me, pickup, drop, passengers, noBikes) {
 async function sharedForDriver(u) {
   const t = (await db.filter('sharedTrips', x => x.driverId === u.id && x.status === 'open')).find(x => new Date(x.closesAt).getTime() > Date.now());
   if (!t) return null;
-  return { id: t.id, to: t.to, seats: t.seats, taken: await seatsTaken(t.id), perSeat: t.perSeatUsd, perSeatLocal: t.perSeatLocal, symbol: t.symbol, closesAt: t.closesAt };
+  return { id: t.id, to: t.to, route: t.route || null, roundTrip: !!t.roundTrip, runs: SR.routeWords(t), seats: t.seats, taken: await seatsTaken(t.id), perSeat: t.perSeatUsd, perSeatLocal: t.perSeatLocal, symbol: t.symbol, closesAt: t.closesAt };
 }
 async function closeShared(driverId, why) {
   for (const t of await db.filter('sharedTrips', x => x.driverId === driverId && x.status === 'open')) await db.update('sharedTrips', t.id, { status: 'closed', closedAt: new Date().toISOString(), closedWhy: why });
@@ -985,14 +995,31 @@ router.post('/rides/driver/shared', requireAuth, requireRole('provider'), shared
   const seats = parseInt(b.seats, 10);
   if (!(seats >= 1 && seats <= seatsMax)) return res.status(400).json({ error: `Choose 1 to ${seatsMax} free seats.` });
   const loc = u.rideDriver.lastLocation;
-  if (loc && kmBetween(loc, to.point) != null && kmBetween(loc, to.point) < 0.5) return res.status(400).json({ error: 'That is where you are now. Choose where you are heading.' });
+  // v207: the run. It starts where the driver says (or where they are now), goes through up to 3 places,
+  // ends at "to", and may run back the same way.
+  let start = null;
+  if (b.from) { const f = readPoint(b.from, 'Where your run starts'); if (f.error) return res.status(400).json({ error: f.error }); start = f.point; }
+  else if (loc) start = { latitude: loc.latitude, longitude: loc.longitude, address: '', here: true }; // where the driver is now
+  const viaRaw = Array.isArray(b.via) ? b.via : [];
+  if (viaRaw.length > SR.MAX_VIA) return res.status(400).json({ error: `Add up to ${SR.MAX_VIA} places on the way.` });
+  const via = [];
+  for (let i = 0; i < viaRaw.length; i++) { const v = readPoint(viaRaw[i], `Place ${i + 1} on the way`); if (v.error) return res.status(400).json({ error: v.error }); via.push(v.point); }
+  const route = start ? [start, ...via, to.point] : null;
+  if (route) {
+    for (let i = 0; i < route.length - 1; i++) {
+      const k = kmBetween(route[i], route[i + 1]);
+      if (k != null && k < 0.3) return res.status(400).json({ code: 'SAME_PLACE', error: route[i].here ? `"${route[i + 1].address}" is where you are now. Choose a place further on.` : i === route.length - 2 && i === 0 ? 'Your run starts and ends in the same place. Choose where it ends.' : `"${route[i].address}" and "${route[i + 1].address}" are the same place. Remove one.` });
+    }
+    if (SR.lengthKm(route) > SR.MAX_ROUTE_KM) return res.status(400).json({ code: 'ROUTE_TOO_LONG', error: `That run is over ${SR.MAX_ROUTE_KM} km. Check that each place is pinned in the right spot.` });
+  }
+  const roundTrip = b.roundTrip === true && !!route;
   // the price per seat: at least a short trip's fair share, and never more than a whole private ride there
   const perSeat = money(Number(b.perSeat));
   const short = await rideFares.fareFor(u, { km: 1, minutes: 5, source: 'open' });
   const floor = (await rideFares.offerFloor(u.country, short.fare)) || 0.25;
   if (!(perSeat >= floor)) return res.status(400).json({ code: 'SEAT_TOO_LOW', floor, error: `A seat costs at least $${floor.toFixed(2)}${short.local != null ? ` (${short.symbol}${Math.round(floor * short.local / short.fare).toLocaleString('en-US')})` : ''}.` });
-  if (loc) {
-    const whole = await rideFares.fareFor(u, await routeTrip(loc, to.point, u.rideDriver.vehicle));
+  if (start || loc) {
+    const whole = await rideFares.fareFor(u, await routeTrip(start || loc, to.point, u.rideDriver.vehicle)); // v207: the whole run, start to end
     if (whole && whole.fare && perSeat > whole.fare) return res.status(400).json({ code: 'SEAT_TOO_HIGH', max: whole.fare, error: `A seat can't cost more than a whole private ride there ($${whole.fare.toFixed(2)}${whole.local != null ? `, ${whole.symbol}${Math.round(whole.local).toLocaleString('en-US')}` : ''}).` });
   }
   if (await db.find('contracts', c => c.providerId === u.id && c.ride && !c.ride.shared && OPEN_STATUSES.includes(c.status))) return res.status(400).json({ code: 'ON_A_RIDE', error: 'Finish your current ride first, then switch shared rides on.' });
@@ -1001,8 +1028,10 @@ router.post('/rides/driver/shared', requireAuth, requireRole('provider'), shared
   if (prev && prev.taken > seats) return res.status(400).json({ error: `${prev.taken} seats are already booked on your trip. Choose at least ${prev.taken}.` });
   await closeShared(u.id, 'replaced');
   const now = new Date();
-  const t = { id: `sht_${nanoid(10)}`, driverId: u.id, vehicle: u.rideDriver.vehicle, to: to.point, seats, perSeatUsd: perSeat, perSeatLocal: rate != null ? Math.round(perSeat * rate) : null, symbol: short.symbol, currency: short.currency, status: 'open', createdAt: now.toISOString(), closesAt: new Date(now.getTime() + SHARED_HOURS * 3600 * 1000).toISOString() };
+  const t = { id: `sht_${nanoid(10)}`, driverId: u.id, vehicle: u.rideDriver.vehicle, to: to.point, route, roundTrip, seats, perSeatUsd: perSeat, perSeatLocal: rate != null ? Math.round(perSeat * rate) : null, symbol: short.symbol, currency: short.currency, status: 'open', createdAt: now.toISOString(), closesAt: new Date(now.getTime() + SHARED_HOURS * 3600 * 1000).toISOString() };
   await db.insert('sharedTrips', t);
+  // v207: remember the run, so a driver who runs the same route every day switches on with one tap
+  if (route) { const fresh = await db.find('users', x => x.id === u.id); await db.update('users', u.id, { rideDriver: { ...fresh.rideDriver, lastSharedRun: { from: b.from ? start : null, via, to: to.point, roundTrip, seats, perSeat } } }); }
   // seats already booked on the trip this one replaces stay with the driver, counted on the new one
   if (prev) for (const c of await db.filter('contracts', c => c.ride && c.ride.shared && c.ride.shared.tripId === prev.id && OPEN_STATUSES.includes(c.status))) await db.update('contracts', c.id, { ride: { ...c.ride, shared: { ...c.ride.shared, tripId: t.id } } });
   res.status(201).json({ shared: await sharedForDriver(u) });

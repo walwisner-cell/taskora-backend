@@ -5,7 +5,7 @@
   "title": "Create your account",
   "tagline": "Sign up in a few minutes, as a customer or as a pro",
   "audience": "all",
-  "seconds": 159,
+  "seconds": 107,
   "transcript": [
    "In this video, you will create your Trothen account, step by step. It takes about three minutes, and it is free.",
    "You need your phone number and an email address that you can open, because we send you a code to finish.",
@@ -28,7 +28,7 @@
   "topic": "Getting started",
   "computer": {
    "file": "help-accounts-computer",
-   "seconds": 115,
+   "seconds": 108,
    "transcript": [
     "In this video, you will create your Trothen account, step by step. It takes about three minutes, and it is free.",
     "You need your phone number and an email address that you can open, because we send you a code to finish.",
@@ -94,7 +94,7 @@
   "title": "Verify your identity",
   "tagline": "Send your ID once, so people know you are who you say",
   "audience": "all",
-  "seconds": 128,
+  "seconds": 86,
   "transcript": [
    "In this video, you will verify your identity. Everyone on Trothen does this once, so customers, pros and drivers know who they are dealing with.",
    "You need your ID card, passport or driver's licence, and a phone camera. Find a place with good light.",
@@ -112,7 +112,7 @@
   "topic": "Getting started",
   "computer": {
    "file": "help-verification-computer",
-   "seconds": 89,
+   "seconds": 86,
    "transcript": [
     "In this video, you will verify your identity. Everyone on Trothen does this once, so customers, pros and drivers know who they are dealing with.",
     "You need your ID card, passport or driver's licence, and a phone camera. Find a place with good light.",
@@ -172,7 +172,7 @@
   "title": "Post a job",
   "tagline": "Tell pros what you need, and get a clear price",
   "audience": "all",
-  "seconds": 220,
+  "seconds": 154,
   "transcript": [
    "In this video, you will post a job, so that pros near you can offer to do it. There are four short steps.",
    "On your home screen, tap Post a New Job.",
@@ -202,7 +202,7 @@
   "topic": "Customers",
   "computer": {
    "file": "help-services-computer",
-   "seconds": 168,
+   "seconds": 153,
    "transcript": [
     "In this video, you will post a job, so that pros near you can offer to do it. There are four short steps.",
     "On your home screen, click Post a New Job.",
@@ -277,7 +277,7 @@
   "title": "Add Mobile Money",
   "tagline": "How you pay, and why your money is safe",
   "audience": "all",
-  "seconds": 121,
+  "seconds": 83,
   "transcript": [
    "In this video, you will add Mobile Money, so you can pay for jobs, rides and goods on Trothen.",
    "Tap Payments at the bottom of the screen.",
@@ -296,7 +296,7 @@
   "topic": "Customers",
   "computer": {
    "file": "help-payments-computer",
-   "seconds": 92,
+   "seconds": 82,
    "transcript": [
     "In this video, you will add Mobile Money, so you can pay for jobs, rides and goods on Trothen.",
     "Click Payments in the menu on the left.",
@@ -349,11 +349,11 @@
   "key": "rides",
   "file": "help-rides",
   "title": "Book a ride",
-  "tagline": "A motorbike, keke, car or van, with the fare in L$ before you book",
+  "tagline": "A motorbike, keke, car or van, or a seat in a shared ride, with the fare in L$ before you book",
   "audience": "all",
-  "seconds": 105,
+  "seconds": 168,
   "transcript": [
-   "In this video, you will book a ride: a motorbike, a keke, a car or a van. You see the fare before you book.",
+   "In this video, you will book a ride: a motorbike, a keke, a car or a van, or a seat in a shared ride. You see the fare before you book.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
    "Tap Rides.",
    "First, say where the driver should pick you up.",
@@ -364,19 +364,21 @@
    "Then, say where you are going.",
    "Search for the place, or tap Choose on a map and put the pin where you are going.",
    "Choose how many people are riding. A motorbike carries one passenger.",
+   "Booking for someone else? Choose Someone else, and type their name and phone number. Trothen texts them the driver, the plate and their PIN.",
    "Tap Find drivers near me.",
-   "Each ride shows its fare in Liberian dollars, and how far away the driver is. The fare is fixed before you book.",
-   "Choose one and confirm. The driver is told at once, and you see them coming on the map.",
+   "Shared rides going your way come first. You pay for your seat only, and the driver may pick up other riders on the same route. Each seat has its own PIN and payment.",
+   "Or choose a ride of your own. Each one shows its fare in Liberian dollars, and how far away the driver is. The fare is fixed before you book.",
+   "Choose one and confirm. The driver accepts in a few minutes. If you pay in the app, you then have five minutes to pay, and the driver sets off.",
    "You can call or text the driver in the app. While the ride is open, you can see each other's phone number. After the ride, it is hidden again.",
    "When the driver arrives, check the plate number. Give your four-digit PIN only if the plate matches. The trip starts then.",
-   "At the end, the fare is paid, and you can rate your driver. If anything went wrong, tap Report a Problem on the trip."
+   "At the end, confirm you arrived, and rate your driver from one to five stars. If anything went wrong, tap Report a Problem on the trip."
   ],
   "topic": "Rides",
   "computer": {
    "file": "help-rides-computer",
-   "seconds": 100,
+   "seconds": 136,
    "transcript": [
-    "In this video, you will book a ride: a motorbike, a keke, a car or a van. You see the fare before you book.",
+    "In this video, you will book a ride: a motorbike, a keke, a car or a van, or a seat in a shared ride. You see the fare before you book.",
     "Click Rides in the menu on the left.",
     "First, say where the driver should pick you up.",
     "Click Use my location. Your phone asks if Trothen may see where you are: click Allow.",
@@ -386,17 +388,19 @@
     "Then, say where you are going.",
     "Search for the place, or click Choose on a map and put the pin where you are going.",
     "Choose how many people are riding. A motorbike carries one passenger.",
+    "Booking for someone else? Choose Someone else, and type their name and phone number. Trothen texts them the driver, the plate and their PIN.",
     "Click Find drivers near me.",
-    "Each ride shows its fare in Liberian dollars, and how far away the driver is. The fare is fixed before you book.",
-    "Choose one and confirm. The driver is told at once, and you see them coming on the map.",
+    "Shared rides going your way come first. You pay for your seat only, and the driver may pick up other riders on the same route. Each seat has its own PIN and payment.",
+    "Or choose a ride of your own. Each one shows its fare in Liberian dollars, and how far away the driver is. The fare is fixed before you book.",
+    "Choose one and confirm. The driver accepts in a few minutes. If you pay in the app, you then have five minutes to pay, and the driver sets off.",
     "You can call or text the driver in the app. While the ride is open, you can see each other's phone number. After the ride, it is hidden again.",
     "When the driver arrives, check the plate number. Give your four-digit PIN only if the plate matches. The trip starts then.",
-    "At the end, the fare is paid, and you can rate your driver. If anything went wrong, click Report a Problem on the trip."
+    "At the end, confirm you arrived, and rate your driver from one to five stars. If anything went wrong, click Report a Problem on the trip."
    ]
   },
   "explainer": {
    "file": "explain-rides",
-   "seconds": 194,
+   "seconds": 243,
    "transcript": [
     "This video shows how to book a ride on Trothen: a motorbike, a keke, a car, or a van. You see the fare before you book.",
     "You need your ID verified, and your phone's location turned on, so the driver can find you.",
@@ -412,9 +416,13 @@
     "Then say where you are going. Search for the place, or tap Choose on a map, and put the pin where you are going.",
     "Choose how many people are riding. Remember: a motorbike carries only one passenger.",
     "Tap Find drivers near me.",
+    "Booking a ride for someone else, like your mother or a friend? Under Who is riding, choose Someone else.",
+    "Type their name and their phone number. Ask them first: the driver gets their name and number.",
+    "When the ride is confirmed, Trothen texts them the driver, the plate, their PIN, and a link to follow the trip. And again when the driver arrives. You see everything in your app too.",
     "You see the rides near you. Each one shows its fare in Liberian dollars, and how far away the driver is.",
+    "Shared rides going your way come first, when there are any. You pay for your seat only, and the driver may pick up other riders on the same route. There is a help video about them.",
     "The fare is fixed before you book. The driver must not ask you for more money.",
-    "Choose one, and confirm. The driver is told at once, and you see them coming on the map.",
+    "Choose one, and confirm. The driver accepts in a few minutes. If you pay in the app, you then have five minutes to pay, and the driver sets off. You see them coming on the map.",
     "When the driver arrives, look at the plate number. It must be the same as the one in the app.",
     "Only if the plate matches, tell the driver your four-digit PIN. The trip starts then.",
     "If the plate or the driver is wrong, do not get on. Cancel the ride.",
@@ -425,14 +433,131 @@
     "On the way, and after the trip.",
     "You can call or message the driver in the app. While the ride is open, you can also see each other's phone number. After the ride, the numbers are hidden again.",
     "If you ever feel unsafe, press SOS. It sends an alert, and where you are, to the Trothen team. In an emergency, call the police first.",
-    "At the end, rate your driver. It helps other passengers, and good drivers.",
+    "At the end, confirm you arrived, and rate your driver from one to five stars. You can do it for seven days. It helps other passengers, and good drivers.",
     "If anything went wrong, tap Report a Problem on the trip. A person on the Trothen team looks at it and decides.",
     "That is all. Have a safe ride."
    ],
    "computer": {
     "file": "explain-rides-computer",
-    "seconds": 194
+    "seconds": 243
    }
+  }
+ },
+ {
+  "key": "sharedrides",
+  "title": "Give shared rides",
+  "tagline": "Set the route you run, the free seats and the price of a seat",
+  "topic": "Rides",
+  "audience": "all",
+  "explainer": {
+   "file": "explain-sharedrides",
+   "seconds": 180,
+   "transcript": [
+    "This video explains shared rides on Trothen. They work like a shared taxi.",
+    "Riders pay for a seat, and share the car with others going the same way. Drivers run a route, and fill their free seats.",
+    "Here is how it works.",
+    "A driver says where they run: where the route starts, the places it goes through, and where it ends. They can also run back the same way.",
+    "Riders whose pick-up and drop-off are both on that route, in the same direction, see the trip, and book a seat.",
+    "Each seat is a ride of its own: its own PIN, its own payment, and its own rating. So the safety rules do not change.",
+    "Shared rides are for kekes, cars and vans. A motorbike carries only one rider.",
+    "For riders. Open Rides, set your pick-up and where you are going, and tap Find drivers near me.",
+    "Shared rides going your way come first. Each one shows the driver, the route they run, and how many seats are left.",
+    "You pay for your seat only, so it costs less than a ride of your own. Booking for two? You pay for two seats.",
+    "Tap Book a seat. Pay in the app, or in cash if the driver takes cash. The driver accepts in a few minutes.",
+    "In a shared car, a few things to know.",
+    "Check the plate number, as on every ride.",
+    "Give your PIN only to your own driver. Never tell it to another rider.",
+    "The driver may stop to pick up or drop off other riders on the way. That is how the seat costs less.",
+    "For drivers. In Rides, set yourself Available, then find the Shared rides card.",
+    "Say where your run starts. Leave it empty to start where you are now.",
+    "Add the big places you pass through, up to three, so the route follows your road.",
+    "Then say where your run ends. The map shows the whole run.",
+    "If you drive back the same way, tick back and forth. Riders going back can book too.",
+    "Choose how many seats are free. Never more than your vehicle has.",
+    "Type the price of one seat. It must be at least a short trip, and no more than a whole private ride over your run.",
+    "Tap Switch on shared rides.",
+    "While shared rides are on, here is what happens.",
+    "Each seat request comes with a countdown. Accept it, or decline it.",
+    "You get no private ride requests, only seats on your run.",
+    "Tap Change the run, seats or price whenever you need to. Riders already booked carry on.",
+    "Switch off when you finish. Shared rides also switch off by themselves after four hours, or when you go offline. Next time, tap Use it, and the same run is ready.",
+    "That is all. Share the ride, and travel safely."
+   ],
+   "computer": {
+    "file": "explain-sharedrides-computer",
+    "seconds": 180
+   }
+  },
+  "file": "help-sharedrides",
+  "seconds": 189,
+  "transcript": [
+   "In this video, you will give shared rides, like a shared taxi: you set the route you run, your free seats, and the price of a seat.",
+   "Tap More at the bottom of the screen. It lists every part of your account.",
+   "Tap Rides.",
+   "Set yourself Available first. Shared rides are for kekes, cars and vans: a motorbike carries one rider.",
+   "This is the Shared rides card. It is off until you switch it on.",
+   "Where you run",
+   "Where your run starts. Search for the place, or choose it on a map. Leave it empty to start where you are now.",
+   "Tap Add a place on the way, for each big place you pass through. Up to three. Then the route follows your road.",
+   "Name it the way riders know it.",
+   "Then where your run ends.",
+   "The map shows your whole run, from start to end.",
+   "If you drive back the same way, tick I run back the same way. Riders going back can book too.",
+   "Seats and price",
+   "Choose how many seats are free. Never more than your vehicle has.",
+   "Type the price of one seat, in Liberian dollars. It must be at least a short trip, and no more than a whole private ride.",
+   "Tap Switch on shared rides.",
+   "Now riders whose pick-up and drop-off are both on your route, in your direction, see your trip and book seats.",
+   "Each request comes with a countdown. Accept or decline each one. Each rider has their own PIN and payment.",
+   "While shared rides are on, you get no private ride requests.",
+   "Tap Change the run, seats or price at any time. Riders already booked carry on.",
+   "Switch off when you finish. Shared rides also switch off by themselves after four hours, or when you go offline. Next time, tap Use it, to run the same route again."
+  ],
+  "chapters": [
+   {
+    "title": "Where you run",
+    "at": 45
+   },
+   {
+    "title": "Seats and price",
+    "at": 104
+   }
+  ],
+  "computer": {
+   "file": "help-sharedrides-computer",
+   "seconds": 146,
+   "transcript": [
+    "In this video, you will give shared rides, like a shared taxi: you set the route you run, your free seats, and the price of a seat.",
+    "Click Rides in the menu on the left.",
+    "Set yourself Available first. Shared rides are for kekes, cars and vans: a motorbike carries one rider.",
+    "This is the Shared rides card. It is off until you switch it on.",
+    "Where you run",
+    "Where your run starts. Search for the place, or choose it on a map. Leave it empty to start where you are now.",
+    "Click Add a place on the way, for each big place you pass through. Up to three. Then the route follows your road.",
+    "Name it the way riders know it.",
+    "Then where your run ends.",
+    "The map shows your whole run, from start to end.",
+    "If you drive back the same way, tick I run back the same way. Riders going back can book too.",
+    "Seats and price",
+    "Choose how many seats are free. Never more than your vehicle has.",
+    "Type the price of one seat, in Liberian dollars. It must be at least a short trip, and no more than a whole private ride.",
+    "Click Switch on shared rides.",
+    "Now riders whose pick-up and drop-off are both on your route, in your direction, see your trip and book seats.",
+    "Each request comes with a countdown. Accept or decline each one. Each rider has their own PIN and payment.",
+    "While shared rides are on, you get no private ride requests.",
+    "Click Change the run, seats or price at any time. Riders already booked carry on.",
+    "Switch off when you finish. Shared rides also switch off by themselves after four hours, or when you go offline. Next time, click Use it, to run the same route again."
+   ],
+   "chapters": [
+    {
+     "title": "Where you run",
+     "at": 28
+    },
+    {
+     "title": "Seats and price",
+     "at": 75
+    }
+   ]
   }
  },
  {
@@ -441,7 +566,7 @@
   "title": "Find and buy in the Market",
   "tagline": "Search, check the details and buy with protection",
   "audience": "all",
-  "seconds": 124,
+  "seconds": 86,
   "transcript": [
    "In this video, you will find something in the Market, check it carefully, and buy it safely.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -461,7 +586,7 @@
   "topic": "Market",
   "computer": {
    "file": "help-market-computer",
-   "seconds": 92,
+   "seconds": 82,
    "transcript": [
     "In this video, you will find something in the Market, check it carefully, and buy it safely.",
     "Click Market in the menu on the left.",
@@ -517,7 +642,7 @@
   "title": "Your cart and checkout",
   "tagline": "One cart for every store, with the total before you pay",
   "audience": "all",
-  "seconds": 106,
+  "seconds": 77,
   "transcript": [
    "In this video, you will use your cart: add goods, check them, and pay for them, with the delivery.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -534,7 +659,7 @@
   "topic": "Market",
   "computer": {
    "file": "help-cart-computer",
-   "seconds": 76,
+   "seconds": 66,
    "transcript": [
     "In this video, you will use your cart: add goods, check them, and pay for them, with the delivery.",
     "Click Market in the menu on the left.",
@@ -585,7 +710,7 @@
   "title": "Sell an item",
   "tagline": "Put something on sale in the Market, safely",
   "audience": "all",
-  "seconds": 122,
+  "seconds": 86,
   "transcript": [
    "In this video, you will sell something of your own in the Market, safely.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -605,7 +730,7 @@
   "topic": "Market",
   "computer": {
    "file": "help-sell-computer",
-   "seconds": 86,
+   "seconds": 80,
    "transcript": [
     "In this video, you will sell something of your own in the Market, safely.",
     "Click Market in the menu on the left.",
@@ -661,7 +786,7 @@
   "title": "Messages and calls",
   "tagline": "Talk to a pro, a seller or a driver without sharing your number",
   "audience": "all",
-  "seconds": 85,
+  "seconds": 59,
   "transcript": [
    "In this video, you will send a message, a voice message, and make a call, all inside Trothen.",
    "Tap Messages at the bottom of the screen.",
@@ -677,7 +802,7 @@
   "topic": "Customers",
   "computer": {
    "file": "help-messages-computer",
-   "seconds": 63,
+   "seconds": 59,
    "transcript": [
     "In this video, you will send a message, a voice message, and make a call, all inside Trothen.",
     "Click Messages in the menu on the left.",
@@ -724,7 +849,7 @@
   "title": "Your account, settings and data",
   "tagline": "Your details, password, sounds, your data, or closing your account",
   "audience": "all",
-  "seconds": 85,
+  "seconds": 70,
   "transcript": [
    "In this video, you will look after your account: your details, your password, and your data.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -832,7 +957,7 @@
    }
   },
   "file": "help-rentals",
-  "seconds": 169,
+  "seconds": 120,
   "transcript": [
    "In this video, you will find a place to stay, check it, and see the full price before you book.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -858,7 +983,7 @@
   ],
   "computer": {
    "file": "help-rentals-computer",
-   "seconds": 130,
+   "seconds": 116,
    "transcript": [
     "In this video, you will find a place to stay, check it, and see the full price before you book.",
     "Click Market in the menu on the left.",
@@ -936,7 +1061,7 @@
    }
   },
   "file": "help-hosting",
-  "seconds": 149,
+  "seconds": 106,
   "transcript": [
    "In this video, you will list a place to rent out: a room or an apartment by the night, or a home by the month.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -957,7 +1082,7 @@
   ],
   "computer": {
    "file": "help-hosting-computer",
-   "seconds": 109,
+   "seconds": 101,
    "transcript": [
     "In this video, you will list a place to rent out: a room or an apartment by the night, or a home by the month.",
     "Click Market in the menu on the left.",
@@ -983,7 +1108,7 @@
   "title": "Add a good to your store",
   "tagline": "Photos, price, details and sizes, the way buyers want them",
   "audience": "provider",
-  "seconds": 131,
+  "seconds": 91,
   "transcript": [
    "In this video, you will add a good to your store, with everything buyers want to know.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -1006,7 +1131,7 @@
   "topic": "Pros",
   "computer": {
    "file": "help-stores-computer",
-   "seconds": 90,
+   "seconds": 86,
    "transcript": [
     "In this video, you will add a good to your store, with everything buyers want to know.",
     "Click My Store in the menu on the left.",
@@ -1059,7 +1184,7 @@
   "title": "Deliver for stores and the Market",
   "tagline": "Your vehicle, your range, and fares in L$",
   "audience": "provider",
-  "seconds": 102,
+  "seconds": 71,
   "transcript": [
    "In this video, you will set yourself up to deliver goods for stores and the Market, and earn from each trip.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -1076,7 +1201,7 @@
   "topic": "Pros",
   "computer": {
    "file": "help-deliveries-computer",
-   "seconds": 68,
+   "seconds": 66,
    "transcript": [
     "In this video, you will set yourself up to deliver goods for stores and the Market, and earn from each trip.",
     "Click Deliveries in the menu on the left.",
@@ -1132,7 +1257,7 @@
   "title": "Business tools",
   "tagline": "Expenses, quotes and invoices for your work",
   "audience": "provider",
-  "seconds": 64,
+  "seconds": 58,
   "transcript": [
    "In this video, you will use the business tools, to keep your records and send quotes and invoices.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
@@ -1287,7 +1412,7 @@
   "audience": "provider",
   "explainer": {
    "file": "explain-driving",
-   "seconds": 174,
+   "seconds": 227,
    "transcript": [
     "This video shows how to drive for Trothen: get approved, go online, take rides safely, and get paid.",
     "You need your ID verified, your driving licence and your vehicle papers, and photos of your vehicle.",
@@ -1296,21 +1421,27 @@
     "To keep riders safe, a person on the Trothen team checks your licence and your vehicle.",
     "Once approved, you can go online and take rides.",
     "Your documents are private. Trothen reminds you a week before one runs out. If it expires, you go offline until you update it.",
-    "To take rides, tap Go online.",
-    "Keep the page open while you are online, so riders near you can find you.",
+    "To take rides, open Rides, and tap Set to available.",
+    "Keep the page open while you are available, so riders near you can find you.",
     "You go offline by yourself after 12 hours, so you are never shown when you are asleep.",
     "Here is a ride, step by step.",
-    "A ride request shows the pickup, where they are going, and the fare. Accept it, and go to the rider.",
-    "Press I have arrived, so the rider knows. Then look for them. The rider can send a photo of where they are waiting.",
+    "A ride request rings, and shows the pick-up, where they are going, the fare, and a countdown. Accept it before the countdown ends, or decline it.",
+    "If the rider pays in the app, they have five minutes to pay. Do not set off yet: you are told the moment they pay. If they do not pay in time, the ride is cancelled, and you are free for other riders.",
+    "Go to the pick-up, and press I have arrived, so the rider knows. The rider can send a photo of where they are waiting.",
     "The rider checks your plate, then gives you their four-digit PIN. Type it in, and the trip starts.",
-    "End the trip when the rider is out of the vehicle safely.",
+    "End the trip when the rider is out of the vehicle safely. The rider can then rate you from one to five stars.",
     "The fare is worked out from the distance and the time, the same for every rider. Riders see it before they choose.",
     "If the rider pays in the app, the fare is held by Trothen, and paid to you when the rider confirms they arrived.",
     "If the rider pays in cash, they pay you the fare shown, at the end. Never ask for more than the fare shown. Riders can report it.",
     "Trothen's commission on rides is lower than on other work.",
     "Without a pass, Trothen takes a small ride commission. On rides paid in the app, it comes off your payout. On cash rides, it comes from your tokens.",
     "Or buy a Driver Pass: one flat price for a day, a week or a month, and you keep every fare.",
+    "A pass you buy waits until you are ready. It starts when you tap Start my pass now, or when you set yourself Available, so no hours are lost.",
     "To take cash rides, turn them on in Rides. You need tokens, or a Driver Pass.",
+    "With a keke, a car or a van, you can also give shared rides, like a shared taxi.",
+    "Set the route you run: where it starts, the places it goes through, where it ends, and whether you drive back the same way.",
+    "Riders on your route book a seat each, with their own PIN and payment.",
+    "There is a help video just for shared rides.",
     "Drive safely.",
     "Never start a trip without the rider's PIN. It proves you have the right person.",
     "On a motorbike, carry a helmet for the passenger.",
@@ -1319,7 +1450,7 @@
    ],
    "computer": {
     "file": "explain-driving-computer",
-    "seconds": 174
+    "seconds": 227
    }
   }
  },

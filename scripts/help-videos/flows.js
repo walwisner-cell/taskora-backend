@@ -128,26 +128,59 @@ module.exports = [
     },
   },
   {
-    key: 'rides', group: 'public', topic: 'Rides', as: 'u_jordan', title: 'Book a ride', tagline: 'A motorbike, keke, car or van, with the fare in L$ before you book',
+    key: 'rides', group: 'public', topic: 'Rides', as: 'u_jordan', title: 'Book a ride', tagline: 'A motorbike, keke, car or van, or a seat in a shared ride, with the fare in L$ before you book',
     start: () => goToCustomerDashboard('overview'),
     async steps(d) {
-      await d.say('In this video, you will book a ride: a motorbike, a keke, a car or a van. You see the fare before you book.', 3200);
+      await d.say('In this video, you will book a ride: a motorbike, a keke, a car or a van, or a seat in a shared ride. You see the fare before you book.', 3600);
       await open(d, 'rides', 'Rides');
       await d.say('First, say where the driver should pick you up.', 2200);
       await d.tap('#ridefrom-pin-btn', 'Tap Use my location. Your phone asks if Trothen may see where you are: tap Allow.');
-      await d.type('#ridefrom-name', 'Broad Street, by the Total station', 'Give the place a name or a landmark that drivers know.');
+      await d.type('#ridefrom-name', 'ELWA Junction, by the Total station', 'Give the place a name or a landmark that drivers know.');
       await d.type('#ridefrom-note', 'Blue gate, I am wearing a red shirt', 'You can add a note for the driver, like the colour of the gate, or what you are wearing.');
       await d.show('button[onclick="ridesSavePlace(\'ridefrom\')"]', 'Tap Save this place if you often leave from here. Next time, it is one tap.', 3000);
       await d.say('Then, say where you are going.', 2000);
       await d.run(() => { JOB_PIN.rideto = { latitude: 6.2860, longitude: -10.7650, source: 'map' }; renderJobPin('rideto'); });
       await d.type('#rideto-name', 'Sinkor 12th Street', 'Search for the place, or tap Choose on a map and put the pin where you are going.');
       await d.show('#ride-pax', 'Choose how many people are riding. A motorbike carries one passenger.', 2800);
+      await d.show('#ride-who', 'Booking for someone else? Choose Someone else, and type their name and phone number. Trothen texts them the driver, the plate and their PIN.', 4200);
       await d.tap('button:has-text("Find drivers near me")', 'Tap Find drivers near me.');
-      await d.show('.ride-choose', 'Each ride shows its fare in Liberian dollars, and how far away the driver is. The fare is fixed before you book.', 3800);
-      await d.say('Choose one and confirm. The driver is told at once, and you see them coming on the map.', 3200);
+      await d.show('.rq-shared', 'Shared rides going your way come first. You pay for your seat only, and the driver may pick up other riders on the same route. Each seat has its own PIN and payment.', 5000);
+      await d.show('.ride-choose', 'Or choose a ride of your own. Each one shows its fare in Liberian dollars, and how far away the driver is. The fare is fixed before you book.', 4200);
+      await d.say('Choose one and confirm. The driver accepts in a few minutes. If you pay in the app, you then have five minutes to pay, and the driver sets off.', 4400);
       await d.say('You can call or text the driver in the app. While the ride is open, you can see each other\'s phone number. After the ride, it is hidden again.', 3200);
       await d.say('When the driver arrives, check the plate number. Give your four-digit PIN only if the plate matches. The trip starts then.', 3800);
-      await d.say('At the end, the fare is paid, and you can rate your driver. If anything went wrong, tap Report a Problem on the trip.', 3600);
+      await d.say('At the end, confirm you arrived, and rate your driver from one to five stars. If anything went wrong, tap Report a Problem on the trip.', 3800);
+    },
+  },
+  {
+    key: 'sharedrides', group: 'public', topic: 'Rides', as: 'u_keisha', title: 'Give shared rides', tagline: 'Set the route you run, the free seats and the price of a seat',
+    start: () => apiFetch('DELETE', '/rides/driver/shared').catch(() => {}).then(() => selectProviderSection('overview')), // each recording starts with shared rides off
+    async steps(d) {
+      await d.say('In this video, you will give shared rides, like a shared taxi: you set the route you run, your free seats, and the price of a seat.', 4000);
+      await open(d, 'rides', 'Rides');
+      await d.say('Set yourself Available first. Shared rides are for kekes, cars and vans: a motorbike carries one rider.', 3400);
+      await d.scrollTo('#rd-shared');
+      await d.show('#rd-shared', 'This is the Shared rides card. It is off until you switch it on.', 3000);
+      await d.chapter('Where you run');
+      await d.run(() => { JOB_PIN.sharedfrom = { latitude: 6.3150, longitude: -10.8070, source: 'place' }; renderJobPin('sharedfrom'); });
+      await d.type('#sharedfrom-name', 'Broad Street', 'Where your run starts. Search for the place, or choose it on a map. Leave it empty to start where you are now.');
+      await d.tap('button:has-text("Add a place on the way")', 'Tap Add a place on the way, for each big place you pass through. Up to three. Then the route follows your road.');
+      await d.run(() => { JOB_PIN.sharedvia1 = { latitude: 6.3007, longitude: -10.7969, source: 'place' }; renderJobPin('sharedvia1'); });
+      await d.type('#sharedvia1-name', 'ELWA Junction', 'Name it the way riders know it.');
+      await d.run(() => { JOB_PIN.sharedto = { latitude: 6.2785, longitude: -10.7505, source: 'place' }; renderJobPin('sharedto'); });
+      await d.type('#sharedto-name', 'Red Light', 'Then where your run ends.');
+      await d.scrollTo('#rd-shared-runmap');
+      await d.show('#rd-shared-runmap', 'The map shows your whole run, from start to end.', 3000);
+      await d.tap('#rd-shared-back', 'If you drive back the same way, tick I run back the same way. Riders going back can book too.');
+      await d.chapter('Seats and price');
+      await d.show('#rd-shared-seats', 'Choose how many seats are free. Never more than your vehicle has.', 3000);
+      await d.type('#rd-shared-price', '250', 'Type the price of one seat, in Liberian dollars. It must be at least a short trip, and no more than a whole private ride.');
+      await d.tap('button:has-text("Switch on shared rides")', 'Tap Switch on shared rides.');
+      await d.say('Now riders whose pick-up and drop-off are both on your route, in your direction, see your trip and book seats.', 3800);
+      await d.say('Each request comes with a countdown. Accept or decline each one. Each rider has their own PIN and payment.', 3600);
+      await d.say('While shared rides are on, you get no private ride requests.', 2800);
+      await d.say('Tap Change the run, seats or price at any time. Riders already booked carry on.', 3200);
+      await d.say('Switch off when you finish. Shared rides also switch off by themselves after four hours, or when you go offline. Next time, tap Use it, to run the same route again.', 4600);
     },
   },
   {

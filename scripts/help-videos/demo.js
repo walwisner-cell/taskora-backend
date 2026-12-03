@@ -38,7 +38,17 @@ async function prepare(root) {
     store: { name: 'James Phones & Hardware', description: 'Phones, clothes and building materials in Sinkor', open: true, approval: { status: 'approved' }, liveGoods: 3, rulesVersion: 1, options: { deliveryMethods: ['pickup', 'driver'], pickupPlace: 'Sinkor, 12th Street', pickupLocation: { latitude: 6.2860, longitude: -10.7650 } } } });
   // a driver, online near the rider
   await db.update('users', 'u_emeka', { ...L, name: 'Emeka Nimely', rideDriver: { status: 'approved', vehicle: 'motorbike', plate: 'MC-4471', make: 'Haojue 150', licenceExpiry: '2030-01-01', insuranceExpiry: '2030-01-01', helmet: true, cash: true, online: true, onlineUntil: new Date(Date.now() + 8 * 3600e3).toISOString(), lastLocation: { latitude: 6.3035, longitude: -10.7930, at: now } } });
-  for (const id of ['u_marcus', 'u_sofia', 'u_aisha', 'u_tom']) await db.update('users', id, { ...L }).catch(() => {});
+  for (const id of ['u_marcus', 'u_sofia', 'u_aisha']) await db.update('users', id, { ...L }).catch(() => {});
+  // v207: shared rides. Musa runs Broad Street → ELWA Junction → Red Light and back, with seats free, so the
+  // rider sees "Shared rides going your way". Samuel drives a car with shared rides off (the driver's video).
+  const online = { online: true, onlineUntil: new Date(Date.now() + 8 * 3600e3).toISOString() };
+  const car = (make, plate, lat, lng) => ({ status: 'approved', vehicle: 'car', plate, make, licenceExpiry: '2030-01-01', insuranceExpiry: '2030-01-01', acceptsCash: true, ...online, lastLocation: { latitude: lat, longitude: lng, at: now } });
+  await db.update('users', 'u_deshawn', { ...L, acceptingBookings: true, name: 'Musa Kamara', rideDriver: car('Toyota Corolla', 'LB-2210', 6.3080, -10.8010) }).catch(() => {});
+  await db.update('users', 'u_keisha', { ...L, acceptingBookings: true, name: 'Samuel Doe', rideDriver: { ...car('Nissan Sunny', 'LB-5532', 6.3015, -10.7975), lastSharedRun: null } }).catch(() => {});
+  for (const t of await db.filter('sharedTrips', x => x.status === 'open')) await db.update('sharedTrips', t.id, { status: 'closed', closedAt: now, closedWhy: 'film' });
+  const run = [{ latitude: 6.3150, longitude: -10.8070, address: 'Broad Street' }, { latitude: 6.3007, longitude: -10.7969, address: 'ELWA Junction' }, { latitude: 6.2785, longitude: -10.7505, address: 'Red Light' }];
+  const trip = { id: 'sht_film_musa', driverId: 'u_deshawn', vehicle: 'car', to: run[2], route: run, roundTrip: true, seats: 3, perSeatUsd: 1.25, perSeatLocal: 250, symbol: 'L$', currency: 'LRD', status: 'open', createdAt: now, closesAt: new Date(Date.now() + 4 * 3600e3).toISOString() };
+  if (await db.find('sharedTrips', x => x.id === trip.id)) await db.update('sharedTrips', trip.id, trip); else await db.insert('sharedTrips', trip);
   // someone who has not sent their ID yet (for the verification video)
   await db.update('users', 'u_chioma', { ...L, verified: false, name: 'Chioma Kollie' }).catch(() => {});
   // v186: the public video gets its own copy of her, because the Admin videos give u_chioma an ID

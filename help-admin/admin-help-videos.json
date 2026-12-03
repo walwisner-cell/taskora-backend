@@ -32,7 +32,7 @@
   },
   "audience": "all",
   "file": "help-admin-verification",
-  "seconds": 253,
+  "seconds": 254,
   "transcript": [
    "Why this check matters",
    "Every customer and pro proves who they are, with an ID and a face photo. A person on the team checks each one, here.",
@@ -91,23 +91,23 @@
    },
    {
     "title": "Approve",
-    "at": 117
+    "at": 118
    },
    {
     "title": "Reject, with a reason the person can act on",
-    "at": 133
+    "at": 134
    },
    {
     "title": "People with no ID yet",
-    "at": 172
+    "at": 173
    },
    {
     "title": "Guarantors to call",
-    "at": 192
+    "at": 193
    },
    {
     "title": "How ID files are kept",
-    "at": 236
+    "at": 237
    }
   ]
  },
@@ -240,7 +240,7 @@
    },
    {
     "title": "Deciding",
-    "at": 91
+    "at": 92
    }
   ]
  },
@@ -350,7 +350,7 @@
   },
   "audience": "all",
   "file": "help-admin-payments",
-  "seconds": 212,
+  "seconds": 214,
   "transcript": [
    "What Payments is for",
    "When a customer pays through Trothen, the money is held until the job is done. Then it is released to the pro.",
@@ -397,19 +397,19 @@
    },
    {
     "title": "Every booking and its money",
-    "at": 74
+    "at": 75
    },
    {
     "title": "Payouts being sent",
-    "at": 99
+    "at": 100
    },
    {
     "title": "When you can't send",
-    "at": 165
+    "at": 166
    },
    {
     "title": "A daily routine",
-    "at": 189
+    "at": 190
    }
   ]
  },
@@ -519,19 +519,19 @@
    },
    {
     "title": "After the decision",
-    "at": 198
+    "at": 199
    },
    {
     "title": "Cash jobs",
-    "at": 238
+    "at": 239
    },
    {
     "title": "Super admin actions",
-    "at": 263
+    "at": 264
    },
    {
     "title": "Before you decide: a checklist",
-    "at": 295
+    "at": 296
    }
   ]
  },
@@ -601,7 +601,7 @@
    },
    {
     "title": "The Overview page",
-    "at": 60
+    "at": 61
    },
    {
     "title": "Every day",
@@ -745,7 +745,7 @@
    },
    {
     "title": "Store settings",
-    "at": 87
+    "at": 88
    }
   ]
  },
@@ -756,7 +756,7 @@
   "tagline": "Take down what breaks the rules, always say why, and stop sellers who keep breaking them",
   "audience": "all",
   "section": "market",
-  "seconds": 127,
+  "seconds": 128,
   "transcript": [
    "What the Market team does",
    "The Market is where people sell their own things, stores sell goods, and hosts offer places to stay.",
@@ -816,7 +816,7 @@
    },
    {
     "title": "Places to stay",
-    "at": 67
+    "at": 68
    },
    {
     "title": "Sellers, orders and stolen items",
@@ -892,7 +892,7 @@
    },
    {
     "title": "Settings",
-    "at": 61
+    "at": 62
    },
    {
     "title": "Fares",
@@ -900,7 +900,7 @@
    },
    {
     "title": "Places riders can search",
-    "at": 115
+    "at": 116
    }
   ]
  },
@@ -1290,7 +1290,7 @@
   ],
   "audience": "all",
   "file": "help-admin-reports",
-  "seconds": 77,
+  "seconds": 78,
   "transcript": [
    "What Reports shows",
    "Reports shows how Trothen is doing: what customers book, where demand isn't met, and which pros perform best.",
@@ -1554,7 +1554,7 @@
    },
    {
     "title": "Data Cleanup",
-    "at": 49
+    "at": 48
    }
   ]
  },
@@ -1607,7 +1607,7 @@
    },
    {
     "title": "Platform settings",
-    "at": 20
+    "at": 21
    },
    {
     "title": "Terms, privacy and backups",

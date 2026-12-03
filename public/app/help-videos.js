@@ -248,6 +248,7 @@
     ['#rides-body', 'rides'], ['#pj-progress', 'services'], ['#my-store-body', 'stores'], ['#market-body', 'market'],
     ['#deliveries-body', 'deliveries'], ['#verification-action-area', 'verification'], ['#cart-section-body', 'cart'], ['#cart-body', 'cart'], // (not above a chat: on a phone the chat fills the screen down to the keyboard)
     ['#mkf-title', 'sell', true], ['#gf-name', 'stores', true],
+    ['#rd-shared', 'sharedrides'], ['#rq-shared-head', 'sharedrides'], // v207: shared rides, for the driver and the rider
   ];
   // v184: every page in the menu that has its own video gets the button under its
   // heading (Tokens, Job Matches, My Contracts, Earnings, My Bookings, Receipts …).
