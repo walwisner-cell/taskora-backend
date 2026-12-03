@@ -42,7 +42,8 @@
     const k = kinds(v).includes(kind) ? kind : kinds(v)[0];
     const src = k === 'explain' ? v.explainer : v;
     const big = wide() && src.computer && src.computer.file;
-    return { kind: k, file: big ? src.computer.file : src.file, seconds: big ? src.computer.seconds : src.seconds, transcript: (big && src.computer.transcript) || src.transcript, desk: !!big }; // the laptop step-by-step video has its own words (Click, not Tap)
+    const one = big ? src.computer : src; // v207: the fingerprints, so a video recorded again is never played from an old copy
+    return { kind: k, q: one.v ? '?v=' + one.v : '', pq: one.pv ? '?v=' + one.pv : '', file: big ? src.computer.file : src.file, seconds: big ? src.computer.seconds : src.seconds, transcript: (big && src.computer.transcript) || src.transcript, desk: !!big }; // the laptop step-by-step video has its own words (Click, not Tap)
   };
   const TOPICS = ['Getting started', 'Customers', 'Rides', 'Market', 'Rentals', 'Pros'];
   const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -85,7 +86,7 @@
     const words = norm([t(v.title), t(v.tagline), v.title, v.tagline, ...(v.transcript || []), ...((v.explainer && v.explainer.transcript) || [])].join(' '));
     return `
         <button type="button" class="hv-card" data-hv="${e(v.key)}" data-words="${e(words)}" style="text-align:left;border:1px solid var(--border);border-radius:12px;background:var(--white,#fff);padding:0;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;color:inherit;font:inherit;">
-          <span style="position:relative;display:block;width:100%;padding-top:62.5%;background:#0F2640;overflow:hidden;"><img src="/help/${e(p.file)}.jpg" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;"/>
+          <span style="position:relative;display:block;width:100%;padding-top:62.5%;background:#0F2640;overflow:hidden;"><img src="/help/${e(p.file)}.jpg${e(p.pq)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;"/>
             <span aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;"><span style="width:54px;height:54px;border-radius:50%;background:rgba(15,38,64,.85);color:#F2B705;display:flex;align-items:center;justify-content:center;font-size:22px;padding-left:4px;">▶</span></span>
             <span style="position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;border-radius:4px;padding:1px 6px;">${e(mins(p.seconds))}</span></span>
           <span style="display:block;padding:10px 12px 12px;"><strong style="display:block;color:var(--navy);font-size:15px;">${e(t(v.title))}</strong><span style="display:block;font-size:13px;color:var(--slate);margin-top:2px;">${e(t(v.tagline))}</span></span>
@@ -122,7 +123,7 @@
     const two = kinds(v).length > 1;
     const tab = (k, label) => `<button type="button" class="btn-sm ${p.kind === k ? 'btn-sm-primary' : 'btn-sm-outline'}" data-hvkind="${k}" aria-pressed="${p.kind === k}" style="flex:1 1 0;min-width:0;min-height:44px;margin:0;padding:6px 8px;font-size:13.5px;line-height:1.2;white-space:normal;">${e(t(label))}</button>`;
     return `${two ? `<div role="group" aria-label="${e(t('Which video'))}" style="display:flex;gap:6px;max-width:460px;margin:0 auto 10px;">${tab('explain', 'Explained simply')}${tab('screen', 'Step by step on the screen')}</div>` : ''}<video id="hv-video" controls playsinline preload="metadata" style="display:block;margin:0 auto;${size}object-fit:contain;background:#0F2640;border-radius:12px;" aria-label="${e(t(v.title))}">
-        <source src="/help/${e(p.file)}.mp4" type="video/mp4"/>${e(t('Your browser can\'t play this video. The words are below.'))}</video>
+        <source src="/help/${e(p.file)}.mp4${e(p.q)}" type="video/mp4"/>${e(t('Your browser can\'t play this video. The words are below.'))}</video>
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:10px;"><div><strong style="font-size:18px;color:var(--navy);">${e(t(v.title))}</strong> <span style="color:var(--slate);font-size:13px;">· ${e(mins(p.seconds))}</span></div>
         ${others.length ? `<button type="button" class="btn-sm btn-sm-outline" id="hv-all">${e(t('All help videos'))}</button>` : ''}</div>
       <details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;color:var(--teal);">${e(t('Read it instead'))}</summary>

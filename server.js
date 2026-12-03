@@ -342,6 +342,33 @@ app.use('/uploads', express.static(UPLOADS_DIR));
 // v108: the page's code is in public/app/. The browser must always ask
 // whether it changed ("no-cache" means check first, not never keep), so a
 // deploy is picked up at once and an unchanged file costs almost nothing.
+// v207: the help videos keep the same file name when they are recorded again (help-rides.mp4), and were
+// kept by phones and browsers for a day. So after an update, people kept seeing the old video. The list
+// now gives each video and picture its own fingerprint (from its content), the app asks for
+// /help/help-rides.mp4?v=<fingerprint>, and a new recording gets a new address at once.
+{
+  const fs = require('fs'), crypto = require('crypto');
+  const HELP = path.join(__dirname, 'public', 'help');
+  const seen = new Map(); // file -> { key: size:mtime, v }
+  const fingerprint = (name) => {
+    try {
+      const f = path.join(HELP, name), st = fs.statSync(f), key = st.size + ':' + st.mtimeMs;
+      const c = seen.get(name); if (c && c.key === key) return c.v;
+      const v = crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex').slice(0, 10);
+      seen.set(name, { key, v }); return v;
+    } catch (e) { return null; }
+  };
+  const stamp = (o) => {
+    if (!o || typeof o !== 'object') return;
+    if (typeof o.file === 'string') { const a = fingerprint(o.file + '.mp4'), b = fingerprint(o.file + '.jpg'); if (a) o.v = a; if (b) o.pv = b; }
+    for (const k of ['computer', 'explainer']) stamp(o[k]);
+  };
+  app.get('/help/help-videos.json', (req, res, next) => {
+    let list; try { list = JSON.parse(fs.readFileSync(path.join(HELP, 'help-videos.json'), 'utf8')); } catch (e) { return next(); }
+    for (const v of (Array.isArray(list) ? list : (list.videos || []))) stamp(v);
+    res.set('Cache-Control', 'no-cache'); res.json(list);
+  });
+}
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, filePath) => {
     if (filePath.endsWith('index.html')) {
@@ -352,7 +379,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
       // Asked for without one, the browser checks first, as before.
       res.setHeader('Cache-Control', res.req && res.req.query && /^[0-9a-f]{6,}$/.test(String(res.req.query.v || '')) ? 'public, max-age=31536000, immutable' : 'no-cache');
     }
-    else if (/[\\/]help[\\/][^\\/]+\.(mp4|jpg)$/.test(filePath)) res.setHeader('Cache-Control', 'public, max-age=86400'); // v178: help videos: kept a day (checked again after)
+    else if (/[\\/]help[\\/][^\\/]+\.(mp4|jpg)$/.test(filePath)) res.setHeader('Cache-Control', res.req && res.req.query && /^[0-9a-f]{6,}$/.test(String(res.req.query.v || '')) ? 'public, max-age=31536000, immutable' : 'no-cache'); // v207: with its fingerprint, kept; without, checked every time
     else if (/[\\/]help[\\/]help-videos\.json$/.test(filePath)) res.setHeader('Cache-Control', 'no-cache');
   },
 }));
