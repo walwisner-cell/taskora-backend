@@ -79,6 +79,15 @@ async function runChecks() {
   }));
 
   // v205: messages that failed to send wait in an outbox and are tried again
+  // v209: the domain's email records. Without SPF, DKIM and DMARC, sign-up codes land in spam.
+  out.push(await safe('email_dns', 'Sign-in and email', 'Emails can reach inboxes, not spam', async () => {
+    const ED = require('./email-dns'); const r = await ED.check();
+    const L = 'Emails can reach inboxes, not spam';
+    if (!r.configured) return warn('email_dns', 'Sign-in and email', L, 'Email isn\'t set up yet, so there is nothing to check.', 'No SMTP or SendGrid settings on Render.', 'Set up email first (SMTP_HOST, SMTP_USER, SMTP_PASS).');
+    if (r.lookupFailed) return warn('email_dns', 'Sign-in and email', L, `Couldn't look up the email records of ${r.domain} just now.`, 'A DNS lookup failed for a moment.', 'Press Check now again in a few minutes.');
+    if (r.problems.length) return bad('email_dns', 'Sign-in and email', L, `Emails from ${r.from} are likely to go to spam: ${r.problems.join('; ')}.`, 'Mail services (Gmail, Yahoo, Outlook) check these records on your domain to trust that an email really comes from you.', ED.fixWords(r) + '. Changes take up to an hour to be seen. Then press Check now, and send a test email from Go-Live to a Gmail address: Show original should say SPF, DKIM and DMARC "PASS".');
+    return ok('email_dns', 'Sign-in and email', L, `${r.domain} has SPF, DKIM (${r.dkim}) and DMARC. Mail services can tell Trothen's emails are genuine.${r.dmarc && /p=none/i.test(r.dmarc) ? ' When everything has passed for a few weeks, you can make DMARC stricter (p=quarantine).' : ''}`);
+  }));
   out.push(await safe('outbox', 'Sign-in and email', 'Emails and texts are not piling up', async () => {
     const box = await db.all('messageOutbox').catch(() => []);
     const old = box.filter(m => now - Date.parse(m.createdAt || 0) > 15 * MIN);
@@ -158,7 +167,9 @@ async function runChecks() {
     const still = escrows.filter(e => e.status === 'held').map(e => byId.get(e.contractId))
       .filter(c => c && OPEN.includes(c.status) && !c.rental && !c.ride && !openDispute.has(c.id) && now - lastMove(c) > 30 * 24 * HOUR);
     const slow = disputes.filter(d => !['resolved', 'closed', 'dismissed', 'rejected'].includes(d.status) && now - Date.parse(d.updatedAt || d.createdAt || 0) > 14 * 24 * HOUR);
-    const items = [...still.map(c => `#${c.bookingNumber} (${c.status.replace(/_/g, ' ')}, nothing for ${Math.floor((now - lastMove(c)) / (24 * HOUR))} days)`), ...slow.map(d => `problem report on ${byId.get(d.contractId) ? '#' + byId.get(d.contractId).bookingNumber : 'a booking'} open ${Math.floor((now - Date.parse(d.updatedAt || d.createdAt)) / (24 * HOUR))} days`)];
+    // v209: some older bookings have no number: name them by what they were, and the end of their id
+    const ref = (c) => (c.bookingNumber ? `#${c.bookingNumber}` : `${c.service ? `"${String(c.service).slice(0, 40)}"` : 'a booking'} (${String(c.id).slice(-6)})`);
+    const items = [...still.map(c => `${ref(c)} (${c.status.replace(/_/g, ' ')}, nothing for ${Math.floor((now - lastMove(c)) / (24 * HOUR))} days)`), ...slow.map(d => `problem report on ${byId.get(d.contractId) ? ref(byId.get(d.contractId)) : 'a booking'} open ${Math.floor((now - Date.parse(d.updatedAt || d.createdAt)) / (24 * HOUR))} days`)];
     if (items.length) return warn('held_long', 'Money', 'No money is held on a booking that has stopped moving', `${items.length} to look at: ${items.slice(0, 5).join('; ')}${items.length > 5 ? '…' : ''}.`, 'The customer and the pro both stopped using the booking (for example the pro arrived but never pressed "I\'ve finished"), or a problem report is waiting for a decision.', 'Admin → Bookings (or Disputes): contact both people, then complete, cancel and refund, or decide the problem.');
     return ok('held_long', 'Money', 'No money is held on a booking that has stopped moving', 'Every booking with money held moved in the last 30 days.');
   }));

@@ -200,7 +200,8 @@ router.post('/signup/start', signupLimiter, async (req, res) => {
   };
   await db.insert('pendingRegistrations', pending);
 
-  const sendR = isEmailConfigured() ? await sendEmail(email.trim(), 'Verify your Trothen email', `Your Trothen email verification code is ${emailCode}.`) : null;
+  const AE = require('../account-email'); // v209: a full account email (code, why, how long, help), text and HTML, Reply-To support
+  const sendR = isEmailConfigured() ? await (async () => { const m = await AE.signupCode(emailCode, name); return sendEmail(email.trim(), m.subject, m.text, { html: m.html, replyTo: m.replyTo }); })() : null;
   const emailDelivered = !!(sendR && sendR.sent);
 
   if (emailDelivered) {
@@ -454,7 +455,7 @@ router.post('/signup/resend', otpLimiter, async (req, res) => {
     lastResendAt: new Date().toISOString(),
   });
 
-  const sendR = isEmailConfigured() ? await sendEmail(pending.payload.email, 'Verify your Trothen email', `Your Trothen email verification code is ${emailCode}.`) : null;
+  const sendR = isEmailConfigured() ? await (async () => { const m = await require('../account-email').signupCode(emailCode, pending.payload.name); return sendEmail(pending.payload.email, m.subject, m.text, { html: m.html, replyTo: m.replyTo }); })() : null; // v209
   const emailDelivered = !!(sendR && sendR.sent);
 
   if (emailDelivered) {
@@ -529,7 +530,7 @@ async function issueSessionOrRequire2FA(user, req, res) {
     }
     let mailR = null;
     if (!delivered && isEmailConfigured()) {
-      mailR = await sendEmail(user.email, 'Your Trothen sign-in code', `Your sign-in code is ${code}. It expires in 10 minutes.`);
+      { const m = await require('../account-email').signinCode(code, user.name); mailR = await sendEmail(user.email, m.subject, m.text, { html: m.html, replyTo: m.replyTo }); } // v209
       delivered = !!mailR.sent;
       if (delivered) sentVia = 'email';
     }
@@ -1237,7 +1238,7 @@ router.patch('/me', requireAuth, async (req, res) => {
       const code = generateSixDigitCode();
       req.__emailChange = { email: patch.email, codeHash: hashResetToken(code), expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(), tries: 0 };
       let sent = false;
-      if (isEmailConfigured()) sent = !!(await sendEmail(patch.email, 'Confirm your new Trothen email', `Your code to confirm this as your Trothen email is ${code}. It works for 15 minutes.\n\nIf you did not ask for this, ignore this email: nothing changes.`)).sent;
+      if (isEmailConfigured()) { const m = await require('../account-email').newEmailCode(code, meE && meE.name); sent = !!(await sendEmail(patch.email, m.subject, m.text, { html: m.html, replyTo: m.replyTo })).sent; } // v209
       if (!sent && !codesOnScreenAllowed()) return res.status(502).json({ error: 'We could not send the code to that address. Check it and try again.' });
       req.__emailCodeOnScreen = sent ? null : code;
       delete patch.email;
