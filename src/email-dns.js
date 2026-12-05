@@ -16,7 +16,8 @@ function sender() {
 }
 const txt = async (name) => { try { return (await dns.resolveTxt(name)).map(r => r.join('')); } catch (e) { return e.code === 'ENOTFOUND' || e.code === 'ENODATA' ? [] : null; } };
 const SPF_FOR = { privateemail: 'spf.privateemail.com', sendgrid: 'sendgrid.net' };
-const DKIM_SELECTORS = { privateemail: ['default'], sendgrid: ['s1', 's2'], smtp: ['default', 'google', 'selector1', 'selector2', 'mail', 'k1', 's1'] };
+const DKIM_SELECTORS = { privateemail: ['privateemail', 'default'], // v210: Private Email plans bought from June 2, 2026 use privateemail._domainkey; older ones default._domainkey
+  sendgrid: ['s1', 's2'], smtp: ['default', 'google', 'selector1', 'selector2', 'mail', 'k1', 's1'] };
 
 async function check() {
   const s = sender();
@@ -39,7 +40,7 @@ async function check() {
     if (r && r.some(x => /v=DKIM1|k=rsa|p=/i.test(x))) { dkim = sel; break; }
   }
   out.dkim = dkim;
-  if (!dkim) out.problems.push(`no DKIM record (${(DKIM_SELECTORS[s.via] || ['default'])[0]}._domainkey.${s.domain})`);
+  if (!dkim) out.problems.push(s.via === 'privateemail' ? `no DKIM record (privateemail._domainkey.${s.domain} or, on older plans, default._domainkey.${s.domain})` : `no DKIM record (${(DKIM_SELECTORS[s.via] || ['default'])[0]}._domainkey.${s.domain})`);
   const dm = (await txt(`_dmarc.${s.domain}`)) || [];
   out.dmarc = dm.find(r => /^v=DMARC1/i.test(r)) || null;
   if (!out.dmarc) out.problems.push(`no DMARC record (_dmarc.${s.domain}); Gmail and Yahoo now require one`);
@@ -51,7 +52,7 @@ async function check() {
 function fixWords(r) {
   const lines = [];
   if (r.problems.some(p => /SPF/.test(p))) lines.push(`SPF: one TXT record, Host "@", Value "v=spf1 include:${r.via === 'privateemail' ? 'spf.privateemail.com' : r.via === 'sendgrid' ? 'sendgrid.net' : 'your-mail-provider'}${r.alsoSendgrid ? ' include:sendgrid.net' : ''} ~all"`);
-  if (r.problems.some(p => /DKIM/.test(p))) lines.push(r.via === 'privateemail' ? 'DKIM: in Namecheap, Domain List → trothenpro.com → Advanced DNS → Mail Settings: choose "Private Email" (this adds MX, SPF and DKIM). If you keep Custom MX, copy the DKIM record from Private Email (Webmail → Settings, or the Private Email dashboard → DNS) as a TXT record, Host "default._domainkey"' : 'DKIM: add the DKIM record your mail provider gives you');
+  if (r.problems.some(p => /DKIM/.test(p))) lines.push(r.via === 'privateemail' ? 'DKIM: in Namecheap open the Private Email menu → Manage next to the domain → under DKIM press Generate (or Show DKIM). Copy the Host it shows (privateemail._domainkey, or default._domainkey on plans bought before June 2, 2026) and the whole Value. Then Domain List → the domain → Advanced DNS → Add New Record → TXT Record, paste the Host and the whole Value in one field, and save' : 'DKIM: add the DKIM record your mail provider gives you');
   if (r.problems.some(p => /DMARC/.test(p))) lines.push(`DMARC: TXT record, Host "_dmarc", Value "v=DMARC1; p=none; rua=mailto:postmaster@${r.domain}"`);
   return lines.join('. ');
 }

@@ -8660,6 +8660,8 @@ const ADMIN_SECTIONS = {
     return `
     <div class="dash-header"><div><div class="dash-title">Reports & Analytics</div><div class="dash-sub">Demand and performance insights${ra.region !== 'All Locations' ? ` — ${ra.region}` : ''}</div></div></div>
 
+    <div class="panel" id="visitors-panel"><div class="panel-title">Visitors</div><div style="color:var(--slate);">Loading…</div></div>${(setTimeout(() => loadVisitorsPanel(), 0), '')}
+
     <div class="panel"><div class="panel-title">Report Builder <small style="font-weight:400;color:var(--slate);">build a custom report from booking data</small></div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px;">
         <div class="form-group" style="margin-bottom:0;"><label class="form-label">From date</label><input class="form-input" type="date" id="rb-date-from"/></div>
@@ -17422,3 +17424,56 @@ function sectionForRole(role, section) {
     setTimeout(() => { try { navigateFromNotification({ section: want }); } catch (e) { /* stay where they are */ } }, 600);
   }, 500);
 })();
+
+// v210: counting visits for Admin → Reports → Visitors, without cookies (see src/visits.js on the server).
+// One small message per page opened: the page's name, the screen width (phone or computer), the time zone
+// and language (the country), and the site the person came from. Nothing is stored on the phone. A browser
+// that asks not to be tracked is not counted, nor are the team's own visits.
+(function countVisits() {
+  const sent = new Set();
+  function send(page) {
+    try {
+      if (navigator.globalPrivacyControl === true || navigator.doNotTrack === '1') return;
+      const p = String(page || 'other').toLowerCase().replace(/^screen-/, '').replace(/[^a-z0-9-]/g, '').slice(0, 40) || 'other';
+      if (sent.has(p)) return; sent.add(p);
+      let ref = ''; try { ref = document.referrer ? new URL(document.referrer).hostname.toLowerCase() : ''; } catch (e) { ref = ''; }
+      const body = JSON.stringify({ p, w: window.innerWidth || 0, tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || ''), lang: navigator.language || '', ref, role: (typeof AUTH !== 'undefined' && AUTH.user && AUTH.user.role) || 'guest' });
+      if (navigator.sendBeacon) navigator.sendBeacon('/api/v', new Blob([body], { type: 'application/json' }));
+      else fetch('/api/v', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+    } catch (e) { /* counting must never get in the way */ }
+  }
+  window.trothenCountVisit = send;
+  { const _s = showScreen; showScreen = function (id) { const r = _s.apply(this, arguments); if (id !== 'screen-customer' && id !== 'screen-provider' && id !== 'screen-admin') send(id); return r; }; }
+  { const _c = selectCustomerSection; selectCustomerSection = function (key) { send('my-' + key); return _c.apply(this, arguments); }; }
+  { const _p = selectProviderSection; selectProviderSection = function (key) { send('pro-' + key); return _p.apply(this, arguments); }; }
+  setTimeout(() => { const a = document.querySelector('.screen.active'); send(a && a.id && !/^screen-(customer|provider|admin)$/.test(a.id) ? a.id : 'home'); }, 1500);
+})();
+
+
+// v210: Admin → Reports → Visitors. People a day (each counted once a day, without cookies), the pages
+// they open, phone or computer, country, where they came from, and how many signed up.
+let VISITOR_DAYS = 30;
+async function loadVisitorsPanel(days) {
+  if (days) VISITOR_DAYS = days;
+  const box = document.getElementById('visitors-panel'); if (!box) return;
+  let v; try { v = await apiFetch('GET', '/admin/reports/visitors?days=' + VISITOR_DAYS); } catch (e) { box.innerHTML = `<div class="panel-title">Visitors</div><div style="color:var(--slate);">${escapeHtml(e.message || 'Could not load the visitors.')}</div>`; return; }
+  if (!document.getElementById('visitors-panel')) return;
+  const n = (x) => Number(x || 0).toLocaleString();
+  const tile = (big, small) => `<div style="background:var(--bg,#F4F6F9);border-radius:10px;padding:12px 14px;"><div style="font-size:26px;font-weight:800;color:var(--navy);line-height:1.1;">${big}</div><div style="font-size:13px;color:var(--slate);margin-top:2px;">${escapeHtml(small)}</div></div>`;
+  const list = (title, rows, total) => `<div><div style="font-weight:700;margin-bottom:6px;">${escapeHtml(title)}</div>${rows.length ? rows.map(r => { const pct = total ? Math.round(r.count / total * 100) : 0; return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:14px;"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.name)}</span><span style="width:90px;height:8px;background:#E6EBF0;border-radius:4px;overflow:hidden;flex:none;"><span style="display:block;height:100%;width:${pct}%;background:#1A56DB;"></span></span><span style="width:52px;text-align:right;color:var(--slate);flex:none;">${n(r.count)}</span></div>`; }).join('') : '<div style="color:var(--slate);font-size:14px;">Nothing yet.</div>'}</div>`;
+  const PAGE_NAMES = { home: 'Home page', categories: 'Categories', directory: 'Find a pro', pricing: 'Pricing', contact: 'Contact', terms: 'Terms', forgot: 'Forgot password', confirm: 'Confirm', profile: 'A pro\'s profile' };
+  const pageName = (k) => PAGE_NAMES[k] || (k.startsWith('my-') ? 'Customer: ' + k.slice(3) : k.startsWith('pro-') ? 'Pro: ' + k.slice(4) : k);
+  const sumOf = (a) => a.reduce((s, x) => s + x.count, 0);
+  const bars = v.series.map((d, i) => ({ label: i % Math.ceil(v.series.length / 6) === 0 ? new Date(d.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '', fullLabel: `${d.date}: ${d.people} ${d.people === 1 ? 'person' : 'people'}, ${d.views} pages, ${d.signups} sign-up${d.signups === 1 ? '' : 's'}`, val: d.people }));
+  const btn = (d, t) => `<button type="button" class="btn-sm ${VISITOR_DAYS === d ? 'btn-sm-primary' : 'btn-sm-outline'}" style="min-height:36px;" onclick="loadVisitorsPanel(${d})">${t}</button>`;
+  box.innerHTML = `<div class="panel-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><span>Visitors <small style="font-weight:400;color:var(--slate);">counted without cookies · team visits not counted</small></span><span style="display:flex;gap:6px;">${btn(7, '7 days')}${btn(30, '30 days')}${btn(90, '90 days')}</span></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px;">
+      ${tile(n(v.today.people), 'people today')}${tile(n(v.last7.people), 'visits, last 7 days')}${tile(n(v.period.people), `visits, last ${v.days} days`)}${tile(n(v.period.views), `pages opened, last ${v.days} days`)}${tile(n(v.period.signups), `sign-ups, last ${v.days} days`)}${tile(v.period.signupRate == null ? '–' : v.period.signupRate + '%', v.period.signupRate == null ? 'of visits end in a sign-up (shown from 10 visits)' : 'of visits ended in a sign-up')}
+    </div>
+    <div style="font-weight:700;margin-bottom:6px;">People a day</div>
+    ${v.period.people ? barChart(bars) : '<div style="color:var(--slate);font-size:14px;margin-bottom:10px;">No visits counted yet. Counting started with this version: visits appear here within a minute.</div>'}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin-top:14px;">
+      ${list('Countries', v.countries, sumOf(v.countries))}${list('Phone or computer', v.devices, sumOf(v.devices))}${list('Pages opened most', v.pages.map(x => ({ ...x, name: pageName(x.name) })), sumOf(v.pages))}${list('Where they came from', v.from, sumOf(v.from))}
+    </div>
+    <div style="color:var(--slate);font-size:12.5px;margin-top:12px;">A person is counted once a day. "Visits" over several days adds the days up, so someone who comes back on 3 days counts 3 times. Countries come from each browser's time zone and language, not its location.</div>`;
+}

@@ -289,6 +289,11 @@ router.get('/stats', async (req, res) => {
 // `jobs` field on their user record, which is seed data that nothing in
 // this codebase ever increments (worth fixing on provider profile pages
 // too — flagged separately, out of scope for this endpoint).
+// v210: visitors (src/visits.js): people a day, pages, phone or computer, country, where they came from, sign-ups
+router.get('/reports/visitors', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await require('../visits').report(Number(req.query.days) || 30));
+});
 router.get('/reports/analytics', async (req, res) => {
   const region = await myRegion(req);
   const [allCategories, allProviders, allContracts, allCustomers] = await Promise.all([

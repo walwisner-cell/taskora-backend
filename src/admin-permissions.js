@@ -63,6 +63,7 @@ const P = (s) => new RegExp('^' + s.replace(/:[a-zA-Z]+/g, '[^/]+') + '/?$');
 const ROUTES = [
   ['GET', '/admin/stats', 'overview', 'view'],
   ['GET', '/admin/reports/analytics', 'reports', 'view'],
+  ['GET', '/admin/reports/visitors', 'reports', 'view'], // v210
   ['GET', '/admin/report-builder', 'reports', 'builder'],
   ['GET', '/admin/users/pending', 'approvals', 'view'],
   ['POST', '/admin/users/:id/decide', 'approvals', 'decide'],

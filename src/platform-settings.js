@@ -335,7 +335,7 @@ Payments. Trothen is in early access and payments are in test mode, so no real m
 
 Messages and support. Messages you exchange with the other person on a booking, and what you write to our support team or type into the support chat.
 
-Technical information. The date and time of your sign-ins, the kind of device or browser, and your internet address, which we use to protect accounts and stop abuse. The site keeps a sign-in token and your language choice in your browser's storage. We do not use advertising trackers.
+Technical information. The date and time of your sign-ins, the kind of device or browser, and your internet address, which we use to protect accounts and stop abuse. The site keeps a sign-in token and your language choice in your browser's storage. We do not use advertising trackers. We count visits to the site without cookies: each visitor is told apart by a code that changes every day and cannot be traced back to you, and we keep only daily totals (pages, phone or computer, country, the site you came from). Browsers that send Global Privacy Control or Do Not Track are not counted.
 
 # 3. Location
 
