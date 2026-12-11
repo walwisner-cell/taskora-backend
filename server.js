@@ -209,6 +209,7 @@ app.use('/api', (req, res, next) => {
 }
 app.use(morgan('dev'));
 app.use(require('./src/system-check').errorCounter); // v148: server errors are counted for System Check
+app.use(require('./src/health-log').timer); // v211: answers over 3 seconds are noted for System check
 
 // ---- API routes ----
 // v123: live updates. Installed before any route runs, so every save in the
@@ -277,6 +278,8 @@ app.use('/api', require('./src/routes/business.routes'));
 app.use('/api', marketplaceRoutes);
 app.use('/api', paymentsRoutes);
 // v210: counting visits, without cookies (src/visits.js). Always answers 204, counted or not.
+// v211: errors on people's screens, reported by the app (src/health-log.js). Always answers 204.
+app.post('/api/client-errors', (req, res) => { try { require('./src/health-log').noteClient(req.body || {}); } catch (e) { /* ignore */ } res.status(204).end(); });
 app.post('/api/v', (req, res) => { require('./src/visits').record(req, req.body || {}).catch(() => {}); res.status(204).end(); });
 app.use('/api/admin', adminRoutes);
 app.use('/api', miscRoutes);
@@ -448,6 +451,7 @@ app.use((err, req, res, next) => {
     return res.status(err.status).json({ code: err.code, ...(err.extra || {}), error: err.message });
   }
   console.error(err);
+  try { require('./src/health-log').noteServer(req.method, req.baseUrl + (req.route && req.route.path ? req.route.path : req.path), 500, (err && (err.message || err.code)) || String(err)); } catch (e) { /* never in the way */ } // v211
   res.status(500).json({ error: 'Internal server error' });
 });
 
@@ -460,6 +464,7 @@ app.use((err, req, res, next) => {
 // server for every user over one unrelated bug.
 process.on('unhandledRejection', (reason) => {
   console.error('[unhandledRejection]', reason);
+  try { require('./src/health-log').noteServer('-', '(background task)', 500, (reason && reason.message) || String(reason)); } catch (e) { /* never in the way */ } // v211
 });
 process.on('uncaughtException', (err) => {
   console.error('[uncaughtException]', err);
@@ -555,6 +560,8 @@ seedIfEmpty()
     setInterval(() => { __once('runRideSweeps()', () => runRideSweeps()).catch(e => console.error('[ride-sweep] Unexpected error:', e)); }, 10 * 60 * 1000);
     setInterval(() => { __once('expireUnpaidRides()', () => require('./src/ride-sweep').expireUnpaidRides()).catch(e => console.error('[ride-sweep] unpaid rides:', e)); }, 60 * 1000); // v201: a rider who doesn't pay frees the driver within a minute
     setInterval(() => { __once('followRides()', () => require('./src/ride-guest-sms').followRides()).catch(e => console.error('[ride-guest-sms]', e)); }, 60 * 1000); // v205
+    setInterval(() => { require('./src/health-log').flush().catch(() => {}); }, 60 * 1000); // v211
+    setInterval(() => { require('./src/health-log').tidy().catch(() => {}); }, 6 * 3600 * 1000); // v211: kept 14 days
     setInterval(() => { require('./src/visits').flush().catch(e => console.error('[visits]', e)); }, 60 * 1000); // v210: visit totals written once a minute
     setInterval(() => { __once('visitsTidy()', () => require('./src/visits').tidy()).catch(e => console.error('[visits]', e)); }, 6 * 3600 * 1000); // v210: yesterday's codes deleted, totals kept 13 months
     setInterval(() => { __once('sweepOutbox()', () => require('./src/email-notify').sweepOutbox()).catch(e => console.error('[outbox]', e)); }, 5 * 60 * 1000); // v205
