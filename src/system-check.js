@@ -184,17 +184,91 @@ async function runChecks() {
     if (late.length) return bad('tasks', 'System', 'Background tasks are running', `These have not run when they should: ${late.join(', ')}.`, 'A background task is failing every time (a code error), or the server is restarting over and over.', 'Render → Logs: look for lines with [customer-payments], [momo], [payout-sending], [tokens] or [work-done]. Send them to the developer.');
     return ok('tasks', 'System', 'Background tasks are running', 'All ran on time.');
   }));
+  // v211: server errors over the last day, with what went wrong (src/health-log.js), kept across deploys
   out.push(await safe('errors', 'System', 'No server errors', async () => {
+    const HL = require('./health-log');
+    const day = await HL.recent('server', 24, now);
     const hour = STATE.errors.filter(x => now - x.at < HOUR);
-    if (!hour.length) return ok('errors', 'System', 'No server errors', 'None in the last hour.');
-    const by = {}; hour.forEach(x => { const k = `${x.method} ${x.path}`; by[k] = (by[k] || 0) + 1; });
-    const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${k} (${n})`).join('; ');
+    const total = day.reduce((t, x) => t + x.n, 0);
+    if (!total && !hour.length) return ok('errors', 'System', 'No server errors', 'None in the last 24 hours.');
+    const ago = (t) => { const m = Math.round((now - t) / MIN); return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+    const top = day.slice(0, 4).map(x => `${x.method !== '-' ? x.method + ' ' : ''}${x.path}: "${x.msg}" (${x.n}×, last ${ago(x.last)})`).join('; ');
     const f = hour.length >= 10 ? bad : warn;
-    return f('errors', 'System', 'No server errors', `${hour.length} server error${hour.length === 1 ? '' : 's'} in the last hour: ${top}.`, 'A part of the app is failing for people (a code error, or the database or disk is full or unreachable).', 'Render → Logs at those times shows the error. Copy this report and the log lines to the developer.');
+    return f('errors', 'System', 'No server errors', `${total || hour.length} server error${(total || hour.length) === 1 ? '' : 's'} in the last 24 hours${hour.length ? ` (${hour.length} in the last hour)` : ''}: ${top || hour.slice(-3).map(x => `${x.method} ${x.path}`).join('; ')}.`, 'A part of the app is failing for people: a code error, or something it depends on is down.', 'Press Copy report and send it to the developer. Render → Logs shows the full error at the times above.');
   }));
-  out.push(await safe('storage', 'System', 'Data is kept safely', async () => {
-    if (!process.env.DATABASE_URL && !process.env.DATA_DIR) return bad('storage', 'System', 'Data is kept safely', 'Data is not on a permanent disk.', 'DATA_DIR (or DATABASE_URL) is not set, so data is lost on every deploy.', 'Render: attach a disk and set DATA_DIR, as in the deployment steps.');
-    return ok('storage', 'System', 'Data is kept safely', process.env.DATABASE_URL ? 'Database' : `Disk at ${process.env.DATA_DIR}`);
+  // v211: what breaks on people's own phones and computers
+  out.push(await safe('screen_errors', 'System', 'No errors on people\'s screens', async () => {
+    const list = await require('./health-log').recent('client', 24, now);
+    const total = list.reduce((t, x) => t + x.n, 0);
+    if (!total) return ok('screen_errors', 'System', 'No errors on people\'s screens', 'None reported in the last 24 hours.');
+    const top = list.slice(0, 4).map(x => `"${x.msg}" on ${x.page} (${x.device}, ${x.src || 'unknown file'}, ${x.n}×)`).join('; ');
+    const f = total >= 20 || list.some(x => /could not be shown/.test(x.msg)) ? bad : warn;
+    return f('screen_errors', 'System', 'No errors on people\'s screens', `${total} error${total === 1 ? '' : 's'} on people's screens in the last 24 hours: ${top}.`, 'A part of a screen broke for someone: a button or a section did nothing, or showed an error.', 'Press Copy report and send it to the developer: each line names the page, the file and the line.');
+  }));
+  // v211: slow answers
+  out.push(await safe('slow', 'System', 'Pages answer quickly', async () => {
+    const list = await require('./health-log').recent('slow', 24, now);
+    const total = list.reduce((t, x) => t + x.n, 0);
+    if (!total) return ok('slow', 'System', 'Pages answer quickly', 'No answer took over 3 seconds in the last 24 hours.');
+    const top = list.slice(0, 4).map(x => `${x.method} ${x.path} (${x.n}×, up to ${Math.round(x.ms / 100) / 10} s)`).join('; ');
+    return (total >= 50 ? bad : warn)('slow', 'System', 'Pages answer quickly', `${total} answer${total === 1 ? '' : 's'} took over 3 seconds in the last 24 hours: ${top}.`, 'The server is busy, the data has grown large, or an outside service (payments, maps) is slow.', 'If it lasts, send the report to the developer. A bigger Render plan, or moving the data to a database (DATABASE_URL), helps a growing app.');
+  }));
+  // v211: room left on the disk
+  out.push(await safe('disk', 'System', 'There is room on the disk', async () => {
+    const fs = require('fs'); const dir = process.env.DATA_DIR || require('path').join(__dirname, '..', 'data');
+    if (typeof fs.statfsSync !== 'function') return ok('disk', 'System', 'There is room on the disk', 'Not measured on this server.');
+    const st = fs.statfsSync(dir); const total = st.blocks * st.bsize, free = st.bavail * st.bsize;
+    const pct = total ? Math.round(free / total * 100) : 100; const gb = (b) => Math.round(b / 1e8) / 10;
+    const words = `${gb(free)} GB free of ${gb(total)} GB (${pct}%).`;
+    if (pct < 10) return bad('disk', 'System', 'There is room on the disk', words, 'The disk is almost full: photos, videos and data can stop saving.', 'Render → trothen-api → Disks: make the disk bigger (it keeps everything).');
+    if (pct < 20) return warn('disk', 'System', 'There is room on the disk', words, 'The disk is filling up.', 'Render → trothen-api → Disks: plan to make the disk bigger.');
+    return ok('disk', 'System', 'There is room on the disk', words);
+  }));
+  // v211: the nightly backup
+  out.push(await safe('backup', 'System', 'A backup was taken in the last 2 days', async () => {
+    const list = require('./backup-scheduler').listBackups();
+    if (!list.length) return bad('backup', 'System', 'A backup was taken in the last 2 days', 'No backup found.', 'The nightly copy hasn\'t run yet, or failed.', 'Admin → Go-Live → backups: run one now. If it fails, send Render → Logs to the developer.');
+    const age = Math.floor((Date.parse(new Date(now).toISOString().slice(0, 10)) - Date.parse(list[0].day)) / (24 * HOUR));
+    if (age > 2) return bad('backup', 'System', 'A backup was taken in the last 2 days', `The newest backup is from ${list[0].day} (${age} days ago).`, 'The nightly copy stopped.', 'Admin → Go-Live → backups: run one now, and send Render → Logs to the developer.');
+    return ok('backup', 'System', 'A backup was taken in the last 2 days', `Newest: ${list[0].day} (${list[0].files} files). ${list.length} kept. Keep a copy outside Render too.`);
+  }));
+  // v212: every picture and video of a live ad is on the disk, and none are reported
+  out.push(await safe('ad_media', 'System', 'Ad pictures and videos are in place', async () => {
+    const L = 'Ad pictures and videos are in place';
+    const ads = require('./ads');
+    const live = (await db.all('advertisingInquiries')).filter(a => ads.isRunning(a) && ads.hasMedia(a));
+    if (!live.length) return ok('ad_media', 'System', L, 'No live ad has a picture or video.');
+    const dir = require('./ad-media').AD_DIR;
+    const missing = live.filter(a => !require('fs').existsSync(require('path').join(dir, a.media.file)));
+    if (missing.length) return bad('ad_media', 'System', L, `${missing.length} live ad${missing.length === 1 ? ' has' : 's have'} a missing file: ${missing.slice(0, 5).map(a => `"${a.displayHeadline || a.companyName}"`).join(', ')}.`, 'The file was removed from the disk, or UPLOADS_DIR changed (on Render it must be on the persistent disk).', 'Admin → Advertising → the ad → Details → Picture or video → Replace. Check UPLOADS_DIR in Render → Environment.');
+    const reported = live.filter(a => (a.reportCount || 0) > 0);
+    if (reported.length) return warn('ad_media', 'System', L, `${live.length} live with a picture or video. Reported by visitors: ${reported.slice(0, 5).map(a => `"${a.displayHeadline || a.companyName}" (${a.reportCount}×)`).join(', ')}.`, 'Visitors used "Report this ad".', 'Admin → Advertising → the ad → Details: read the reports, then keep it, change it or take it down.');
+    return ok('ad_media', 'System', L, `${live.length} live with a picture or video, all files in place, none reported.`);
+  }));
+  // v211: records that point to people or bookings that don't exist
+  out.push(await safe('integrity', 'System', 'Records point to people and bookings that exist', async () => {
+    const [users, contracts, payouts, escrows] = await Promise.all([db.all('users'), db.all('contracts'), db.all('payouts').catch(() => []), db.all('escrowTransactions').catch(() => [])]);
+    const ids = new Set(users.map(u => u.id)), cids = new Set(contracts.map(c => c.id));
+    const issues = [];
+    const noPerson = contracts.filter(c => (c.customerId && !ids.has(c.customerId)) || (c.providerId && !ids.has(c.providerId)));
+    if (noPerson.length) issues.push(`${noPerson.length} booking${noPerson.length === 1 ? '' : 's'} name a customer or pro who no longer exists`);
+    const payNo = payouts.filter(p => p.providerId && !ids.has(p.providerId) && !['paid', 'cancelled'].includes(p.status));
+    if (payNo.length) issues.push(`${payNo.length} unpaid payout${payNo.length === 1 ? '' : 's'} to a pro who no longer exists`);
+    const escNo = escrows.filter(e => e.contractId && !cids.has(e.contractId) && e.status === 'held');
+    if (escNo.length) issues.push(`${escNo.length} held payment${escNo.length === 1 ? '' : 's'} for a booking that no longer exists`);
+    const seen = new Map(); let dup = 0;
+    for (const u of users) { const k = String(u.email || '').trim().toLowerCase(); if (!k) continue; if (seen.has(k)) dup++; else seen.set(k, 1); }
+    if (dup) issues.push(`${dup} account${dup === 1 ? '' : 's'} share an email with another account`);
+    if (!issues.length) return ok('integrity', 'System', 'Records point to people and bookings that exist', `${users.length} accounts, ${contracts.length} bookings, ${payouts.length} payouts checked.`);
+    const money = payNo.length || escNo.length;
+    return (money ? bad : warn)('integrity', 'System', 'Records point to people and bookings that exist', issues.join('; ') + '.', 'Records were removed by hand, or an older version left them behind.', money ? 'Money is involved: send Copy report to the developer before paying or refunding these.' : 'Send Copy report to the developer; nothing is lost, but these should be tidied.');
+  }));
+  // v211: many accounts locked by wrong passwords at once means someone is trying passwords
+  out.push(await safe('signin_attack', 'Sign-in and email', 'No one is trying passwords on many accounts', async () => {
+    const locks = await db.filter('loginLockouts', l => l.lockedUntil && Date.parse(l.lockedUntil) > now - HOUR).catch(() => []);
+    if (locks.length >= 20) return bad('signin_attack', 'Sign-in and email', 'No one is trying passwords on many accounts', `${locks.length} accounts were locked by wrong passwords in the last hour.`, 'Someone is trying passwords on many accounts (the locks are holding them off).', 'Nothing to change if the number falls. If it stays high, tell the developer: the addresses can be blocked.');
+    if (locks.length >= 5) return warn('signin_attack', 'Sign-in and email', 'No one is trying passwords on many accounts', `${locks.length} accounts were locked by wrong passwords in the last hour.`, 'Several people forgot their password, or someone is trying passwords.', 'Watch it. The locks protect the accounts.');
+    return ok('signin_attack', 'Sign-in and email', 'No one is trying passwords on many accounts', locks.length ? `${locks.length} locked in the last hour (people mistyping).` : 'None locked in the last hour.');
   }));
 
   // Calls

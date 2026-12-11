@@ -1102,8 +1102,8 @@
  {
   "key": "advertising",
   "section": "advertising",
-  "title": "Advertising inquiries",
-  "tagline": "Reply to every business that wants to advertise",
+  "title": "Advertising: requests, pictures and videos",
+  "tagline": "Check every ad, add its picture or video, and put it live",
   "explainer": {
    "file": "help-admin-x-adm-advertising",
    "seconds": 50,
@@ -1123,29 +1123,68 @@
   },
   "audience": "all",
   "file": "help-admin-advertising",
-  "seconds": 77,
+  "seconds": 225,
   "transcript": [
-   "Where these come from",
-   "Businesses that want to advertise on Trothen use the Advertise here form on the home page. Their requests arrive here.",
+   "Where ads come from",
+   "Ads on Trothen are marked Sponsored. Businesses ask through the Advertise here form, and pros can place an ad for their own work. Every request arrives here.",
    "Open Advertising, in the menu on the left.",
-   "Working a request",
+   "Checking a request",
    "Read the request: who they are, what they sell, where, and what kind of ad.",
-   "Ads also come from pros, for their own work. Those need a content check before they go live.",
    "Check the ad is genuine, lawful and true, and that the link is safe. Trothen doesn't advertise what it doesn't allow in the Market.",
-   "Approve opens a window: the price, the headline, and the line under it. Then it goes live on the home page, marked Sponsored.",
-   "Turn down, with a reason. If a pro placed it, they see the reason and can change it.",
-   "Reply within one working day. Don't promise prices or dates that haven't been agreed: pass them to your manager.",
-   "For a business request: reply within one working day, then click Mark contacted.",
+   "Reply to a business within one working day. Don't promise prices or dates that haven't been agreed: pass them to your manager.",
+   "When you have replied, click Mark contacted.",
+   "A new ad, for a business that called",
+   "A business that asked by phone, WhatsApp or in person has no request here yet. Click New ad.",
+   "Type the business name.",
+   "Add a contact, so the team can reach them.",
+   "The city it is for. Leave it empty to show it to everyone: only a super admin can do that.",
+   "A short, true headline.",
+   "And one line under it.",
+   "Click Save and add a picture or video.",
+   "Adding a picture or a video",
+   "An ad with a picture or a short video shows in From businesses near you, on the home page and in the Market. An ad with words only stays in the Featured slides.",
+   "A picture: JPEG, PNG or WebP, up to 5 megabytes. A video: MP4 or WebM, 6 to 30 seconds, up to 25 megabytes, landscape.",
+   "Choose the advertiser's file.",
+   "Trothen checks it before it uploads: the size, the length and the picture size. Anything red must be fixed first.",
+   "A video from an iPhone often won't upload: a .mov file, or H.265. Ask the advertiser for an MP4 in H.264. On an iPhone: Settings, Camera, Formats, Most Compatible.",
+   "A cover picture is taken from the video. You can choose another.",
+   "Add captions if the advertiser has them. Most people watch with the sound off.",
+   "Click Upload, and wait for it to finish.",
+   "Videos start with the sound off. On mobile data they wait for the person to press play, so nobody spends their airtime on an ad.",
+   "Where it shows, then approve",
+   "Open Details.",
+   "Here: the video, what the button says, and where the ad shows: the home page, the Market, or both. Then Save.",
+   "Approve opens a window: the price, how many days it runs, the headline and the link. It goes live at once, marked Sponsored.",
+   "Or turn it down, with a reason. If a pro placed it, they see the reason and can change it.",
+   "Reports and taking an ad down",
+   "Visitors can report an ad. Reports show in the ad's Details and in System Check. Read them, then keep the ad, change it, or take it down.",
+   "Take down stops a live ad at once. An ad also comes down by itself when its days run out.",
    "Everything in this video is in the Manual, with more detail. Click Manual on this page to read it."
   ],
   "chapters": [
    {
-    "title": "Where these come from",
+    "title": "Where ads come from",
     "at": 0
    },
    {
-    "title": "Working a request",
-    "at": 16
+    "title": "Checking a request",
+    "at": 19
+   },
+   {
+    "title": "A new ad, for a business that called",
+    "at": 48
+   },
+   {
+    "title": "Adding a picture or a video",
+    "at": 87
+   },
+   {
+    "title": "Where it shows, then approve",
+    "at": 167
+   },
+   {
+    "title": "Reports and taking an ad down",
+    "at": 197
    }
   ]
  },

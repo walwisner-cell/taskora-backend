@@ -3958,6 +3958,7 @@ function renderSectionSafely(containerId, sectionKey, renderFn) {
     container.innerHTML = renderFn();
   } catch (err) {
     console.error(`[renderSectionSafely] "${sectionKey}" failed to render:`, err);
+    try { window.__trothenSection = sectionKey; if (window.trothenReportError) window.trothenReportError('Section "' + sectionKey + '" could not be shown: ' + (err && err.message || err), ((String(err && err.stack || '').match(/\/app\/[a-z0-9-]+\.js[^:)]*:\d+/) || [])[0] || '/app/trothen.js'), ''); } catch (e) { /* v211 */ }
     container.innerHTML = `
       <div class="panel" style="text-align:center;padding:40px;">
         <div style="font-size:32px;margin-bottom:12px;">⚠️</div>
@@ -8812,7 +8813,7 @@ const ADMIN_SECTIONS = {
     const isSuper = AUTH.user && AUTH.user.isSuperAdmin;
     const scopeLabel = isSuper ? 'across every city' : `for ${AUTH.user.region || AUTH.user.city || 'your city'}`;
     return `
-    <div class="dash-header"><div><div class="dash-title">Advertising</div><div class="dash-sub">Submissions from the "Advertise Here" homepage slide, ${scopeLabel}</div></div></div>
+    <div class="dash-header"><div><div class="dash-title">Advertising</div><div class="dash-sub">Ads on the home page and in the Market, ${scopeLabel}</div></div>${typeof openNewAdForm === 'function' ? '<button class="btn-sm btn-sm-primary" onclick="openNewAdForm()">+ New ad</button>' : ''}</div>
     <div class="panel"><div class="panel-title">Inquiries <small style="font-weight:400;color:var(--slate);">${(adminData.advertisingInquiries || []).length} total</small></div>${advertisingInquiriesTableHTML(adminData.advertisingInquiries || [])}</div>`;
   },
   pricing: () => (AUTH.user && AUTH.user.isSuperAdmin) ? superAdminPricingSectionHTML() : regionalPricingSectionHTML(),
@@ -15948,21 +15949,22 @@ function advertisingInquiriesTableHTML(list) {
            <button class="btn-sm btn-sm-outline" onclick="declineAd(${jsArg(i.id)})">Turn down</button>
            ${i.status === 'new' && !i.providerId ? `<button class="btn-sm btn-sm-ghost" onclick="updateAdvertisingInquiryStatus(${jsArg(i.id)}, 'contacted')">Mark contacted</button>` : ''}`;
     return `<tr>
-      <td><strong>${escapeHtml(i.displayHeadline || i.companyName)}</strong><div style="font-size:12.5px;color:var(--slate);">${escapeHtml(i.displayHeadline && i.displayHeadline !== i.companyName ? i.companyName : (i.contactName || ''))} · ${escapeHtml((i.createdAt || '').slice(0, 10))}</div>
+      <td><strong>${escapeHtml(i.displayHeadline || i.companyName)}</strong><div style="font-size:12.5px;color:var(--slate);">${escapeHtml(i.displayHeadline && i.displayHeadline !== i.companyName ? i.companyName : (i.contactName || ''))} · ${escapeHtml((i.createdAt || '').slice(0, 10))}</div>${i.media && i.media.file ? `<div style="font-size:12.5px;font-weight:700;color:var(--teal);">${i.media.kind === 'video' ? 'With a video' : 'With a picture'}</div>` : ''}${i.reportCount ? `<div style="font-size:12.5px;font-weight:700;color:#8C3A23;">Reported ${escapeHtml(i.reportCount)}×</div>` : ''}
         <button type="button" class="ad-toggle" aria-expanded="${open}" onclick="toggleAdRow(${jsArg(i.id)})">${open ? 'Hide details' : 'Details'}</button></td>
       <td>${i.targetCity ? escapeHtml(i.targetCity) : '<span style="color:var(--slate);">Everywhere</span>'}</td>
       <td>${state}</td>
       <td><div style="display:flex;gap:8px;flex-wrap:wrap;">${actions}</div></td>
     </tr>${open ? `<tr class="ad-row-detail"><td colspan="4">
       <div><strong>What the ad says:</strong> ${i.displayHeadline ? escapeHtml(i.displayHeadline) : '<em>not written yet</em>'}${i.displaySubtext ? ' · ' + escapeHtml(i.displaySubtext) : ''}${i.displayLink ? ' · <span style="overflow-wrap:anywhere;">' + escapeHtml(i.displayLink) + '</span>' : ''}</div>
-      <div><strong>Contact:</strong> ${escapeHtml(i.contactName || '')} · ${escapeHtml(i.email || '')}${i.phone ? ' · ' + escapeHtml(i.phone) : ''}</div>
+      <div><strong>Contact:</strong> ${[i.contactName, i.email, i.phone].filter(Boolean).map(escapeHtml).join(' · ') || '—'}</div>
       <div style="overflow-wrap:anywhere;"><strong>Their message:</strong> ${escapeHtml(i.message || '—')}</div>
       <div><strong>Price:</strong> ${i.price != null ? escapeHtml(i.price) + ' ' + escapeHtml(i.currencyCode || '') : 'not set'}${i.runDays ? ' · runs ' + escapeHtml(i.runDays) + ' days' : ''}${i.liveUntil ? ' · until ' + escapeHtml(String(i.liveUntil).slice(0, 10)) : ''}${i.approvedAt ? ' · approved ' + escapeHtml(String(i.approvedAt).slice(0, 10)) : ''}</div>
       ${i.declineReason ? `<div><strong>Turned down because:</strong> ${escapeHtml(i.declineReason)}</div>` : ''}
+      ${typeof adMediaDetailsHTML === 'function' ? adMediaDetailsHTML(i) : ''}
     </td></tr>` : ''}`;
   };
   const block = (title, rows, empty) => `<div style="font-weight:700;color:var(--navy);margin:16px 0 6px;">${title} (${rows.length})</div>${rows.length ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Ad</th><th>Where</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>` : `<div style="color:var(--slate);font-size:14px;">${empty}</div>`}`;
-  return `<div class="ver-note">Every live ad takes its turn at the top of the home page, marked "Sponsored". A city ad is shown first to visitors in that city, then to others in the same country. An ad comes down by itself when its days run out. Payments are in test mode during early access.</div>
+  return `<div class="ver-note">An ad with words only takes its turn in the Featured slides at the top of the home page. An ad with a picture or a short video shows in "From businesses near you" on the home page, the Market, or both (open Details to add one). Every ad is marked "Sponsored". A city ad is shown first to visitors in that city, then to others in the same country. An ad comes down by itself when its days run out. Payments are in test mode during early access.</div>
     ${block('Waiting for me', waiting, 'Nothing waiting.')}${block('Live now', live, 'No ad is live.')}${done.length ? block('Closed', done.slice(0, 30), '') : ''}`;
 }
 function toggleAdRow(id) { if (AD_ROWS_OPEN.has(id)) AD_ROWS_OPEN.delete(id); else AD_ROWS_OPEN.add(id); selectAdminSection('advertising'); }

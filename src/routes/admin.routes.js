@@ -3781,6 +3781,158 @@ router.patch('/advertising-inquiries/:id/live', async (req, res) => {
   res.json({ inquiry: updated });
 });
 
+// ── v212: pictures and videos in ads ──────────────────────────────────
+// The same who-may-touch-this check as approving an ad: a super admin any
+// ad; a regional admin only ads for their own place, never a platform-wide
+// one; a department admin only with the Advertising permission.
+async function adTouchError(req, target) {
+  const m = await me(req);
+  if (m.isSuperAdmin) return null;
+  if (m.adminDepartment && !gatePassed(req, m)) return `Your admin account is scoped to the ${m.adminDepartment} team and doesn't have access to this.`;
+  const region = await myRegion(req);
+  if (!target.targetCity) return 'Platform-wide ads can only be changed by a super admin.';
+  if (!adInRegion(region, target, target.providerId ? await db.find('users', u => u.id === target.providerId) : null, region instanceof CountryScope ? await require('../ads').citiesInCountry(region.country) : null)) return 'This ad targets a different place than the one you manage.';
+  return null;
+}
+
+// POST /api/admin/advertising-inquiries — an admin adds an ad for a business
+// that asked by phone, WhatsApp or in person, so its picture or video can be
+// added. It still has to be approved before it shows.
+router.post('/advertising-inquiries', async (req, res) => {
+  const b = req.body || {};
+  const errors = validate([
+    ['companyName', isNonEmptyString(b.companyName, { min: 2, max: 150 }), 'Enter the business name'],
+    ['displayHeadline', isNonEmptyString(b.displayHeadline, { min: 2, max: 100 }), 'Enter a headline (2 to 100 characters)'],
+  ]);
+  if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  if (b.displaySubtext && String(b.displaySubtext).trim().length > 200) return res.status(400).json({ error: 'The line under the headline must be under 200 characters' });
+  const link = String(b.displayLink || '').trim();
+  if (link && (!/^https?:\/\/[^\s<>"']+$/i.test(link) || link.length > 300)) return res.status(400).json({ error: 'The link must be a web address starting with http:// or https://' });
+  if (b.email && !isValidEmail(String(b.email).trim())) return res.status(400).json({ error: 'Enter a valid email address, or leave it empty' });
+  const m = await me(req);
+  const draft = {
+    id: `ad_${nanoid(10)}`,
+    companyName: String(b.companyName).trim(),
+    contactName: String(b.contactName || '').trim().slice(0, 100) || null,
+    email: String(b.email || '').trim() || null,
+    phone: String(b.phone || '').trim().slice(0, 40) || null,
+    message: `Added by ${m.name || 'an admin'} in Admin, Advertising.`,
+    status: 'contacted',
+    targetCity: String(b.targetCity || '').trim().slice(0, 80) || null,
+    isLive: false,
+    displayHeadline: String(b.displayHeadline).trim(),
+    displaySubtext: String(b.displaySubtext || '').trim() || null,
+    displayLink: link || null,
+    createdByAdmin: m.id,
+    createdAt: new Date().toISOString(),
+  };
+  const problem = await adTouchError(req, draft);
+  if (problem) return res.status(403).json({ error: problem });
+  await db.insert('advertisingInquiries', draft);
+  res.status(201).json({ inquiry: draft });
+});
+
+const adMediaStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, require('../ad-media').ensureDir()),
+  filename: (req, file, cb) => {
+    const ext = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'video/mp4': '.mp4', 'video/webm': '.webm', 'text/vtt': '.vtt' })[file.mimetype] || (file.fieldname === 'captions' ? '.vtt' : '');
+    cb(null, `ad_${String(req.params.id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20)}_${file.fieldname}_${nanoid(10)}${ext}`);
+  },
+});
+function adMediaFilter(req, file, cb) {
+  const AM = require('../ad-media');
+  if (file.fieldname === 'media' && [...AM.IMAGE_TYPES, ...AM.VIDEO_TYPES].includes(file.mimetype)) return cb(null, true);
+  if (file.fieldname === 'poster' && AM.IMAGE_TYPES.includes(file.mimetype)) return cb(null, true);
+  if (file.fieldname === 'captions' && (file.mimetype === 'text/vtt' || /\.vtt$/i.test(file.originalname || ''))) return cb(null, true);
+  if (file.fieldname === 'media') return cb(new Error('Choose a JPEG, PNG or WebP picture, or an MP4 or WebM video. A .mov file from an iPhone must be exported as MP4 first.'));
+  if (file.fieldname === 'poster') return cb(new Error('The cover picture must be a JPEG, PNG or WebP picture.'));
+  if (file.fieldname === 'captions') return cb(new Error('Captions must be a .vtt file.'));
+  return cb(new Error('Unexpected file'));
+}
+const uploadAdMedia = multer({ storage: adMediaStorage, fileFilter: adMediaFilter, limits: { fileSize: 25 * 1024 * 1024, files: 3 } })
+  .fields([{ name: 'media', maxCount: 1 }, { name: 'poster', maxCount: 1 }, { name: 'captions', maxCount: 1 }]);
+
+// POST /api/admin/advertising-inquiries/:id/media — one picture or one video
+// (with an optional cover picture and captions). Replaces what was there.
+router.post('/advertising-inquiries/:id/media', async (req, res) => {
+  const target = await db.find('advertisingInquiries', i => i.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Ad not found' });
+  const problem = await adTouchError(req, target);
+  if (problem) return res.status(403).json({ error: problem });
+  uploadAdMedia(req, res, async (err) => {
+    const files = req.files || {};
+    const all = Object.values(files).flat();
+    const drop = () => all.forEach(f => fs.unlink(f.path, () => {}));
+    if (err) { drop(); return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'That file is too big. A video can be up to 25 MB and a picture up to 5 MB.' : (err.message || 'Upload failed') }); }
+    const AM = require('../ad-media');
+    const media = (files.media || [])[0], poster = (files.poster || [])[0], captions = (files.captions || [])[0];
+    if (!media) { drop(); return res.status(400).json({ error: 'Choose a picture or a video.' }); }
+    if (!fs.existsSync(media.path)) { drop(); return res.status(500).json({ error: 'The file could not be saved to disk. Please try again.' }); }
+    const isVideo = AM.VIDEO_TYPES.includes(media.mimetype);
+    const body = req.body || {};
+    const alt = String(body.alt || '').trim().slice(0, 200);
+    const next = { kind: isVideo ? 'video' : 'image', file: media.filename, type: media.mimetype, bytes: media.size, alt, uploadedBy: (await me(req)).id, uploadedAt: new Date().toISOString() };
+    if (isVideo) {
+      const v = AM.checkVideo(media.path, media.mimetype, { durationSec: body.durationSec, width: body.width, height: body.height });
+      if (v.error) { drop(); return res.status(400).json({ error: v.error }); }
+      Object.assign(next, { durationSec: v.seconds, width: v.width || null, height: v.height || null, codec: v.codec || null, fastStart: v.fastStart });
+      if (poster) {
+        if (poster.size > AM.LIMITS.posterBytes || !AM.verifyImageMagicBytes(poster.path, poster.mimetype)) { drop(); return res.status(400).json({ error: 'The cover picture must be a real JPEG, PNG or WebP picture, up to 2 MB.' }); }
+        require('../strip-metadata').stripImageMetadata(poster.path);
+        next.posterFile = poster.filename;
+      }
+      if (captions) {
+        if (captions.size > AM.LIMITS.captionsBytes || !AM.checkCaptions(captions.path)) { drop(); return res.status(400).json({ error: 'The captions file must be a WebVTT (.vtt) file that starts with WEBVTT, up to 200 KB.' }); }
+        next.captionsFile = captions.filename;
+      }
+    } else {
+      if (media.size > AM.LIMITS.imageBytes) { drop(); return res.status(400).json({ error: 'A picture can be up to 5 MB.' }); }
+      if (!AM.verifyImageMagicBytes(media.path, media.mimetype)) { drop(); return res.status(400).json({ error: 'This file is not a real picture.' }); }
+      require('../strip-metadata').stripImageMetadata(media.path); // no GPS position or phone details in a public picture
+      if (!alt) { drop(); return res.status(400).json({ error: 'Describe the picture in a few words, for people who cannot see it.' }); }
+      for (const extra of [poster, captions]) if (extra) fs.unlink(extra.path, () => {});
+    }
+    const before = target.media;
+    const updated = await db.update('advertisingInquiries', target.id, { media: next, placements: AM.cleanPlacements(target.placements).length ? AM.cleanPlacements(target.placements) : ['home'] });
+    AM.removeFiles(before);
+    res.status(201).json({ inquiry: updated, media: AM.publicMedia(next) });
+  });
+});
+
+// DELETE /api/admin/advertising-inquiries/:id/media — back to words only.
+router.delete('/advertising-inquiries/:id/media', async (req, res) => {
+  const target = await db.find('advertisingInquiries', i => i.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Ad not found' });
+  const problem = await adTouchError(req, target);
+  if (problem) return res.status(403).json({ error: problem });
+  require('../ad-media').removeFiles(target.media);
+  const updated = await db.update('advertisingInquiries', target.id, { media: null });
+  res.json({ inquiry: updated });
+});
+
+// PATCH /api/admin/advertising-inquiries/:id/details — the button's words
+// and the pages a picture or video ad shows on.
+router.patch('/advertising-inquiries/:id/details', async (req, res) => {
+  const target = await db.find('advertisingInquiries', i => i.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Ad not found' });
+  const problem = await adTouchError(req, target);
+  if (problem) return res.status(403).json({ error: problem });
+  const AM = require('../ad-media');
+  const b = req.body || {};
+  const patch = {};
+  if (b.ctaLabel !== undefined) {
+    if (b.ctaLabel && !AM.CTA_LABELS.includes(b.ctaLabel)) return res.status(400).json({ error: `The button must say one of: ${AM.CTA_LABELS.join(', ')}` });
+    patch.ctaLabel = b.ctaLabel || null;
+  }
+  if (b.placements !== undefined) {
+    const p = AM.cleanPlacements(b.placements);
+    if (!p.length) return res.status(400).json({ error: 'Choose at least one page for the ad: the home page or the market.' });
+    patch.placements = p;
+  }
+  const updated = await db.update('advertisingInquiries', target.id, patch);
+  res.json({ inquiry: updated });
+});
+
 // GET /api/admin/plan-pricing — pricing oversight, scoped to what this
 // admin can actually see/edit. A super admin gets everything: the global
 // USD base for each plan, every country's override, and (implicitly, via

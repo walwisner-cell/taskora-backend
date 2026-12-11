@@ -48,6 +48,7 @@
       ${[['browse', 'Browse'], ['rentals', '🏠 Rentals'], ['sell', 'Sell'], ['orders', 'My orders']].map(([k, l]) => `<button type="button" role="tab" class="btn-sm ${M.tab === k ? 'btn-sm-primary' : 'btn-sm-outline'}" data-mtab="${k}" onclick="marketTab('${k}')">${e(t(l))}</button>`).join('')}
     </div>
     <div style="text-align:right;margin:-6px 0 10px;font-size:13px;"><a role="button" tabindex="0" onclick="reportStolen()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();reportStolen();}" style="color:var(--teal);cursor:pointer;font-weight:600;display:inline-flex;align-items:center;min-height:44px;">🚨 ${e(t('Was something of yours stolen? Register it'))}</a></div>
+    <div class="sponsored-slot" data-placement="market" style="display:none;"></div>
     <div id="market-body"><div class="panel" style="color:var(--slate);">${e(t('Loading…'))}</div></div>`;
   try { CUSTOMER_SECTIONS.market = shell; } catch (x) {}
   try { PROVIDER_SECTIONS.market = shell; } catch (x) {}
@@ -76,6 +77,7 @@
       <h1 class="browse-title">${e(t('Market'))}</h1>
       <div class="browse-sub public-market-sub">${e(t('Pay through Trothen: your money is held until you have your order.'))} <button type="button" class="btn-link" onclick="showAuth('login')">${e(t('Sign in to buy or sell'))}</button></div>
       <div role="tablist" aria-label="${e(t('Market'))}" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px;">${[['browse', 'Goods'], ['rentals', '🏠 Places to stay and rent']].map(([k, l]) => `<button type="button" role="tab" class="btn-sm ${k === 'browse' ? 'btn-sm-primary' : 'btn-sm-outline'}" data-mtab="${k}" onclick="marketTab('${k}')">${e(t(l))}</button>`).join('')}</div>
+      <div class="sponsored-slot" data-placement="market" style="display:none;"></div>
       <div id="market-body"></div>`;
     window.scrollTo(0, 0);
     M.pubCountries = null; drawBrowse();

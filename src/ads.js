@@ -57,13 +57,25 @@ function publicAd(ad) {
     displayLink: ad.displayLink || null,
     targetCity: ad.targetCity || null,
     providerId: ad.providerId || null, // so a pro's ad can open their Trothen profile
+    // v212: a picture or a short video, the button's words, and where it shows
+    media: require('./ad-media').publicMedia(ad.media),
+    ctaLabel: ad.ctaLabel || null,
+    placements: hasMedia(ad) ? placementsOf(ad) : [],
   };
 }
 
-// The ads to show this visitor, in order.
-async function adsForVisitor({ city, country } = {}) {
+// v212: an ad with a picture or video shows in the "From businesses near
+// you" section of the pages it was placed on (the home page unless an admin
+// chose otherwise). An ad with words only stays in the Featured slides.
+const hasMedia = (ad) => !!(ad && ad.media && ad.media.file);
+const placementsOf = (ad) => (Array.isArray(ad.placements) && ad.placements.length ? ad.placements : ['home']);
+
+// The ads to show this visitor, in order. With a placement ('home' or
+// 'market'): only ads with a picture or video placed there. Without: only
+// ads with words alone, for the Featured slides.
+async function adsForVisitor({ city, country, placement } = {}) {
   await endExpiredAds();
-  const live = (await db.filter('advertisingInquiries', a => isRunning(a))).sort((a, b) => String(a.approvedAt || '').localeCompare(String(b.approvedAt || '')));
+  const live = (await db.filter('advertisingInquiries', a => isRunning(a) && (placement ? hasMedia(a) && placementsOf(a).includes(placement) : !hasMedia(a)))).sort((a, b) => String(a.approvedAt || '').localeCompare(String(b.approvedAt || '')));
   if (!live.length) return [];
   const wide = live.filter(a => !a.targetCity);
   const local = city ? live.filter(a => a.targetCity && same(a.targetCity, city)) : [];
@@ -80,4 +92,4 @@ async function adsForVisitor({ city, country } = {}) {
   return chosen.slice(0, MAX_ADS_SHOWN).map(publicAd);
 }
 
-module.exports = { DEFAULT_RUN_DAYS, MAX_ADS_SHOWN, isRunning, endExpiredAds, adsForVisitor, publicAd, citiesInCountry };
+module.exports = { DEFAULT_RUN_DAYS, MAX_ADS_SHOWN, isRunning, endExpiredAds, adsForVisitor, publicAd, citiesInCountry, hasMedia, placementsOf };

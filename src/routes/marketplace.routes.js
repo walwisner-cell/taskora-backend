@@ -709,7 +709,9 @@ router.get('/showcase', async (req, res) => {
 router.get('/live-ads', async (req, res) => {
   // v107: every live ad takes its turn, city ads reach visitors who aren't
   // signed in, and ads end when their time is up (see src/ads.js).
-  const ads = await require('../ads').adsForVisitor({ city: typeof req.query.city === 'string' ? req.query.city : null, country: typeof req.query.country === 'string' ? req.query.country : null });
+  // v212: ?placement=home or market asks for the ads with a picture or video placed there.
+  const placement = typeof req.query.placement === 'string' && require('../ad-media').PLACEMENTS.includes(req.query.placement) ? req.query.placement : null;
+  const ads = await require('../ads').adsForVisitor({ city: typeof req.query.city === 'string' ? req.query.city : null, country: typeof req.query.country === 'string' ? req.query.country : null, placement });
   res.set('Cache-Control', 'no-store');
   res.json({ ads, ad: ads[0] || null });
 });
@@ -717,12 +719,33 @@ router.get('/live-ads', async (req, res) => {
 // v107: counting. When an ad is shown on someone's screen, and when its
 // button is pressed. No visitor details are kept, only the totals.
 const adCountLimiter = rateLimit({ windowMs: 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests' } });
-router.post('/live-ads/:id/:what(seen|click)', adCountLimiter, async (req, res) => {
+// v212: and, for a video, when it starts playing and when it is watched to the end.
+router.post('/live-ads/:id/:what(seen|click|play|complete)', adCountLimiter, async (req, res) => {
   const ad = await db.find('advertisingInquiries', a => a.id === req.params.id);
   if (ad && require('../ads').isRunning(ad)) {
-    const field = req.params.what === 'click' ? 'clicks' : 'views';
+    const field = ({ click: 'clicks', seen: 'views', play: 'plays', complete: 'completes' })[req.params.what];
     await db.update('advertisingInquiries', ad.id, { [field]: (ad[field] || 0) + 1 });
   }
+  res.json({ ok: true });
+});
+
+// v212: "Report this ad". Anyone can send one; the reason is kept with the
+// ad (the last 50), the admins who can act on ads are told, and nothing
+// about the person reporting is kept.
+const adReportLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false, message: { error: 'You have sent several reports already. Thank you: we will look at them.' } });
+const AD_REPORT_REASONS = { misleading: 'Misleading or false', offensive: 'Offensive', scam: 'Looks like a scam', other: 'Something else' };
+router.post('/live-ads/:id/report', adReportLimiter, async (req, res) => {
+  const ad = await db.find('advertisingInquiries', a => a.id === req.params.id);
+  if (!ad || !require('../ads').isRunning(ad)) return res.status(404).json({ error: 'This ad is no longer showing.' });
+  const reason = AD_REPORT_REASONS[String((req.body || {}).reason || '')] ? String(req.body.reason) : 'other';
+  const note = String((req.body || {}).note || '').trim().slice(0, 300);
+  const reports = [...(Array.isArray(ad.reports) ? ad.reports : []), { reason, note, at: new Date().toISOString() }].slice(-50);
+  await db.update('advertisingInquiries', ad.id, { reports, reportCount: (ad.reportCount || 0) + 1 });
+  try {
+    const { notify } = require('../notify');
+    const admins = await db.filter('users', u => u.role === 'admin' && u.isSuperAdmin && u.active !== false);
+    for (const a of admins) await notify(a.id, '🚩', `An ad was reported (${AD_REPORT_REASONS[reason]}): "${ad.displayHeadline || ad.companyName}". It has been reported ${(ad.reportCount || 0) + 1} time${(ad.reportCount || 0) ? 's' : ''}.`, null, { section: 'advertising' });
+  } catch (e) { /* the report is kept even if a notice fails */ }
   res.json({ ok: true });
 });
 

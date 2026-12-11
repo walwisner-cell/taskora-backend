@@ -68,7 +68,8 @@ const FLOWS = require(process.env.FILM_FLOWS ? path.resolve(process.env.FILM_FLO
 
 // The caption bar and the tap circle, drawn over the real page (they never catch a tap).
 const OVERLAY = `(() => {
-  const css = '#film-cap{position:fixed;left:12px;right:12px;bottom:84px;z-index:2147483647;pointer-events:none;background:rgba(15,38,64,.94);color:#fff;font:600 19px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px 16px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(12px);transition:opacity .25s,transform .25s}' +
+  // v212: the recording computer's own alerts (System Check about its disk or email) stay out of the videos
+  const css = '#live-toasts{display:none!important}#film-cap{position:fixed;left:12px;right:12px;bottom:84px;z-index:2147483647;pointer-events:none;background:rgba(15,38,64,.94);color:#fff;font:600 19px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px 16px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(12px);transition:opacity .25s,transform .25s}' +
     '#film-cap.top{bottom:auto;top:84px}#film-cap.on{opacity:1;transform:none}#film-cap b{color:#F2B705;font-weight:800;margin-right:6px}' +
     '.film-ring{position:fixed;z-index:2147483646;pointer-events:none;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border:5px solid #F2B705;background:rgba(242,183,5,.28);box-shadow:0 0 0 3px rgba(15,38,64,.55);animation:filmRing 1s ease-out infinite}' +
     '@keyframes filmRing{0%{transform:scale(.55);opacity:1}100%{transform:scale(1.35);opacity:.15}}' +

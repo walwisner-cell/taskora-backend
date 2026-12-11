@@ -5,6 +5,20 @@
 const open = (d, label) => d.tap(`.dash-nav-item:has-text("${label}")`, `Open ${label}, in the menu on the left.`);
 const manual = (d) => d.show('[data-admin-manual]', 'Everything in this video is in the Manual, with more detail. Click Manual on this page to read it.', 3200);
 
+// v212: a short demo ad video for the Advertising video (a bakery's 10-second
+// ad), made here with sharp and ffmpeg so nothing has to be kept in the repo.
+// WebM (VP9), because the Chromium that Playwright records with plays WebM.
+async function demoAdVideo() {
+  const path = require('path'), os = require('os'), fs = require('fs');
+  const out = path.join(os.tmpdir(), 'trothen-film-ad-bakery.webm');
+  if (fs.existsSync(out)) return out;
+  const png = path.join(os.tmpdir(), 'trothen-film-ad-bakery.png');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#0F2640"/><circle cx="1040" cy="360" r="210" fill="#F2C230"/><ellipse cx="1040" cy="380" rx="150" ry="80" fill="#C98A3E"/><path d="M930 360 q110 -70 220 0" stroke="#8C5A22" stroke-width="10" fill="none"/><text x="90" y="300" font-family="Arial" font-size="84" font-weight="700" fill="#FFFFFF">Fresh bread</text><text x="90" y="400" font-family="Arial" font-size="84" font-weight="700" fill="#FFFFFF">every morning</text><text x="90" y="490" font-family="Arial" font-size="40" fill="#F2C230">ELWA Junction Bakery, open from 6 a.m.</text></svg>`;
+  await require('sharp')(Buffer.from(svg)).png().toFile(png);
+  require('child_process').execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-framerate', '25', '-loop', '1', '-i', png, '-vf', 'scale=1280:720,format=yuv420p,fade=t=out:st=9.4:d=0.6', '-t', '10', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '400k', out]);
+  return out;
+}
+
 module.exports = [
   {
     key: 'overview', group: 'admin', section: 'overview', as: 'u_superadmin', title: 'Your first day in Admin', tagline: 'Your account, finding your way, the Overview, and the daily routine',
@@ -199,19 +213,42 @@ module.exports = [
     },
   },
   {
-    key: 'advertising', group: 'admin', section: 'advertising', as: 'u_superadmin', title: 'Advertising inquiries', tagline: 'Reply to every business that wants to advertise',
+    key: 'advertising', group: 'admin', section: 'advertising', as: 'u_superadmin', title: 'Advertising: requests, pictures and videos', tagline: 'Check every ad, add its picture or video, and put it live',
     async steps(d) {
-      await d.chapter('Where these come from');
-      await d.say('Businesses that want to advertise on Trothen use the Advertise here form on the home page. Their requests arrive here.', 3800);
+      await d.chapter('Where ads come from');
+      await d.say('Ads on Trothen are marked Sponsored. Businesses ask through the Advertise here form, and pros can place an ad for their own work. Every request arrives here.', 4200);
       await open(d, 'Advertising');
-      await d.chapter('Working a request');
+      await d.chapter('Checking a request');
       await d.show(':text("Sinkor Hardware Centre")', 'Read the request: who they are, what they sell, where, and what kind of ad.', 3400);
-      await d.say('Ads also come from pros, for their own work. Those need a content check before they go live.', 3200);
       await d.say('Check the ad is genuine, lawful and true, and that the link is safe. Trothen doesn\'t advertise what it doesn\'t allow in the Market.', 3800);
-      await d.show('button[onclick*="openGoLiveForm"] >> nth=0', 'Approve opens a window: the price, the headline, and the line under it. Then it goes live on the home page, marked Sponsored.', 4000);
-      await d.show('button[onclick*="declineAd"] >> nth=0', 'Turn down, with a reason. If a pro placed it, they see the reason and can change it.', 3400);
-      await d.say('Reply within one working day. Don\'t promise prices or dates that haven\'t been agreed: pass them to your manager.', 3600);
-      await d.show('button:has-text("Mark contacted")', 'For a business request: reply within one working day, then click Mark contacted.', 3200);
+      await d.say('Reply to a business within one working day. Don\'t promise prices or dates that haven\'t been agreed: pass them to your manager.', 3600);
+      await d.show('button:has-text("Mark contacted")', 'When you have replied, click Mark contacted.', 2800);
+      await d.chapter('A new ad, for a business that called');
+      await d.tap('button:has-text("+ New ad")', 'A business that asked by phone, WhatsApp or in person has no request here yet. Click New ad.');
+      await d.type('#newad-company', 'ELWA Junction Bakery', 'Type the business name.');
+      await d.type('#newad-phone', '0777 123 456', 'Add a contact, so the team can reach them.');
+      await d.type('#newad-city', 'Monrovia', 'The city it is for. Leave it empty to show it to everyone: only a super admin can do that.');
+      await d.type('#newad-headline', 'Fresh bread every morning', 'A short, true headline.');
+      await d.type('#newad-sub', 'Open from 6 a.m. at ELWA Junction.', 'And one line under it.');
+      await d.tap('#newad-overlay .confirm-btn', 'Click Save and add a picture or video.');
+      await d.chapter('Adding a picture or a video');
+      await d.say('An ad with a picture or a short video shows in From businesses near you, on the home page and in the Market. An ad with words only stays in the Featured slides.', 4200);
+      await d.show('#admedia-file', 'A picture: JPEG, PNG or WebP, up to 5 megabytes. A video: MP4 or WebM, 6 to 30 seconds, up to 25 megabytes, landscape.', 4400);
+      await d.files('#admedia-file', '#admedia-file', await demoAdVideo(), 'Choose the advertiser\'s file.');
+      await d.show('#admedia-checks', 'Trothen checks it before it uploads: the size, the length and the picture size. Anything red must be fixed first.', 3800);
+      await d.say('A video from an iPhone often won\'t upload: a .mov file, or H.265. Ask the advertiser for an MP4 in H.264. On an iPhone: Settings, Camera, Formats, Most Compatible.', 4600);
+      await d.show('#admedia-poster', 'A cover picture is taken from the video. You can choose another.', 3000);
+      await d.show('#admedia-captions', 'Add captions if the advertiser has them. Most people watch with the sound off.', 3200);
+      await d.tap('#admedia-send', 'Click Upload, and wait for it to finish.');
+      await d.say('Videos start with the sound off. On mobile data they wait for the person to press play, so nobody spends their airtime on an ad.', 4000);
+      await d.chapter('Where it shows, then approve');
+      await d.tap('tr:has-text("Fresh bread every morning") .ad-toggle', 'Open Details.');
+      await d.show('.admedia-box', 'Here: the video, what the button says, and where the ad shows: the home page, the Market, or both. Then Save.', 4200);
+      await d.show('tr:has-text("Fresh bread every morning") button[onclick*="openGoLiveForm"]', 'Approve opens a window: the price, how many days it runs, the headline and the link. It goes live at once, marked Sponsored.', 4400);
+      await d.show('button[onclick*="declineAd"] >> nth=0', 'Or turn it down, with a reason. If a pro placed it, they see the reason and can change it.', 3400);
+      await d.chapter('Reports and taking an ad down');
+      await d.say('Visitors can report an ad. Reports show in the ad\'s Details and in System Check. Read them, then keep the ad, change it, or take it down.', 4200);
+      await d.say('Take down stops a live ad at once. An ad also comes down by itself when its days run out.', 3400);
       await manual(d);
     },
   },
