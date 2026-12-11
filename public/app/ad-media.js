@@ -2,7 +2,7 @@
 
    Visitors: "From businesses near you" on the home page and in the Market.
    One ad at a time, with arrows; nothing turns by itself. Each ad is marked
-   "Sponsored" and has "Why this ad?" and "Report this ad".
+   "Sponsored" and has an ⓘ button ("About this ad", with "Report this ad").
    Videos start with the sound off and wait for a tap on mobile data, so
    nobody's airtime is spent on an ad they did not choose to watch. They
    play by themselves only on Wi-Fi or a computer, while on screen, and
@@ -30,40 +30,61 @@
       'A person on the Trothen team checks every ad before it shows. Trothen does not use what you do on other websites to choose ads.': 'Una persona del equipo de Trothen revisa cada anuncio antes de que se muestre. Trothen no usa lo que haces en otros sitios web para elegir anuncios.',
       'What is wrong with it?': '¿Qué tiene de malo?', 'Misleading or false': 'Engañoso o falso', 'Offensive': 'Ofensivo', 'Looks like a scam': 'Parece una estafa', 'Something else': 'Otra cosa',
       'Anything else we should know?': '¿Algo más que debamos saber?', 'Send report': 'Enviar reporte', 'Thank you. The Trothen team will look at this ad.': 'Gracias. El equipo de Trothen revisará este anuncio.',
-      'Could not send the report': 'No se pudo enviar el reporte', 'Learn more': 'Más información', 'Visit store': 'Visitar la tienda', 'Call now': 'Llamar ahora', 'Book now': 'Reservar ahora', 'Shop now': 'Comprar ahora', 'See this pro': 'Ver a este profesional',
+      'Could not send the report': 'No se pudo enviar el reporte', 'About this ad': 'Acerca de este anuncio', 'Advertise with Trothen': 'Anuncia con Trothen', 'Sponsored': 'Patrocinado',
+      'Videos wait for you to press play, to save your data.': 'Para ahorrar tus datos, los videos esperan a que pulses reproducir.', 'Learn more': 'Más información', 'Visit store': 'Visitar la tienda', 'Call now': 'Llamar ahora', 'Book now': 'Reservar ahora', 'Shop now': 'Comprar ahora', 'See this pro': 'Ver a este profesional',
     };
     if (typeof ES_TEXT === 'object') for (const k of Object.keys(ES)) if (!(k in ES_TEXT)) ES_TEXT[k] = ES[k]; // never change a word the app already translates
   } catch (x) {}
 
   const css = document.createElement('style');
   css.textContent = `
-    .spn { margin: 18px auto 8px; max-width: 760px; padding: 0 16px; }
-    .spn-head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:10px; }
-    .spn-head h2 { margin:0; font-family:var(--font-display); font-size:20px; color:var(--text); }
-    .spn-count { font-size:13px; color:var(--slate); }
-    .spn-card { background:var(--card); border:1px solid var(--border); border-radius:14px; overflow:hidden; }
-    .spn-media { position:relative; width:100%; aspect-ratio:16/9; background:#1B3553; }
-    .spn-media img, .spn-media video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; background:#1B3553; }
+    .spn { margin: 22px auto 10px; max-width: 760px; padding: 0 16px; container-type: inline-size; }
+    .spn-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
+    .spn-head h2 { margin:0; font-family:var(--font-display); font-weight:700; font-size:22px; line-height:1.2; color:var(--navy); }
+    .spn-pager { display:flex; align-items:center; gap:6px; }
+    .spn-count { font-size:13.5px; color:var(--slate); margin-right:4px; font-variant-numeric:tabular-nums; }
+    .spn-arrow { width:40px; height:40px; border-radius:50%; border:1px solid var(--border); background:var(--card); color:var(--navy); display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
+    .spn-arrow:hover { border-color:var(--navy); }
+    .spn-card { background:var(--card); border:1px solid var(--border); border-radius:16px; overflow:hidden; box-shadow:0 1px 2px rgba(15,38,64,.05), 0 10px 28px -12px rgba(15,38,64,.18); }
+    .spn-top { display:flex; align-items:center; gap:12px; padding:12px 10px 12px 16px; }
+    .spn-logo { width:40px; height:40px; border-radius:50%; flex-shrink:0; background:#0F2640; color:#F2C230; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-weight:700; font-size:19px; line-height:1; }
+    .spn-id { flex:1; min-width:0; line-height:1.3; }
+    .spn-name { display:block; font-weight:700; font-size:15.5px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .spn-meta { display:block; font-size:13px; color:var(--slate); }
+    .spn-meta b { font-weight:600; color:var(--text); }
+    .spn-info { width:44px; height:44px; border-radius:50%; border:none; background:transparent; color:var(--slate); display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; }
+    .spn-info:hover { background:rgba(15,38,64,.06); color:var(--navy); }
+    .spn-media { position:relative; width:100%; aspect-ratio:16/9; background:#0F2640; }
+    .spn-media img, .spn-media video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; background:#0F2640; }
     .spn-media video[controls] { object-fit:contain; }
-    .spn-tag { position:absolute; top:10px; left:10px; background:#F2C230; color:#0F2640; font-size:12px; font-weight:700; padding:4px 8px; border-radius:6px; pointer-events:none; }
-    .spn-play { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:64px; height:64px; border-radius:50%; border:none; background:rgba(15,38,64,.85); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-    .spn-play:focus-visible, .spn-sound:focus-visible, .spn-nav button:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
-    .spn-sound { position:absolute; right:10px; bottom:10px; width:44px; height:44px; border-radius:22px; border:none; background:rgba(15,38,64,.75); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-    .spn-len { position:absolute; left:10px; bottom:12px; background:rgba(15,38,64,.75); color:#fff; font-size:12px; font-weight:600; padding:3px 7px; border-radius:6px; pointer-events:none; }
-    .spn-body { padding:14px 14px 16px; display:flex; flex-direction:column; gap:8px; }
-    .spn-who { font-size:13px; color:var(--slate); }
-    .spn-title { font-weight:700; font-size:17px; color:var(--text); overflow-wrap:anywhere; }
-    .spn-text { font-size:15px; line-height:1.45; color:var(--text); overflow-wrap:anywhere; }
-    .spn-acts { display:flex; gap:10px; flex-wrap:wrap; margin-top:4px; }
-    .spn-cta { flex:1 1 160px; min-height:48px; border:none; border-radius:8px; background:#1D5FA8; color:#fff; font:inherit; font-weight:700; font-size:16px; cursor:pointer; }
-    .spn-why { min-height:48px; padding:0 14px; border:1px solid var(--border); border-radius:8px; background:transparent; color:var(--text); font:inherit; font-weight:600; font-size:14px; cursor:pointer; }
-    .spn-nav { display:flex; align-items:center; justify-content:center; gap:6px; margin-top:8px; }
-    .spn-nav button { width:44px; height:44px; border:none; background:transparent; color:var(--text); cursor:pointer; font-size:22px; line-height:1; }
-    .spn-dot { width:8px; height:8px; border-radius:4px; background:var(--border); }
-    .spn-dot.on { width:22px; background:#1D5FA8; }
-    .spn-note { font-size:13px; color:var(--slate); margin:8px 0 0; }
-    .spn-links { font-size:13px; margin:6px 0 0; display:flex; gap:14px; flex-wrap:wrap; }
-    .spn-links button { background:none; border:none; padding:10px 0; color:var(--teal); font:inherit; font-weight:600; cursor:pointer; text-decoration:underline; }
+    .spn-play { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:72px; height:72px; border-radius:50%; border:none; background:rgba(255,255,255,.94); color:#0F2640; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 6px 24px rgba(0,0,0,.28); transition:transform .15s ease; }
+    .spn-play:hover { transform:translate(-50%,-50%) scale(1.06); }
+    .spn-play:focus-visible, .spn-sound:focus-visible, .spn-arrow:focus-visible, .spn-info:focus-visible, .spn-cta:focus-visible, .spn-under button:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    .spn-sound { position:absolute; right:12px; bottom:12px; width:44px; height:44px; border-radius:22px; border:none; background:rgba(0,0,0,.58); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+    .spn-len { position:absolute; left:12px; bottom:12px; background:rgba(0,0,0,.58); color:#fff; font-size:12.5px; font-weight:600; padding:4px 9px; border-radius:999px; pointer-events:none; font-variant-numeric:tabular-nums; }
+    .spn-foot { display:flex; align-items:center; gap:18px; padding:16px 16px 18px; border-top:1px solid var(--border); }
+    .spn-copy { flex:1; min-width:0; }
+    .spn-title { font-family:var(--font-display); font-weight:700; font-size:21px; line-height:1.2; color:var(--navy); overflow-wrap:anywhere; }
+    .spn-text { font-size:15px; line-height:1.45; color:var(--text); margin-top:4px; overflow-wrap:anywhere; }
+    .spn-copy > .spn-text:first-child { margin-top:0; }
+    .spn-cta { flex-shrink:0; min-height:48px; padding:0 24px; border:none; border-radius:10px; background:#1D5FA8; color:#fff; font:inherit; font-weight:700; font-size:16px; cursor:pointer; white-space:nowrap; }
+    .spn-cta:hover { background:#174E8C; }
+    @container (max-width: 520px) { .spn-foot { flex-direction:column; align-items:stretch; gap:14px; } .spn-cta { width:100%; } .spn-head h2 { font-size:20px; } }
+    @supports not (container-type: inline-size) { @media (max-width: 560px) { .spn-foot { flex-direction:column; align-items:stretch; gap:14px; } .spn-cta { width:100%; } } }
+    .spn-under { display:flex; justify-content:space-between; align-items:center; gap:8px 16px; flex-wrap:wrap; margin-top:8px; font-size:13px; color:var(--slate); }
+    .spn-under button { background:none; border:none; padding:10px 0; margin-left:auto; color:var(--teal); font:inherit; font-weight:600; cursor:pointer; }
+    .spn-under button:hover { text-decoration:underline; }
+    .spn-preview { pointer-events:none; max-width:440px; margin:0 auto; }
+    .spn-preview .spn-card { box-shadow:none; }
+    @media (prefers-reduced-motion: reduce) { .spn-play { transition:none; } }
+    html.dark .spn-head h2, html.dark .spn-name, html.dark .spn-title, html.dark .spn-meta b { color:#E6EDF5; }
+    html.dark .spn-count, html.dark .spn-meta, html.dark .spn-under, html.dark .spn-info { color:#B7C7D8; }
+    html.dark .spn-text { color:#D3DEEA; }
+    html.dark .spn-card { background:#12263D; border-color:#24405E; box-shadow:none; }
+    html.dark .spn-foot { border-top-color:#24405E; }
+    html.dark .spn-arrow { background:transparent; border-color:#24405E; color:#E6EDF5; }
+    html.dark .spn-logo { background:#F2C230; color:#0F2640; }
+    html.dark .spn-under button { color:#8CC0F5; }
     .admedia-box { margin-top:12px; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--card); }
     .admedia-row { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-start; }
     .admedia-prev { width:260px; max-width:100%; aspect-ratio:16/9; border-radius:8px; background:#1B3553; object-fit:cover; }
@@ -117,7 +138,6 @@
 
   function mediaHTML(ad, placement) {
     const m = ad.media;
-    const tag = `<span class="spn-tag">${e(t('Sponsored'))}</span>`;
     if (m.kind === 'video') {
       const auto = canAutoplay();
       return `<div class="spn-media">
@@ -125,19 +145,48 @@
           <source src="${e(m.url)}" type="${/\.webm/i.test(m.url) ? 'video/webm' : 'video/mp4'}">
           ${m.captionsUrl ? `<track kind="captions" srclang="en" label="${e(t('Captions'))}" src="${e(m.captionsUrl)}" default>` : ''}
         </video>
-        ${tag}
-        <button type="button" class="spn-play" aria-label="${e(t('Play the video'))}" onclick="spnPlay(this)"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M8 5l14 8-14 8z" fill="#fff"/></svg></button>
+        <button type="button" class="spn-play" aria-label="${e(t('Play the video'))}" onclick="spnPlay(this)"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M10 6.5v15a1 1 0 0 0 1.5.86l12.4-7.5a1 1 0 0 0 0-1.72L11.5 5.64A1 1 0 0 0 10 6.5z" fill="currentColor"/></svg></button>
         <button type="button" class="spn-sound" aria-label="${e(t('Turn the sound on'))}" aria-pressed="false" onclick="spnSound(this)" style="display:none;">${soundIcon(true)}</button>
         ${m.durationSec ? `<span class="spn-len">${e(secs(m.durationSec))}</span>` : ''}
       </div>`;
     }
-    return `<div class="spn-media"><img src="${e(m.url)}" alt="${e(m.alt || ad.displayHeadline || '')}" loading="lazy" decoding="async">${tag}</div>`;
+    return `<div class="spn-media"><img src="${e(m.url)}" alt="${e(m.alt || ad.displayHeadline || '')}" loading="lazy" decoding="async"></div>`;
   }
   function soundIcon(off) {
     return off
       ? '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8h3l4-3v10l-4-3H3z" fill="#fff"/><path d="M13 7l5 6M18 7l-5 6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>'
       : '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8h3l4-3v10l-4-3H3z" fill="#fff"/><path d="M13 7c1.5 1.6 1.5 4.4 0 6M15.5 5c2.6 2.8 2.6 7.2 0 10" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
   }
+
+  // The first letter of the business, in Trothen's colours, where a logo would go.
+  function initial(name) { const m = String(name || '').trim().match(/[\p{L}\p{N}]/u); return m ? m[0].toUpperCase() : '·'; }
+  const ICON_INFO = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.1" fill="currentColor"/></svg>';
+  const ICON_PREV = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4L6 9l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICON_NEXT = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M7 4l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function ctaOf(ad) { return ad.ctaLabel || (ad.displayLink ? 'Learn more' : ad.providerId ? 'See this pro' : ''); }
+
+  // One ad as visitors see it. With preview set, nothing is counted and the
+  // buttons do nothing (the admin's "how it looks" window).
+  function cardHTML(ad, placement, preview) {
+    const cta = ctaOf(ad);
+    const ctaBtn = !cta ? '' : preview ? `<button type="button" class="spn-cta" tabindex="-1">${e(t(cta))}</button>`
+      : ad.displayLink ? `<button type="button" class="spn-cta" data-ad-link="${e(ad.displayLink)}" onclick="adCount(${j(ad.id)},'click');openAdLink(this)">${e(t(cta))}</button>`
+      : ad.providerId ? `<button type="button" class="spn-cta" onclick="adCount(${j(ad.id)},'click');openProQuickView(${j(ad.providerId)})">${e(t(cta))}</button>` : '';
+    // The business name is already at the top, so a headline that only repeats it is not shown twice.
+    const title = ad.displayHeadline && ad.displayHeadline !== ad.companyName ? `<div class="spn-title">${e(ad.displayHeadline)}</div>` : '';
+    const text = ad.displaySubtext ? `<div class="spn-text">${e(ad.displaySubtext)}</div>` : '';
+    const foot = title || text || ctaBtn ? `<div class="spn-foot"><div class="spn-copy">${title}${text}</div>${ctaBtn}</div>` : '';
+    return `<article class="spn-card" data-ad="${e(ad.id)}">
+        <div class="spn-top">
+          <span class="spn-logo" aria-hidden="true">${e(initial(ad.companyName))}</span>
+          <div class="spn-id"><span class="spn-name">${e(ad.companyName)}</span><span class="spn-meta"><b>${e(t('Sponsored'))}</b>${ad.targetCity ? ' · ' + e(ad.targetCity) : ''}</span></div>
+          <button type="button" class="spn-info" aria-label="${e(t('About this ad'))}" ${preview ? 'tabindex="-1"' : `onclick="spnWhy(${j(placement)})"`}>${ICON_INFO}</button>
+        </div>
+        ${mediaHTML(ad, placement)}
+        ${foot}
+      </article>`;
+  }
+  window.adCardPreviewHTML = (ad) => `<div class="spn spn-preview">${cardHTML(ad, 'preview', true)}</div>`;
 
   function draw(slot) {
     const placement = slot.dataset.placement;
@@ -146,25 +195,13 @@
     slot.style.display = '';
     const ad = st.ads[st.i];
     const total = st.ads.length;
-    const cta = ad.ctaLabel || (ad.displayLink ? 'Learn more' : ad.providerId ? 'See this pro' : '');
-    const ctaBtn = !cta ? '' : ad.displayLink
-      ? `<button type="button" class="spn-cta" data-ad-link="${e(ad.displayLink)}" onclick="adCount(${j(ad.id)},'click');openAdLink(this)">${e(t(cta))}</button>`
-      : ad.providerId ? `<button type="button" class="spn-cta" onclick="adCount(${j(ad.id)},'click');openProQuickView(${j(ad.providerId)})">${e(t(cta))}</button>` : '';
     const hid = 'spn-h-' + placement;
+    const pager = total > 1 ? `<div class="spn-pager"><span class="spn-count">${st.i + 1} ${e(t('of'))} ${total}</span><button type="button" class="spn-arrow" aria-label="${e(t('Previous ad'))}" onclick="spnGo(${j(placement)},-1)">${ICON_PREV}</button><button type="button" class="spn-arrow" aria-label="${e(t('Next ad'))}" onclick="spnGo(${j(placement)},1)">${ICON_NEXT}</button></div>` : '';
+    const note = ad.media.kind === 'video' && !canAutoplay() ? `<span class="spn-note">${e(t('Videos wait for you to press play, to save your data.'))}</span>` : '';
     slot.innerHTML = `<section class="spn" aria-labelledby="${hid}">
-      <div class="spn-head"><h2 id="${hid}">${e(t('From businesses near you'))}</h2>${total > 1 ? `<span class="spn-count">${e(t('Ad'))} ${st.i + 1} ${e(t('of'))} ${total}</span>` : ''}</div>
-      <article class="spn-card" data-ad="${e(ad.id)}">
-        ${mediaHTML(ad, placement)}
-        <div class="spn-body">
-          <div class="spn-who">${e(ad.companyName)}${ad.targetCity ? ' · ' + e(ad.targetCity) : ''}</div>
-          <div class="spn-title">${e(ad.displayHeadline)}</div>
-          ${ad.displaySubtext ? `<div class="spn-text">${e(ad.displaySubtext)}</div>` : ''}
-          <div class="spn-acts">${ctaBtn}<button type="button" class="spn-why" onclick="spnWhy(${j(placement)})">${e(t('Why this ad?'))}</button></div>
-        </div>
-      </article>
-      ${total > 1 ? `<div class="spn-nav"><button type="button" aria-label="${e(t('Previous ad'))}" onclick="spnGo(${j(placement)},-1)">‹</button>${st.ads.map((_, k) => `<span class="spn-dot ${k === st.i ? 'on' : ''}" aria-hidden="true"></span>`).join('')}<button type="button" aria-label="${e(t('Next ad'))}" onclick="spnGo(${j(placement)},1)">›</button></div>` : ''}
-      ${ad.media.kind === 'video' && !canAutoplay() ? `<p class="spn-note">${e(t('To save your data, videos wait for you to press play.'))}</p>` : ''}
-      <div class="spn-links"><button type="button" onclick="openAdvertiseForm()">${e(t('Advertise your business here'))}</button><button type="button" onclick="spnReport(${j(placement)})">${e(t('Report this ad'))}</button></div>
+      <div class="spn-head"><h2 id="${hid}">${e(t('From businesses near you'))}</h2>${pager}</div>
+      ${cardHTML(ad, placement, false)}
+      <div class="spn-under">${note}<button type="button" onclick="openAdvertiseForm()">${e(t('Advertise with Trothen'))}</button></div>
     </section>`;
     wire(slot, ad);
   }
@@ -221,12 +258,12 @@
   window.spnWhy = function (placement) {
     const st = SPN[placement]; if (!st) return; const ad = st.ads[st.i]; if (!ad) return;
     const where = ad.targetCity ? `${t('It is shown to people in or near')} ${e(ad.targetCity)}.` : e(t('It is shown to everyone on Trothen.'));
-    v105Overlay('spn-why-overlay', `<div class="modal-header"><button class="modal-close" onclick="v105Close('spn-why-overlay')" aria-label="${e(t('Close'))}">✕</button><h3>${e(t('Why you see this ad'))}</h3></div>
+    v105Overlay('spn-why-overlay', `<div class="modal-header"><button class="modal-close" onclick="v105Close('spn-why-overlay')" aria-label="${e(t('Close'))}">✕</button><h3>${e(t('About this ad'))}</h3></div>
       <div class="modal-body" style="font-size:15px;line-height:1.6;">
         <p>${e(t('This is a paid ad from'))} <strong>${e(ad.companyName)}</strong>. ${where}</p>
         <p>${e(t('A person on the Trothen team checks every ad before it shows. Trothen does not use what you do on other websites to choose ads.'))}</p>
       </div>
-      <div class="modal-footer"><button class="confirm-btn" onclick="v105Close('spn-why-overlay')">${e(t('OK'))}</button></div>`, 460);
+      <div class="modal-footer" style="display:flex;gap:10px;"><button class="btn-sm btn-sm-outline" style="flex:1;min-height:48px;" onclick="v105Close('spn-why-overlay');spnReport(${j(placement)})">${e(t('Report this ad'))}</button><button class="confirm-btn" style="flex:1;" onclick="v105Close('spn-why-overlay')">${e(t('OK'))}</button></div>`, 460);
   };
   window.spnReport = function (placement) {
     const st = SPN[placement]; if (!st) return; const ad = st.ads[st.i]; if (!ad) return;
@@ -298,22 +335,92 @@
       ${m ? `<div class="admedia-row">${prev}<div style="flex:1;min-width:200px;font-size:13.5px;line-height:1.6;">${facts}${stats}
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button class="btn-sm btn-sm-outline" onclick="openAdMediaUpload(${j(i.id)})">Replace</button><button class="btn-sm btn-sm-ghost" onclick="removeAdMedia(${j(i.id)})">Remove</button></div></div></div>`
         : `<div style="font-size:13.5px;color:var(--slate);">This ad has words only, so it shows in the Featured slides. Add a picture or a short video and it shows in "From businesses near you" instead.</div><button class="btn-sm btn-sm-primary" style="margin-top:8px;" onclick="openAdMediaUpload(${j(i.id)})">Add a picture or video</button>`}
-      ${m ? `<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-top:12px;">
-        <div><label class="form-label" for="adcta-${e(i.id)}">Button says</label><select class="form-input form-select" id="adcta-${e(i.id)}" style="min-width:160px;"><option value="">${i.displayLink ? 'Learn more' : i.providerId ? 'See this pro' : 'No button'} (default)</option>${CTAS.map(c => `<option ${i.ctaLabel === c ? 'selected' : ''}>${e(c)}</option>`).join('')}</select></div>
-        <fieldset style="border:none;padding:0;margin:0;"><legend class="form-label">Shows on</legend><div style="display:flex;gap:16px;">
-          <label style="display:flex;gap:8px;align-items:center;min-height:44px;"><input type="checkbox" id="adpl-home-${e(i.id)}" ${places.includes('home') ? 'checked' : ''}>Home page</label>
-          <label style="display:flex;gap:8px;align-items:center;min-height:44px;"><input type="checkbox" id="adpl-market-${e(i.id)}" ${places.includes('market') ? 'checked' : ''}>Market</label></div></fieldset>
-        <button class="btn-sm btn-sm-primary" onclick="saveAdDetails(${j(i.id)})">Save</button>
-      </div>` : ''}
+      ${m ? `<div style="font-size:13px;color:var(--slate);margin-top:10px;">Button: <strong>${e(i.ctaLabel || (i.displayLink ? 'Learn more' : i.providerId ? 'See this pro' : 'none'))}</strong> · Shows on: <strong>${places.map(p => p === 'home' ? 'Home page' : 'Market').join(', ')}</strong></div>` : ''}
       ${reports}
     </div>`;
   };
 
-  window.saveAdDetails = async function (id) {
-    const placements = ['home', 'market'].filter(p => { const c = document.getElementById(`adpl-${p}-${id}`); return c && c.checked; });
-    const sel = document.getElementById(`adcta-${id}`);
-    try { await apiFetch('PATCH', `/admin/advertising-inquiries/${encodeURIComponent(id)}/details`, { ctaLabel: sel ? sel.value : null, placements }); showToast('Saved'); await loadAdminData(); selectAdminSection('advertising'); }
-    catch (x) { showToast(x.message || 'Could not save'); }
+  // v213: "Edit the ad": the words, the link, the button and the pages, with
+  // a preview of exactly what visitors will see. Works on a live ad too, so
+  // a mistake can be put right without taking the ad down.
+  const WEAK = /^\s*(an?\s+)?(advert|adverts|advertisement|advertisements|advertising|ad|ads|sponsored|sponsor|promo|promotion|commercial|banner|test|test ad|testing|headline|title|new ad|my ad)\s*[.!]*\s*$/i; // the same list as src/ads.js
+  window.adWeakHeadline = (h) => WEAK.test(String(h || ''));
+  const WEAK_MSG = 'Write what the business offers, for example "Same-day building supplies". Trothen already marks every ad "Sponsored".';
+
+  function previewAd(i, f) {
+    const h = (f.headline || '').trim();
+    return { id: i.id, companyName: i.companyName, targetCity: i.targetCity || null, providerId: i.providerId || null,
+      displayHeadline: h && !WEAK.test(h) ? h : i.companyName, displaySubtext: (f.sub || '').trim(), displayLink: (f.link || '').trim() || null,
+      ctaLabel: f.cta || null, media: i.media && i.media.file ? { kind: i.media.kind, url: fileUrl(i.media.file), posterUrl: i.media.posterFile ? fileUrl(i.media.posterFile) : null, durationSec: i.media.durationSec, alt: i.media.alt } : null };
+  }
+  function featuredPreviewHTML(ad) {
+    const label = ad.ctaLabel || (ad.displayLink ? 'Learn more' : ad.providerId ? 'See this pro' : '');
+    const by = [ad.displayHeadline === ad.companyName ? '' : ad.companyName, ad.targetCity].filter(Boolean).join(' · ');
+    return `<div class="featured-slide featured-slide-ad active" style="position:relative;display:flex;opacity:1;transform:none;pointer-events:none;flex-wrap:wrap;">
+      <div class="featured-slide-avatar fs-ad-logo" aria-hidden="true">${e(initial(ad.companyName))}</div>
+      <div class="featured-slide-body"><div class="fs-ad-by"><span class="ad-tag">Sponsored</span>${by ? `<span>${e(by)}</span>` : ''}</div>
+        <div class="featured-slide-name">${e(ad.displayHeadline)}</div>${ad.displaySubtext ? `<div class="featured-slide-sub">${e(ad.displaySubtext)}</div>` : ''}</div>
+      ${label && (ad.displayLink || ad.providerId) ? `<button type="button" class="ad-cta" tabindex="-1">${e(label)}</button>` : ''}</div>`;
+  }
+  // Keeps a preview box in step with a form's boxes as the admin types.
+  window.adWireLivePreview = function (ids, i, boxId) {
+    const box = document.getElementById(boxId); if (!box || !i) return;
+    const val = (id) => { const el = id && document.getElementById(id); return el ? el.value : undefined; };
+    const warnEl = document.getElementById(boxId + '-warn');
+    const paint = () => {
+      const f = { headline: val(ids.headline), sub: val(ids.sub), link: val(ids.link), cta: val(ids.cta) };
+      if (f.cta === undefined) f.cta = i.ctaLabel || '';
+      const ad = previewAd(i, f);
+      box.innerHTML = ad.media ? adCardPreviewHTML(ad) : featuredPreviewHTML(ad);
+      box.querySelectorAll('video').forEach(v => { v.removeAttribute('src'); v.preload = 'none'; });
+      if (warnEl) { const weak = WEAK.test(f.headline || ''); warnEl.textContent = weak ? WEAK_MSG : ''; warnEl.style.display = weak ? '' : 'none'; }
+      const link = (f.link || '').trim();
+      const nb = document.getElementById(boxId + '-nobutton');
+      if (nb) nb.style.display = !link && !i.providerId ? '' : 'none';
+    };
+    for (const k of Object.keys(ids)) { const el = ids[k] && document.getElementById(ids[k]); if (el) { el.addEventListener('input', paint); el.addEventListener('change', paint); } }
+    paint();
+  };
+  window.adPreviewBlock = (boxId) => `<div style="margin:4px 0 16px;"><div class="form-label" style="margin-bottom:8px;">How visitors will see it</div><div id="${boxId}" style="background:var(--offwhite);border:1px solid var(--border);border-radius:12px;padding:14px;"></div>
+    <div id="${boxId}-warn" role="alert" style="display:none;margin-top:8px;font-size:13px;color:#8C3A23;font-weight:600;"></div>
+    <div id="${boxId}-nobutton" style="display:none;margin-top:8px;font-size:13px;color:#8C6423;">There is no button because there is no link. Add the business's website, Facebook page or WhatsApp link (https://wa.me/231...) so people can reach it.</div></div>`;
+
+  window.openAdEditForm = function (id) {
+    const i = ((typeof adminData !== 'undefined' && adminData.advertisingInquiries) || []).find(x => x.id === id); if (!i) return;
+    const hasMedia = !!(i.media && i.media.file);
+    const places = Array.isArray(i.placements) && i.placements.length ? i.placements : ['home'];
+    const h = i.displayHeadline && !WEAK.test(i.displayHeadline) ? i.displayHeadline : (i.displayHeadline || '');
+    v105Overlay('adedit-overlay', `
+      <div class="modal-header"><button class="modal-close" onclick="v105Close('adedit-overlay')" aria-label="Close">✕</button><h3>Edit the ad</h3><p>${e(i.companyName)}${i.isLive ? ' · live now: changes show straight away' : ''}</p></div>
+      <div class="modal-body" style="overflow:auto;flex:1 1 auto;min-height:0;">
+        ${adPreviewBlock('adedit-preview')}
+        <div class="form-group"><label class="form-label" for="adedit-headline">Headline</label><input class="form-input" id="adedit-headline" maxlength="100" value="${e(h)}" placeholder="What the business offers, e.g. Same-day building supplies"><div style="font-size:12.5px;color:var(--slate);margin-top:4px;">Say what the business offers, in a few words. The business name and "Sponsored" are shown already.</div></div>
+        <div class="form-group"><label class="form-label" for="adedit-sub">Line under the headline <small style="font-weight:400;color:var(--slate);">optional</small></label><textarea class="form-input" id="adedit-sub" rows="2" maxlength="200" placeholder="e.g. Tools, cement and plumbing parts, delivered the same day in Monrovia.">${e(i.displaySubtext || '')}</textarea></div>
+        <div class="form-group"><label class="form-label" for="adedit-link">Link <small style="font-weight:400;color:var(--slate);">recommended</small></label><input class="form-input" id="adedit-link" maxlength="300" placeholder="https://..." value="${e(i.displayLink || '')}"></div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;">
+          <div class="form-group"><label class="form-label" for="adedit-cta">Button says</label><select class="form-input form-select" id="adedit-cta" style="min-width:170px;"><option value="">${i.providerId ? 'See this pro' : 'Learn more'} (default)</option>${CTAS.map(c => `<option ${i.ctaLabel === c ? 'selected' : ''}>${e(c)}</option>`).join('')}</select></div>
+          ${hasMedia ? `<fieldset class="form-group" style="border:none;padding:0;margin:0;"><legend class="form-label">Shows on</legend><div style="display:flex;gap:16px;">
+            <label style="display:flex;gap:8px;align-items:center;min-height:44px;"><input type="checkbox" id="adedit-home" ${places.includes('home') ? 'checked' : ''}>Home page</label>
+            <label style="display:flex;gap:8px;align-items:center;min-height:44px;"><input type="checkbox" id="adedit-market" ${places.includes('market') ? 'checked' : ''}>Market</label></div></fieldset>` : ''}
+        </div>
+      </div>
+      <div class="modal-footer"><button class="confirm-btn" id="adedit-save" onclick="saveAdEdit(${j(id)})">Save changes</button></div>`, 600);
+    adWireLivePreview({ headline: 'adedit-headline', sub: 'adedit-sub', link: 'adedit-link', cta: 'adedit-cta' }, i, 'adedit-preview');
+  };
+  window.saveAdEdit = async function (id) {
+    const v = (x) => ((document.getElementById(x) || {}).value || '').trim();
+    const body = { displayHeadline: v('adedit-headline'), displaySubtext: v('adedit-sub'), displayLink: v('adedit-link'), ctaLabel: v('adedit-cta') || null };
+    if (body.displayHeadline.length < 2) { showToast('Enter a headline'); document.getElementById('adedit-headline').focus(); return; }
+    if (WEAK.test(body.displayHeadline)) { showToast(WEAK_MSG); document.getElementById('adedit-headline').focus(); return; }
+    if (body.displayLink && !/^https?:\/\//i.test(body.displayLink)) { showToast('The link must start with https://'); document.getElementById('adedit-link').focus(); return; }
+    const home = document.getElementById('adedit-home'), market = document.getElementById('adedit-market');
+    if (home || market) {
+      body.placements = [home && home.checked && 'home', market && market.checked && 'market'].filter(Boolean);
+      if (!body.placements.length) { showToast('Choose at least one page: the home page or the Market'); return; }
+    }
+    const btn = document.getElementById('adedit-save'); if (btn) btn.disabled = true;
+    try { await apiFetch('PATCH', `/admin/advertising-inquiries/${encodeURIComponent(id)}/details`, body); showToast('Saved'); v105Close('adedit-overlay'); await loadAdminData(); selectAdminSection('advertising'); }
+    catch (x) { showToast(x.message || 'Could not save'); if (btn) btn.disabled = false; }
   };
   window.removeAdMedia = async function (id) {
     const ok = await confirmDialog('Remove the picture or video from this ad? The ad keeps its words and goes back to the Featured slides.', { confirmLabel: 'Remove', danger: true });
@@ -458,9 +565,9 @@
         </div>
         <div class="form-group"><label class="form-label" for="newad-email">Email <small style="font-weight:400;color:var(--slate);">optional</small></label><input class="form-input" id="newad-email" type="email" maxlength="254"></div>
         <div class="form-group"><label class="form-label" for="newad-city">City it is for</label><input class="form-input" id="newad-city" maxlength="80" value="${e(isSuper ? '' : myCity)}" placeholder="${isSuper ? 'Leave empty for everyone' : ''}"><div style="font-size:12.5px;color:var(--slate);margin-top:4px;">${isSuper ? 'Leave empty to show it to everyone.' : 'You can add ads for the place you manage.'}</div></div>
-        <div class="form-group"><label class="form-label" for="newad-headline">Headline</label><input class="form-input" id="newad-headline" maxlength="100" placeholder="e.g. Same-day building supplies"></div>
+        <div class="form-group"><label class="form-label" for="newad-headline">Headline</label><input class="form-input" id="newad-headline" maxlength="100" placeholder="e.g. Same-day building supplies"><div style="font-size:12.5px;color:var(--slate);margin-top:4px;">Say what the business offers. The business name and "Sponsored" are shown already.</div></div>
         <div class="form-group"><label class="form-label" for="newad-sub">Line under the headline <small style="font-weight:400;color:var(--slate);">optional</small></label><textarea class="form-input" id="newad-sub" rows="2" maxlength="200"></textarea></div>
-        <div class="form-group"><label class="form-label" for="newad-link">Link <small style="font-weight:400;color:var(--slate);">optional</small></label><input class="form-input" id="newad-link" placeholder="https://..."></div>
+        <div class="form-group"><label class="form-label" for="newad-link">Link <small style="font-weight:400;color:var(--slate);">recommended</small></label><input class="form-input" id="newad-link" placeholder="https://..."><div style="font-size:12.5px;color:var(--slate);margin-top:4px;">Without a link the ad has no button. A website, Facebook page or WhatsApp link (https://wa.me/231...) all work.</div></div>
       </div>
       <div class="modal-footer"><button class="confirm-btn" onclick="submitNewAd()">Save and add a picture or video</button></div>`, 520);
   };
@@ -469,6 +576,8 @@
     const body = { companyName: v('newad-company').trim(), contactName: v('newad-contact').trim(), phone: v('newad-phone').trim(), email: v('newad-email').trim(), targetCity: v('newad-city').trim(), displayHeadline: v('newad-headline').trim(), displaySubtext: v('newad-sub').trim(), displayLink: v('newad-link').trim() };
     if (body.companyName.length < 2) return showToast('Enter the business name');
     if (body.displayHeadline.length < 2) return showToast('Enter a headline');
+    if (WEAK.test(body.displayHeadline)) return showToast(WEAK_MSG);
+    if (body.displayLink && !/^https?:\/\//i.test(body.displayLink)) return showToast('The link must start with https://');
     try {
       const d = await apiFetch('POST', '/admin/advertising-inquiries', body);
       v105Close('newad-overlay'); showToast('Ad saved');

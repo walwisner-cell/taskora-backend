@@ -5213,6 +5213,7 @@ async function submitSelfServeAd(price) {
   const displayLink = document.getElementById('selfserve-link').value.trim();
   const targetCity = document.getElementById('selfserve-target').value;
   if (!displayHeadline) return showToast('Enter a headline for your ad');
+  if (typeof adWeakHeadline === 'function' && adWeakHeadline(displayHeadline)) return showToast(tr('Write what you offer in the headline, for example "Same-day plumbing repairs". Trothen already marks every ad "Sponsored".'));
   if (!displaySubtext) return showToast('Enter a short description');
   if (!BACKEND_AVAILABLE) return showToast('Requires a live backend connection');
   try {
@@ -15773,7 +15774,12 @@ function v107Mission() {
     .featured-slide-body { min-width:180px; }
     .featured-slide-name { flex-wrap:wrap; overflow-wrap:anywhere; }
     .featured-slide-sub { overflow-wrap:anywhere; line-height:1.5; }
-    .ad-tag { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; padding:3px 8px; border-radius:999px; background:rgba(255,255,255,.16); color:#fff; margin-bottom:6px; }
+    .ad-tag { display:inline-block; font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; background:#F2C230; color:#0F2640; margin-bottom:6px; }
+    .featured-slide-ad .featured-slide-avatar.fs-ad-logo { background:#F2C230 !important; color:#0F2640; font-weight:700; font-size:26px; }
+    .fs-ad-by { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px; }
+    .fs-ad-by .ad-tag { margin-bottom:0; }
+    .fs-ad-by span:not(.ad-tag) { font-size:13.5px; color:rgba(255,255,255,.78); font-weight:600; }
+    .featured-slide-ad .featured-slide-sub { color:rgba(255,255,255,.86) !important; }
     .featured-slide .ad-cta { background:#fff; color:var(--navy); flex-shrink:0; min-height:40px; padding:9px 16px; font-weight:700; border:none; border-radius:8px; cursor:pointer; font:inherit; font-size:14px; }
     .featured-slide .ad-cta:focus-visible { outline:3px solid #F6C544; outline-offset:2px; }
     .featured-carousel-dots { display:flex; justify-content:center; gap:4px; margin-top:10px; }
@@ -15847,15 +15853,20 @@ function renderFeaturedCarouselSlides() {
     if (item.type === 'ad') {
       const ad = item.data;
       if (ad) {
+        // v213: the business's initial where a logo would go, "Sponsored" and
+        // who it is from, the headline, and the line under it only if there is one.
+        const label = ad.ctaLabel || (ad.displayLink ? 'Learn more' : 'See this pro');
         const cta = ad.displayLink
-          ? `<button type="button" class="ad-cta" data-ad-link="${escapeHtml(ad.displayLink)}" onclick="adCount(${jsArg(ad.id)},'click');openAdLink(this)">${escapeHtml(tr('Learn more'))}</button>`
-          : ad.providerId ? `<button type="button" class="ad-cta" onclick="adCount(${jsArg(ad.id)},'click');openProQuickView(${jsArg(ad.providerId)})">${escapeHtml(tr('See this pro'))}</button>` : '';
+          ? `<button type="button" class="ad-cta" data-ad-link="${escapeHtml(ad.displayLink)}" onclick="adCount(${jsArg(ad.id)},'click');openAdLink(this)">${escapeHtml(tr(label))}</button>`
+          : ad.providerId ? `<button type="button" class="ad-cta" onclick="adCount(${jsArg(ad.id)},'click');openProQuickView(${jsArg(ad.providerId)})">${escapeHtml(tr(label))}</button>` : '';
+        const letter = (String(ad.companyName || '').trim().match(/[\p{L}\p{N}]/u) || ['·'])[0].toUpperCase();
+        const by = [ad.displayHeadline === ad.companyName ? '' : ad.companyName, ad.targetCity].filter(Boolean).join(' · ');
         return `<div class="featured-slide featured-slide-ad ${active ? 'active' : ''}" ${frame}>
-          <div class="featured-slide-avatar" style="background:rgba(255,255,255,.15);" aria-hidden="true">✦</div>
+          <div class="featured-slide-avatar fs-ad-logo" aria-hidden="true">${escapeHtml(letter)}</div>
           <div class="featured-slide-body">
-            <span class="ad-tag">${escapeHtml(tr('Sponsored'))}</span>
+            <div class="fs-ad-by"><span class="ad-tag">${escapeHtml(tr('Sponsored'))}</span>${by ? `<span>${escapeHtml(by)}</span>` : ''}</div>
             <div class="featured-slide-name">${escapeHtml(ad.displayHeadline)}</div>
-            <div class="featured-slide-sub">${escapeHtml(ad.displaySubtext)}</div>
+            ${ad.displaySubtext ? `<div class="featured-slide-sub">${escapeHtml(ad.displaySubtext)}</div>` : ''}
           </div>
           ${cta}
         </div>`;
@@ -15955,7 +15966,9 @@ function advertisingInquiriesTableHTML(list) {
       <td>${state}</td>
       <td><div style="display:flex;gap:8px;flex-wrap:wrap;">${actions}</div></td>
     </tr>${open ? `<tr class="ad-row-detail"><td colspan="4">
-      <div><strong>What the ad says:</strong> ${i.displayHeadline ? escapeHtml(i.displayHeadline) : '<em>not written yet</em>'}${i.displaySubtext ? ' · ' + escapeHtml(i.displaySubtext) : ''}${i.displayLink ? ' · <span style="overflow-wrap:anywhere;">' + escapeHtml(i.displayLink) + '</span>' : ''}</div>
+      <div><strong>What the ad says:</strong> ${i.displayHeadline ? escapeHtml(i.displayHeadline) : '<em>not written yet</em>'}${i.displaySubtext ? ' · ' + escapeHtml(i.displaySubtext) : ''}${i.displayLink ? ' · <span style="overflow-wrap:anywhere;">' + escapeHtml(i.displayLink) + '</span>' : ' · <span style="color:#8C6423;">no link, so no button</span>'}
+        ${typeof openAdEditForm === 'function' ? `<button class="btn-sm btn-sm-outline" style="margin-left:8px;" onclick="openAdEditForm(${jsArg(i.id)})">Edit the ad</button>` : ''}</div>
+      ${i.displayHeadline && typeof adWeakHeadline === 'function' && adWeakHeadline(i.displayHeadline) ? `<div style="color:#8C3A23;font-weight:600;">The headline "${escapeHtml(i.displayHeadline)}" says nothing about the business, so visitors see the business name instead. Use Edit the ad to write what it offers.</div>` : ''}
       <div><strong>Contact:</strong> ${[i.contactName, i.email, i.phone].filter(Boolean).map(escapeHtml).join(' · ') || '—'}</div>
       <div style="overflow-wrap:anywhere;"><strong>Their message:</strong> ${escapeHtml(i.message || '—')}</div>
       <div><strong>Price:</strong> ${i.price != null ? escapeHtml(i.price) + ' ' + escapeHtml(i.currencyCode || '') : 'not set'}${i.runDays ? ' · runs ' + escapeHtml(i.runDays) + ' days' : ''}${i.liveUntil ? ' · until ' + escapeHtml(String(i.liveUntil).slice(0, 10)) : ''}${i.approvedAt ? ' · approved ' + escapeHtml(String(i.approvedAt).slice(0, 10)) : ''}</div>
@@ -15975,6 +15988,7 @@ function openGoLiveForm(id) {
     <div class="modal-header"><button class="modal-close" onclick="v105Close('golive-modal-overlay')" aria-label="Close">✕</button><h3>Approve this ad</h3><p>${i.targetCity ? `Shown first to visitors in ${escapeHtml(i.targetCity)}.` : 'Shown to every visitor.'} Marked "Sponsored".</p></div>
     <div class="modal-body" style="overflow:auto;flex:1 1 auto;min-height:0;">
       ${fromPro ? '<div class="ver-note" style="margin-bottom:12px;">This pro wrote the words below. Check them, fix a typo if needed, and approve. Their price was fixed when they submitted.</div>' : ''}
+      ${typeof adPreviewBlock === 'function' ? adPreviewBlock('golive-preview') : ''}
       <div class="form-group"><label class="form-label" for="golive-headline">Headline</label><input class="form-input" id="golive-headline" maxlength="100" value="${escapeHtml(i.displayHeadline || i.companyName || '')}"/></div>
       <div class="form-group"><label class="form-label" for="golive-subtext">Line under the headline</label><textarea class="form-input" id="golive-subtext" rows="2" maxlength="200" placeholder="e.g. Your local hardware store, open 7 days">${escapeHtml(i.displaySubtext || '')}</textarea></div>
       <div class="form-group"><label class="form-label" for="golive-link">Link <small style="font-weight:400;color:var(--slate);">optional</small></label><input class="form-input" id="golive-link" placeholder="https://..." value="${escapeHtml(i.displayLink || '')}"/></div>
@@ -15984,7 +15998,8 @@ function openGoLiveForm(id) {
       </div>
       <div class="form-group"><label class="form-label" for="golive-days">Runs for (days)</label><input class="form-input" type="number" min="1" max="365" step="1" id="golive-days" value="${escapeHtml(i.runDays || adminData.adDefaultRunDays || 30)}"/><div style="font-size:12.5px;color:var(--muted);margin-top:4px;">It comes down by itself after this many days.</div></div>
     </div>
-    <div class="modal-footer"><button class="confirm-btn" onclick="submitGoLive(${jsArg(id)})">Approve and go live</button></div>`, 520);
+    <div class="modal-footer"><button class="confirm-btn" onclick="submitGoLive(${jsArg(id)})">Approve and go live</button></div>`, 600);
+  if (typeof adWireLivePreview === 'function') adWireLivePreview({ headline: 'golive-headline', sub: 'golive-subtext', link: 'golive-link' }, i, 'golive-preview');
 }
 async function submitGoLive(id) {
   const price = parseFloat(document.getElementById('golive-price').value);
@@ -15992,6 +16007,7 @@ async function submitGoLive(id) {
   const displayHeadline = document.getElementById('golive-headline').value.trim();
   if (isNaN(price) || price < 0) return showToast('Enter a price (0 is allowed)');
   if (!displayHeadline) return showToast('The ad needs a headline');
+  if (typeof adWeakHeadline === 'function' && adWeakHeadline(displayHeadline)) return showToast('Write what the business offers in the headline, for example "Same-day building supplies". Trothen already marks every ad "Sponsored".');
   if (!(runDays >= 1 && runDays <= 365)) return showToast('Enter how many days it runs, 1 to 365');
   try {
     await apiFetch('PATCH', `/admin/advertising-inquiries/${encodeURIComponent(id)}/live`, { isLive: true, price, runDays, currencyCode: (document.getElementById('golive-currency').value.trim() || 'USD').toUpperCase(), displayHeadline, displaySubtext: document.getElementById('golive-subtext').value.trim(), displayLink: document.getElementById('golive-link').value.trim() });

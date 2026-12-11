@@ -251,6 +251,7 @@ router.post('/advertising-inquiry/self-serve', requireAuth, requireRole('provide
     ['displaySubtext', isNonEmptyString(displaySubtext, { min: 5, max: 200 }), 'Enter a short description (at least 5 characters)'],
   ]);
   if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  if (require('../ads').weakHeadline(displayHeadline)) return res.status(400).json({ error: require('../ads').WEAK_HEADLINE_MESSAGE });
 
   const provider = await db.find('users', u => u.id === req.user.sub);
   // Consistent with every other real-money action already gated by a

@@ -243,7 +243,13 @@ module.exports = [
       await d.say('Videos start with the sound off. On mobile data they wait for the person to press play, so nobody spends their airtime on an ad.', 4000);
       await d.chapter('Where it shows, then approve');
       await d.tap('tr:has-text("Fresh bread every morning") .ad-toggle', 'Open Details.');
-      await d.show('.admedia-box', 'Here: the video, what the button says, and where the ad shows: the home page, the Market, or both. Then Save.', 4200);
+      await d.show('.admedia-box', 'Here is the video, how often it was played, and where the ad shows.', 3400);
+      await d.tap('.ad-row-detail button:has-text("Edit the ad")', 'Click Edit the ad. It works on a live ad too, so a mistake can be fixed without taking it down.');
+      await d.show('#adedit-preview', 'The preview shows the ad exactly as visitors see it: the business, Sponsored, the video, the words and the button.', 4200);
+      await d.say('Write a headline that says what the business offers. Words like Advertisement or Test are refused: Trothen already marks every ad Sponsored.', 4400);
+      await d.type('#adedit-link', 'https://wa.me/231777123456', 'Add a link: a website, a Facebook page, or WhatsApp. Without a link there is no button.');
+      await d.show('#adedit-cta', 'Choose what the button says. Call now suits a WhatsApp link.', 3000);
+      await d.tap('#adedit-save', 'Click Save changes.');
       await d.show('tr:has-text("Fresh bread every morning") button[onclick*="openGoLiveForm"]', 'Approve opens a window: the price, how many days it runs, the headline and the link. It goes live at once, marked Sponsored.', 4400);
       await d.show('button[onclick*="declineAd"] >> nth=0', 'Or turn it down, with a reason. If a pro placed it, they see the reason and can change it.', 3400);
       await d.chapter('Reports and taking an ad down');

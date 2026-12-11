@@ -1123,7 +1123,7 @@
   },
   "audience": "all",
   "file": "help-admin-advertising",
-  "seconds": 225,
+  "seconds": 263,
   "transcript": [
    "Where ads come from",
    "Ads on Trothen are marked Sponsored. Businesses ask through the Advertise here form, and pros can place an ad for their own work. Every request arrives here.",
@@ -1153,7 +1153,13 @@
    "Videos start with the sound off. On mobile data they wait for the person to press play, so nobody spends their airtime on an ad.",
    "Where it shows, then approve",
    "Open Details.",
-   "Here: the video, what the button says, and where the ad shows: the home page, the Market, or both. Then Save.",
+   "Here is the video, how often it was played, and where the ad shows.",
+   "Click Edit the ad. It works on a live ad too, so a mistake can be fixed without taking it down.",
+   "The preview shows the ad exactly as visitors see it: the business, Sponsored, the video, the words and the button.",
+   "Write a headline that says what the business offers. Words like Advertisement or Test are refused: Trothen already marks every ad Sponsored.",
+   "Add a link: a website, a Facebook page, or WhatsApp. Without a link there is no button.",
+   "Choose what the button says. Call now suits a WhatsApp link.",
+   "Click Save changes.",
    "Approve opens a window: the price, how many days it runs, the headline and the link. It goes live at once, marked Sponsored.",
    "Or turn it down, with a reason. If a pro placed it, they see the reason and can change it.",
    "Reports and taking an ad down",
@@ -1176,7 +1182,7 @@
    },
    {
     "title": "Adding a picture or a video",
-    "at": 87
+    "at": 86
    },
    {
     "title": "Where it shows, then approve",
@@ -1184,7 +1190,7 @@
    },
    {
     "title": "Reports and taking an ad down",
-    "at": 197
+    "at": 235
    }
   ]
  },

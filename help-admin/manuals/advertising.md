@@ -48,11 +48,28 @@ Press `Approve`. A window opens, **Approve and Go Live**:
 
 - **Price** and **Currency**: what the advertiser pays (for a business request);
 - **Headline** shown on the homepage, and the **line under the headline**;
-- **Link** (optional).
+- **Link** (recommended: without a link the ad has no button).
+
+A preview at the top shows exactly how visitors will see the ad, and changes as you type.
 
 It starts showing at once: to visitors in the chosen **city** first, or to **every visitor**. It is marked "Sponsored".
 
 > **Note:** While payments are in test mode, no real money is taken for an ad.
+
+## Writing an ad that looks professional
+
+Every ad shows the business's **initial** and **name**, the word **Sponsored**, then the picture or video, then the words and the button. So:
+
+- **Headline:** say what the business offers, in a few words: "Same-day building supplies", "Fresh bread from 6 a.m.". Words like "Advertisement", "Ad", "Sponsored" or "Test" are refused, because Trothen already marks every ad.
+- **Line under the headline:** one short sentence with a real detail: what, where, when. Leave it empty rather than fill it with nothing; an empty line simply doesn't show.
+- **Link:** the business's website, Facebook page, or WhatsApp (`https://wa.me/231…`). No link means no button.
+- **Button:** pick the one that matches the link: `Call now` for WhatsApp or a phone page, `Visit store` or `Shop now` for a shop, `Book now` for a service.
+
+## Edit the ad (even while it is live)
+
+Open the ad's `Details` and press `Edit the ad`. You can change the headline, the line under it, the link, the button and the pages it shows on. A preview shows the ad as visitors see it. `Save changes` updates a live ad straight away: there is no need to take it down and approve it again.
+
+A custom admin needs the **Put ads live or take them down** permission to change the words of a live ad.
 
 ## + New ad (a business that called)
 
@@ -82,11 +99,11 @@ Trothen checks the file **before** it uploads (size, length, picture size) and s
 
 **Captions:** most people watch with the sound off. If the advertiser has captions (.vtt), add them. Otherwise ask them to put any important words on screen in the video.
 
-Then, in the same `Details`:
+Then press `Edit the ad` to choose:
 
 - **Button says:** Learn more, Visit store, Call now, Book now, Shop now or See this pro.
 - **Shows on:** Home page, Market, or both.
-- Press `Save`.
+- Press `Save changes`.
 
 `Remove` takes the picture or video off. The ad keeps its words and goes back to the Featured slides.
 
@@ -101,7 +118,7 @@ Then, in the same `Details`:
 
 ## Reports from visitors
 
-Every ad has **"Report this ad"**. A report keeps the reason (misleading, offensive, looks like a scam, something else) and the person's note, not who they are.
+Every ad has an **ⓘ** button at its top right. It opens **About this ad**, which says why the person sees it and has **"Report this ad"**. A report keeps the reason (misleading, offensive, looks like a scam, something else) and the person's note, not who they are.
 
 - Reports show in the ad's `Details` ("Reported 2 times") and in **System Check** ("Ad pictures and videos are in place" turns yellow).
 - Read them, then keep the ad, change it, or take it down.
@@ -127,6 +144,7 @@ For a request from a business:
 ## Mistakes to avoid
 
 - Approving an ad without reading every word and checking the link.
+- A headline that says nothing about the business, or an ad with no link (so no button).
 - A turn-down reason the pro can't act on.
 - Leaving a business request without a reply.
 - Uploading a video you haven't watched to the end, or a picture without describing it properly.

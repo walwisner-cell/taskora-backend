@@ -3733,6 +3733,7 @@ router.patch('/advertising-inquiries/:id/live', async (req, res) => {
   if (isLive && runDays !== undefined && (!Number.isInteger(runDays) || runDays < 1 || runDays > 365)) return res.status(400).json({ error: 'An ad can run for 1 to 365 days' });
   if (displayHeadline !== undefined && String(displayHeadline || '').trim().length > 100) return res.status(400).json({ error: 'The headline must be under 100 characters' });
   if (displaySubtext !== undefined && String(displaySubtext || '').trim().length > 200) return res.status(400).json({ error: 'The line under the headline must be under 200 characters' });
+  if (isLive && displayHeadline !== undefined && require('../ads').weakHeadline(displayHeadline)) return res.status(400).json({ error: require('../ads').WEAK_HEADLINE_MESSAGE });
   const target = await db.find('advertisingInquiries', i => i.id === req.params.id);
   if (!target) return res.status(404).json({ error: 'Inquiry not found' });
   const m = await me(req);
@@ -3805,6 +3806,7 @@ router.post('/advertising-inquiries', async (req, res) => {
     ['displayHeadline', isNonEmptyString(b.displayHeadline, { min: 2, max: 100 }), 'Enter a headline (2 to 100 characters)'],
   ]);
   if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  if (require('../ads').weakHeadline(b.displayHeadline)) return res.status(400).json({ error: require('../ads').WEAK_HEADLINE_MESSAGE });
   if (b.displaySubtext && String(b.displaySubtext).trim().length > 200) return res.status(400).json({ error: 'The line under the headline must be under 200 characters' });
   const link = String(b.displayLink || '').trim();
   if (link && (!/^https?:\/\/[^\s<>"']+$/i.test(link) || link.length > 300)) return res.status(400).json({ error: 'The link must be a web address starting with http:// or https://' });
@@ -3911,7 +3913,9 @@ router.delete('/advertising-inquiries/:id/media', async (req, res) => {
 });
 
 // PATCH /api/admin/advertising-inquiries/:id/details — the button's words
-// and the pages a picture or video ad shows on.
+// and the pages a picture or video ad shows on. v213: also the ad's own
+// words (headline, line under it, link), so a live ad can be corrected
+// without taking it down. An empty line or link clears it.
 router.patch('/advertising-inquiries/:id/details', async (req, res) => {
   const target = await db.find('advertisingInquiries', i => i.id === req.params.id);
   if (!target) return res.status(404).json({ error: 'Ad not found' });
@@ -3923,6 +3927,30 @@ router.patch('/advertising-inquiries/:id/details', async (req, res) => {
   if (b.ctaLabel !== undefined) {
     if (b.ctaLabel && !AM.CTA_LABELS.includes(b.ctaLabel)) return res.status(400).json({ error: `The button must say one of: ${AM.CTA_LABELS.join(', ')}` });
     patch.ctaLabel = b.ctaLabel || null;
+  }
+  // Changing what a live ad says is part of approving it: a custom admin
+  // who may add ads but not put them live cannot change a live ad's words.
+  const wordsChange = ['displayHeadline', 'displaySubtext', 'displayLink'].some(k => b[k] !== undefined);
+  if (wordsChange && target.isLive) {
+    const P = require('../admin-permissions');
+    const m = await me(req);
+    if (P.isCustom(m) && !P.adminCan(m, 'advertising', 'live')) return res.status(403).json({ error: 'Changing the words of a live ad needs the "Put ads live or take them down" permission.' });
+  }
+  if (b.displayHeadline !== undefined) {
+    const h = String(b.displayHeadline || '').trim();
+    if (h.length < 2 || h.length > 100) return res.status(400).json({ error: 'Enter a headline (2 to 100 characters)' });
+    if (require('../ads').weakHeadline(h)) return res.status(400).json({ error: require('../ads').WEAK_HEADLINE_MESSAGE });
+    patch.displayHeadline = h;
+  }
+  if (b.displaySubtext !== undefined) {
+    const t = String(b.displaySubtext || '').trim();
+    if (t.length > 200) return res.status(400).json({ error: 'The line under the headline must be under 200 characters' });
+    patch.displaySubtext = t || null;
+  }
+  if (b.displayLink !== undefined) {
+    const l = String(b.displayLink || '').trim();
+    if (l && (!/^https?:\/\/[^\s<>"']+$/i.test(l) || l.length > 300)) return res.status(400).json({ error: 'The link must be a web address starting with http:// or https://' });
+    patch.displayLink = l || null;
   }
   if (b.placements !== undefined) {
     const p = AM.cleanPlacements(b.placements);

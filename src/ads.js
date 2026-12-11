@@ -48,12 +48,23 @@ async function citiesInCountry(country) {
   ]);
 }
 
+// v213: a headline that says nothing about the business ("Advertisement",
+// "Ad", "Sponsored", "Test") is refused when an ad is written or approved.
+// Trothen marks every ad "Sponsored" itself, so those words add nothing.
+const WEAK_HEADLINE = /^\s*(an?\s+)?(advert|adverts|advertisement|advertisements|advertising|ad|ads|sponsored|sponsor|promo|promotion|commercial|banner|test|test ad|testing|headline|title|new ad|my ad)\s*[.!]*\s*$/i;
+const weakHeadline = (h) => WEAK_HEADLINE.test(String(h || ''));
+const WEAK_HEADLINE_MESSAGE = 'Write what the business offers in the headline, for example "Same-day building supplies". Trothen already marks every ad "Sponsored", so words like "Advertisement" are not needed.';
+
 function publicAd(ad) {
+  const h = String(ad.displayHeadline || '').trim();
   return {
     id: ad.id,
     companyName: ad.companyName,
-    displayHeadline: ad.displayHeadline || ad.companyName,
-    displaySubtext: ad.displaySubtext || `Reach customers browsing Trothen${ad.targetCity ? ` in ${ad.targetCity}` : ''} right now`,
+    // An ad saved before v213 with a weak headline shows the business name instead.
+    displayHeadline: h && !weakHeadline(h) ? h : ad.companyName,
+    // v213: nothing is filled in. Before, an empty line showed a sales line
+    // meant for advertisers ("Reach customers browsing Trothen right now").
+    displaySubtext: String(ad.displaySubtext || '').trim(),
     displayLink: ad.displayLink || null,
     targetCity: ad.targetCity || null,
     providerId: ad.providerId || null, // so a pro's ad can open their Trothen profile
@@ -92,4 +103,4 @@ async function adsForVisitor({ city, country, placement } = {}) {
   return chosen.slice(0, MAX_ADS_SHOWN).map(publicAd);
 }
 
-module.exports = { DEFAULT_RUN_DAYS, MAX_ADS_SHOWN, isRunning, endExpiredAds, adsForVisitor, publicAd, citiesInCountry, hasMedia, placementsOf };
+module.exports = { weakHeadline, WEAK_HEADLINE_MESSAGE, DEFAULT_RUN_DAYS, MAX_ADS_SHOWN, isRunning, endExpiredAds, adsForVisitor, publicAd, citiesInCountry, hasMedia, placementsOf };
