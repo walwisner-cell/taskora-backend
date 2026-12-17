@@ -46,18 +46,37 @@ function addressWords(a, fallback) {
   return (out.join(', ') || String(fallback || '')).slice(0, 160);
 }
 
+// v215: System Check showed this lookup taking up to 6.7 seconds (it waits
+// its turn, one question a second, then up to 5 seconds for an answer).
+//  - Pins within about 11 m share one answer (4 decimal places, not 5): a
+//    phone's live position moves a few metres at a time, and the street
+//    address is the same.
+//  - Two screens asking about the same spot at once share one question.
+//  - When the service fails or is slow, Trothen stops asking it for 2 minutes
+//    and answers "not available" at once, instead of making every screen wait.
+//  - It gives up after 3.5 seconds instead of 5.
+const inFlight = new Map();
+let pausedUntil = 0;
 async function lookUp(lat, lng) {
-  const key = lat.toFixed(5) + ',' + lng.toFixed(5);
+  const key = lat.toFixed(4) + ',' + lng.toFixed(4);
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
+  if (inFlight.has(key)) return inFlight.get(key);
+  const p = lookUpNow(lat, lng, key).finally(() => inFlight.delete(key));
+  inFlight.set(key, p);
+  return p;
+}
+async function lookUpNow(lat, lng, key) {
   // v166: Google's address of the pin first, when Google Maps Platform is set up.
   try { const g = require('./google-maps'); if (g.on()) { const gw = await g.reverseGeocode(lat, lng); if (gw) { if (cache.size > 5000) cache.clear(); cache.set(key, gw); return gw; } } } catch (e) { /* the free lookup below */ }
+  if (Date.now() < pausedUntil) return null;
   const run = async () => {
+    if (Date.now() < pausedUntil) throw new Error('paused');
     const wait = 1100 - (Date.now() - lastCallAt);
     if (wait > 0) await new Promise(r => setTimeout(r, wait));
     lastCallAt = Date.now();
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const timer = setTimeout(() => ctrl.abort(), 3500);
     try {
       const r = await fetch(`${URL_BASE()}${URL_BASE().includes('?') ? '&' : '?'}format=jsonv2&addressdetails=1&zoom=18&lat=${lat}&lon=${lng}`, { signal: ctrl.signal, headers: { 'User-Agent': 'Trothen/1.0 (trothenpro.com; receipts)', 'Accept-Language': 'en' } });
       if (!r.ok) throw new Error('address lookup answered ' + r.status);
@@ -73,7 +92,8 @@ async function lookUp(lat, lng) {
     cache.set(key, words);
     return words;
   } catch (e) {
-    return null; // not cached: try again next time
+    if (!(e && e.message === 'paused')) pausedUntil = Date.now() + 2 * 60 * 1000;
+    return null; // not cached: try again after the pause
   }
 }
 
@@ -136,4 +156,4 @@ function countryCode(name) {
   return CODES.get(String(name || '').trim().toLowerCase()) || '';
 }
 
-module.exports = { describe, fillRecord, addressWords, metres, okPin, countryCode };
+module.exports = { _resetForTests: () => { cache.clear(); inFlight.clear(); pausedUntil = 0; }, describe, fillRecord, addressWords, metres, okPin, countryCode };
