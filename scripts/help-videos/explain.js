@@ -145,7 +145,9 @@ let LOGO = null;
 function logoData(tmp) {
   if (LOGO) return LOGO;
   const out = path.join(tmp, 'logo.png'); fs.mkdirSync(tmp, { recursive: true });
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(ROOT, 'public/icon-512.png'), '-vf', 'crop=244:244:134:132', out]);
+  // v214: public/icon-512.png now fills its square; the padded icon this crop
+  // was measured on is kept as icon-maskable-512.png, so the result is the same.
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', path.join(ROOT, 'public/icon-maskable-512.png'), '-vf', 'crop=244:244:134:132', out]);
   LOGO = 'data:image/png;base64,' + fs.readFileSync(out).toString('base64');
   return LOGO;
 }

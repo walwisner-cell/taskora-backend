@@ -42,12 +42,16 @@
     .spn-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
     .spn-head h2 { margin:0; font-family:var(--font-display); font-weight:700; font-size:22px; line-height:1.2; color:var(--navy); }
     .spn-pager { display:flex; align-items:center; gap:6px; }
-    .spn-count { font-size:13.5px; color:var(--slate); margin-right:4px; font-variant-numeric:tabular-nums; }
+    .spn-count { font-size:13.5px; color:var(--slate); margin-right:4px; font-variant-numeric:tabular-nums; white-space:nowrap; }
     .spn-arrow { width:40px; height:40px; border-radius:50%; border:1px solid var(--border); background:var(--card); color:var(--navy); display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; }
     .spn-arrow:hover { border-color:var(--navy); }
     .spn-card { background:var(--card); border:1px solid var(--border); border-radius:16px; overflow:hidden; box-shadow:0 1px 2px rgba(15,38,64,.05), 0 10px 28px -12px rgba(15,38,64,.18); }
     .spn-top { display:flex; align-items:center; gap:12px; padding:12px 10px 12px 16px; }
     .spn-logo { width:40px; height:40px; border-radius:50%; flex-shrink:0; background:#0F2640; color:#F2C230; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-weight:700; font-size:19px; line-height:1; }
+    .spn-logo.is-img { border-radius:10px; background:#fff; border:1px solid var(--border); overflow:hidden; }
+    .spn-logo.is-img img { width:100%; height:100%; object-fit:contain; display:block; }
+    .spn-logo.is-trothen { border:none; background:#0F2640; }
+    .spn-logo.is-trothen img { object-fit:cover; }
     .spn-id { flex:1; min-width:0; line-height:1.3; }
     .spn-name { display:block; font-weight:700; font-size:15.5px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .spn-meta { display:block; font-size:13px; color:var(--slate); }
@@ -61,6 +65,7 @@
     .spn-play:hover { transform:translate(-50%,-50%) scale(1.06); }
     .spn-play:focus-visible, .spn-sound:focus-visible, .spn-arrow:focus-visible, .spn-info:focus-visible, .spn-cta:focus-visible, .spn-under button:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
     .spn-sound { position:absolute; right:12px; bottom:12px; width:44px; height:44px; border-radius:22px; border:none; background:rgba(0,0,0,.58); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+    .spn-media.is-on .spn-len { display:none; }
     .spn-len { position:absolute; left:12px; bottom:12px; background:rgba(0,0,0,.58); color:#fff; font-size:12.5px; font-weight:600; padding:4px 9px; border-radius:999px; pointer-events:none; font-variant-numeric:tabular-nums; }
     .spn-foot { display:flex; align-items:center; gap:18px; padding:16px 16px 18px; border-top:1px solid var(--border); }
     .spn-copy { flex:1; min-width:0; }
@@ -83,7 +88,7 @@
     html.dark .spn-card { background:#12263D; border-color:#24405E; box-shadow:none; }
     html.dark .spn-foot { border-top-color:#24405E; }
     html.dark .spn-arrow { background:transparent; border-color:#24405E; color:#E6EDF5; }
-    html.dark .spn-logo { background:#F2C230; color:#0F2640; }
+    html.dark .spn-logo:not(.is-img) { background:#F2C230; color:#0F2640; }
     html.dark .spn-under button { color:#8CC0F5; }
     .admedia-box { margin-top:12px; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--card); }
     .admedia-row { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-start; }
@@ -158,6 +163,17 @@
       : '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8h3l4-3v10l-4-3H3z" fill="#fff"/><path d="M13 7c1.5 1.6 1.5 4.4 0 6M15.5 5c2.6 2.8 2.6 7.2 0 10" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
   }
 
+  // v214: the logo at the top of an ad. The business's own logo if one was
+  // added; on Trothen's own ads, Trothen's logo (the original, unchanged);
+  // otherwise the business's first letter in Trothen's colours.
+  const TROTHEN_NAME = /^\s*trothen(\s+(pro|tech group|tech|inc\.?|llc))?\s*$/i;
+  function logoHTML(ad, cls) {
+    const base = cls || 'spn-logo';
+    if (ad.logoUrl) return `<span class="${base} is-img" aria-hidden="true"><img src="${e(ad.logoUrl)}" alt="" loading="lazy" decoding="async"></span>`;
+    if (TROTHEN_NAME.test(ad.companyName || '')) return `<span class="${base} is-img is-trothen" aria-hidden="true"><img src="/img/trothen-logo.png" alt="" decoding="async"></span>`;
+    return `<span class="${base}" aria-hidden="true">${e(initial(ad.companyName))}</span>`;
+  }
+  window.adLogoHTML = (ad, cls) => logoHTML(ad, cls);
   // The first letter of the business, in Trothen's colours, where a logo would go.
   function initial(name) { const m = String(name || '').trim().match(/[\p{L}\p{N}]/u); return m ? m[0].toUpperCase() : '·'; }
   const ICON_INFO = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="6.2" r="1.1" fill="currentColor"/></svg>';
@@ -178,7 +194,7 @@
     const foot = title || text || ctaBtn ? `<div class="spn-foot"><div class="spn-copy">${title}${text}</div>${ctaBtn}</div>` : '';
     return `<article class="spn-card" data-ad="${e(ad.id)}">
         <div class="spn-top">
-          <span class="spn-logo" aria-hidden="true">${e(initial(ad.companyName))}</span>
+          ${logoHTML(ad)}
           <div class="spn-id"><span class="spn-name">${e(ad.companyName)}</span><span class="spn-meta"><b>${e(t('Sponsored'))}</b>${ad.targetCity ? ' · ' + e(ad.targetCity) : ''}</span></div>
           <button type="button" class="spn-info" aria-label="${e(t('About this ad'))}" ${preview ? 'tabindex="-1"' : `onclick="spnWhy(${j(placement)})"`}>${ICON_INFO}</button>
         </div>
@@ -232,14 +248,18 @@
     const vid = slot.querySelector('video.spn-video');
     if (!vid) return;
     const play = slot.querySelector('.spn-play'), sound = slot.querySelector('.spn-sound');
-    vid.addEventListener('play', () => { if (play) play.style.display = 'none'; if (sound && !vid.controls) sound.style.display = ''; if (!PLAYED.has(ad.id)) { PLAYED.add(ad.id); count(ad.id, 'play'); } });
+    // v214: once the video has played, or the phone's own controls are showing,
+    // the length label is hidden: the phone shows its own timer in that corner.
+    const on = () => { const m = vid.closest('.spn-media'); if (m) m.classList.add('is-on'); };
+    vid.addEventListener('play', () => { on(); if (play) play.style.display = 'none'; if (sound && !vid.controls) sound.style.display = ''; if (!PLAYED.has(ad.id)) { PLAYED.add(ad.id); count(ad.id, 'play'); } });
     vid.addEventListener('pause', () => { if (play && !vid.controls) play.style.display = ''; });
-    vid.addEventListener('ended', () => { if (!DONE.has(ad.id)) { DONE.add(ad.id); count(ad.id, 'complete'); } if (play) play.style.display = ''; });
-    vid.addEventListener('click', () => { if (!vid.controls) { vid.dataset.user = '1'; vid.muted = false; vid.controls = true; if (sound) sound.style.display = 'none'; if (play) play.style.display = 'none'; if (vid.paused) vid.play().catch(() => {}); } });
+    vid.addEventListener('ended', () => { if (!DONE.has(ad.id)) { DONE.add(ad.id); count(ad.id, 'complete'); } if (play && !vid.controls) play.style.display = ''; });
+    vid.addEventListener('click', () => { if (!vid.controls) { on(); vid.dataset.user = '1'; vid.muted = false; vid.controls = true; if (sound) sound.style.display = 'none'; if (play) play.style.display = 'none'; if (vid.paused) vid.play().catch(() => {}); } });
   }
   window.spnPlay = function (btn) {
     const vid = btn.parentElement.querySelector('video'); if (!vid) return;
     vid.dataset.user = '1'; vid.controls = true; btn.style.display = 'none';
+    const m = btn.closest('.spn-media'); if (m) m.classList.add('is-on');
     const s = btn.parentElement.querySelector('.spn-sound'); if (s) s.style.display = 'none';
     vid.play().catch(() => { btn.style.display = ''; });
   };
@@ -351,13 +371,13 @@
     const h = (f.headline || '').trim();
     return { id: i.id, companyName: i.companyName, targetCity: i.targetCity || null, providerId: i.providerId || null,
       displayHeadline: h && !WEAK.test(h) ? h : i.companyName, displaySubtext: (f.sub || '').trim(), displayLink: (f.link || '').trim() || null,
-      ctaLabel: f.cta || null, media: i.media && i.media.file ? { kind: i.media.kind, url: fileUrl(i.media.file), posterUrl: i.media.posterFile ? fileUrl(i.media.posterFile) : null, durationSec: i.media.durationSec, alt: i.media.alt } : null };
+      ctaLabel: f.cta || null, logoUrl: i.logo && i.logo.file ? fileUrl(i.logo.file) : null, media: i.media && i.media.file ? { kind: i.media.kind, url: fileUrl(i.media.file), posterUrl: i.media.posterFile ? fileUrl(i.media.posterFile) : null, durationSec: i.media.durationSec, alt: i.media.alt } : null };
   }
   function featuredPreviewHTML(ad) {
     const label = ad.ctaLabel || (ad.displayLink ? 'Learn more' : ad.providerId ? 'See this pro' : '');
     const by = [ad.displayHeadline === ad.companyName ? '' : ad.companyName, ad.targetCity].filter(Boolean).join(' · ');
     return `<div class="featured-slide featured-slide-ad active" style="position:relative;display:flex;opacity:1;transform:none;pointer-events:none;flex-wrap:wrap;">
-      <div class="featured-slide-avatar fs-ad-logo" aria-hidden="true">${e(initial(ad.companyName))}</div>
+      ${logoHTML(ad, 'featured-slide-avatar fs-ad-logo')}
       <div class="featured-slide-body"><div class="fs-ad-by"><span class="ad-tag">Sponsored</span>${by ? `<span>${e(by)}</span>` : ''}</div>
         <div class="featured-slide-name">${e(ad.displayHeadline)}</div>${ad.displaySubtext ? `<div class="featured-slide-sub">${e(ad.displaySubtext)}</div>` : ''}</div>
       ${label && (ad.displayLink || ad.providerId) ? `<button type="button" class="ad-cta" tabindex="-1">${e(label)}</button>` : ''}</div>`;
@@ -394,6 +414,15 @@
       <div class="modal-header"><button class="modal-close" onclick="v105Close('adedit-overlay')" aria-label="Close">✕</button><h3>Edit the ad</h3><p>${e(i.companyName)}${i.isLive ? ' · live now: changes show straight away' : ''}</p></div>
       <div class="modal-body" style="overflow:auto;flex:1 1 auto;min-height:0;">
         ${adPreviewBlock('adedit-preview')}
+        <div class="form-group"><div class="form-label">Logo <small style="font-weight:400;color:var(--slate);">optional</small></div>
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
+            <span id="adedit-logo-now">${logoHTML(previewAd(i, {}))}</span>
+            <input type="file" id="adedit-logo-file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadAdLogo(${j(id)}, this)">
+            <button type="button" class="btn-sm btn-sm-outline" id="adedit-logo-btn" style="min-height:44px;" onclick="document.getElementById('adedit-logo-file').click()">${i.logo && i.logo.file ? 'Replace the logo' : 'Upload a logo'}</button>
+            ${i.logo && i.logo.file ? `<button type="button" class="btn-sm btn-sm-outline" style="min-height:44px;" onclick="removeAdLogo(${j(id)})">Remove the logo</button>` : ''}
+          </div>
+          <div style="font-size:12.5px;color:var(--slate);margin-top:6px;">The business's own square logo: PNG, JPEG or WebP, at least 96 × 96 pixels (400 × 400 looks best), up to 1 MB. Trothen's own ads show Trothen's logo without one. With no logo, the business's first letter is shown.</div>
+        </div>
         <div class="form-group"><label class="form-label" for="adedit-headline">Headline</label><input class="form-input" id="adedit-headline" maxlength="100" value="${e(h)}" placeholder="What the business offers, e.g. Same-day building supplies"><div style="font-size:12.5px;color:var(--slate);margin-top:4px;">Say what the business offers, in a few words. The business name and "Sponsored" are shown already.</div></div>
         <div class="form-group"><label class="form-label" for="adedit-sub">Line under the headline <small style="font-weight:400;color:var(--slate);">optional</small></label><textarea class="form-input" id="adedit-sub" rows="2" maxlength="200" placeholder="e.g. Tools, cement and plumbing parts, delivered the same day in Monrovia.">${e(i.displaySubtext || '')}</textarea></div>
         <div class="form-group"><label class="form-label" for="adedit-link">Link <small style="font-weight:400;color:var(--slate);">recommended</small></label><input class="form-input" id="adedit-link" maxlength="300" placeholder="https://..." value="${e(i.displayLink || '')}"></div>
@@ -406,6 +435,30 @@
       </div>
       <div class="modal-footer"><button class="confirm-btn" id="adedit-save" onclick="saveAdEdit(${j(id)})">Save changes</button></div>`, 600);
     adWireLivePreview({ headline: 'adedit-headline', sub: 'adedit-sub', link: 'adedit-link', cta: 'adedit-cta' }, i, 'adedit-preview');
+  };
+  // v214: the logo is sent as soon as it is chosen, then the window reopens
+  // with the preview showing it (typed changes are kept).
+  async function reopenKeeping(id) {
+    const keep = {}; for (const k of ['adedit-headline', 'adedit-sub', 'adedit-link', 'adedit-cta']) { const el = document.getElementById(k); if (el) keep[k] = el.value; }
+    await loadAdminData(); selectAdminSection('advertising'); openAdEditForm(id);
+    for (const k of Object.keys(keep)) { const el = document.getElementById(k); if (el) { el.value = keep[k]; el.dispatchEvent(new Event('input')); } }
+  }
+  window.uploadAdLogo = async function (id, input) {
+    const f = input.files && input.files[0]; if (!f) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) { showToast('The logo must be a PNG, JPEG or WebP picture.'); input.value = ''; return; }
+    if (f.size > 1024 * 1024) { showToast('A logo can be up to 1 MB.'); input.value = ''; return; }
+    const btn = document.getElementById('adedit-logo-btn'); if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+    const fd = new FormData(); fd.append('logo', f);
+    try {
+      const r = await fetch(API_BASE + `/admin/advertising-inquiries/${encodeURIComponent(id)}/logo`, { method: 'POST', headers: AUTH.token ? { Authorization: 'Bearer ' + AUTH.token } : {}, body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Could not send the logo');
+      showToast('Logo saved'); await reopenKeeping(id);
+    } catch (x) { showToast(x.message || 'Could not send the logo'); if (btn) { btn.disabled = false; btn.textContent = 'Upload a logo'; } input.value = ''; }
+  };
+  window.removeAdLogo = async function (id) {
+    try { await apiFetch('DELETE', `/admin/advertising-inquiries/${encodeURIComponent(id)}/logo`); showToast('Logo removed'); await reopenKeeping(id); }
+    catch (x) { showToast(x.message || 'Could not remove the logo'); }
   };
   window.saveAdEdit = async function (id) {
     const v = (x) => ((document.getElementById(x) || {}).value || '').trim();

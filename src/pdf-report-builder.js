@@ -34,7 +34,9 @@ function createReportDoc({ res, filename, title, subtitle, docId, verificationSe
 
   function drawLetterhead() {
     doc.rect(0, 0, PAGE_WIDTH, 118).fill(NAVY);
-    if (fs.existsSync(LOGO_PATH)) doc.image(LOGO_PATH, MARGIN, 28, { width: 56, height: 56 });
+    // v214: the original logo (black margin trimmed), shown with the rounded
+    // corners it has on the site. The copy used before had broken edges.
+    if (fs.existsSync(LOGO_PATH)) { doc.save(); doc.roundedRect(MARGIN, 28, 56, 56, 12).clip(); doc.image(LOGO_PATH, MARGIN, 28, { width: 56, height: 56 }); doc.restore(); }
     doc.fillColor('#FFFFFF').fontSize(20).font('Helvetica-Bold').text('TROTHEN', MARGIN + 70, 36);
     doc.fillColor(GOLD).fontSize(9.5).font('Helvetica-Bold').text(title.toUpperCase(), MARGIN + 70, 61, { characterSpacing: 1.1 });
     if (subtitle) doc.fillColor('#B7BAC2').fontSize(8.5).font('Helvetica').text(subtitle, MARGIN + 70, 78);

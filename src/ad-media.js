@@ -25,6 +25,8 @@ const LIMITS = {
   minSeconds: 6,
   maxSeconds: 30,
   minWidth: 640,
+  logoBytes: 1024 * 1024, // v214
+  logoMinPx: 96,
 };
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const VIDEO_TYPES = ['video/mp4', 'video/webm'];
@@ -101,6 +103,42 @@ function checkCaptions(filePath) {
   } catch (e) { return false; }
 }
 
+// v214: the width and height of a PNG, JPEG or WebP picture, read from its
+// header (no image library needed). Returns null if it can't be read.
+function imageSize(filePath) {
+  try {
+    const b = fs.readFileSync(filePath);
+    if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47) return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+    if (b.length > 30 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') {
+      const kind = b.toString('latin1', 12, 16);
+      if (kind === 'VP8X') return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
+      if (kind === 'VP8 ') return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+      if (kind === 'VP8L') { const n = b.readUInt32LE(21); return { width: (n & 0x3fff) + 1, height: ((n >> 14) & 0x3fff) + 1 }; }
+      return null;
+    }
+    if (b[0] === 0xff && b[1] === 0xd8) {
+      let p = 2;
+      while (p + 9 < b.length) {
+        if (b[p] !== 0xff) { p++; continue; }
+        const m = b[p + 1];
+        if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { p += 2; continue; }
+        const len = b.readUInt16BE(p + 2);
+        if ((m >= 0xc0 && m <= 0xc3) || (m >= 0xc5 && m <= 0xc7) || (m >= 0xc9 && m <= 0xcb) || (m >= 0xcd && m <= 0xcf)) return { width: b.readUInt16BE(p + 7), height: b.readUInt16BE(p + 5) };
+        p += 2 + len;
+      }
+    }
+  } catch (e) { /* unreadable */ }
+  return null;
+}
+
+// v214: an ad's logo (the business's own), kept beside its pictures.
+function removeLogo(logo) {
+  const f = logo && logo.file;
+  if (!f || f.includes('/') || f.includes('\\') || f.includes('..')) return;
+  fs.unlink(path.join(AD_DIR, f), () => {});
+}
+function publicLogoUrl(logo) { return logo && logo.file ? `/uploads/ads/${encodeURIComponent(logo.file)}` : null; }
+
 function removeFiles(media) {
   if (!media) return;
   for (const f of [media.file, media.posterFile, media.captionsFile]) {
@@ -131,4 +169,4 @@ function cleanPlacements(list) {
   return ok;
 }
 
-module.exports = { AD_DIR, LIMITS, IMAGE_TYPES, VIDEO_TYPES, PLACEMENTS, CTA_LABELS, ensureDir, readMp4, checkVideo, checkCaptions, removeFiles, publicMedia, cleanPlacements, verifyImageMagicBytes };
+module.exports = { imageSize, removeLogo, publicLogoUrl, AD_DIR, LIMITS, IMAGE_TYPES, VIDEO_TYPES, PLACEMENTS, CTA_LABELS, ensureDir, readMp4, checkVideo, checkCaptions, removeFiles, publicMedia, cleanPlacements, verifyImageMagicBytes };

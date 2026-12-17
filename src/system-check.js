@@ -236,7 +236,11 @@ async function runChecks() {
   out.push(await safe('ad_media', 'System', 'Ad pictures and videos are in place', async () => {
     const L = 'Ad pictures and videos are in place';
     const ads = require('./ads');
-    const live = (await db.all('advertisingInquiries')).filter(a => ads.isRunning(a) && ads.hasMedia(a));
+    const running = (await db.all('advertisingInquiries')).filter(a => ads.isRunning(a));
+    const live = running.filter(a => ads.hasMedia(a));
+    // v214: a live ad's logo file must be there too
+    const lostLogo = running.filter(a => a.logo && a.logo.file && !require('fs').existsSync(require('path').join(require('./ad-media').AD_DIR, a.logo.file)));
+    if (lostLogo.length) return bad('ad_media', 'System', L, `${lostLogo.length} live ad${lostLogo.length === 1 ? ' has' : 's have'} a missing logo file: ${lostLogo.slice(0, 5).map(a => `"${a.displayHeadline || a.companyName}"`).join(', ')}.`, 'The file was removed from the disk, or UPLOADS_DIR changed.', 'Admin → Advertising → the ad → Details → Edit the ad → Logo → Upload it again.');
     if (!live.length) return ok('ad_media', 'System', L, 'No live ad has a picture or video.');
     const dir = require('./ad-media').AD_DIR;
     const missing = live.filter(a => !require('fs').existsSync(require('path').join(dir, a.media.file)));

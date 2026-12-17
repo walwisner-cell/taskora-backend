@@ -3846,6 +3846,8 @@ function adMediaFilter(req, file, cb) {
   if (file.fieldname === 'media' && [...AM.IMAGE_TYPES, ...AM.VIDEO_TYPES].includes(file.mimetype)) return cb(null, true);
   if (file.fieldname === 'poster' && AM.IMAGE_TYPES.includes(file.mimetype)) return cb(null, true);
   if (file.fieldname === 'captions' && (file.mimetype === 'text/vtt' || /\.vtt$/i.test(file.originalname || ''))) return cb(null, true);
+  if (file.fieldname === 'logo' && AM.IMAGE_TYPES.includes(file.mimetype)) return cb(null, true);
+  if (file.fieldname === 'logo') return cb(new Error('The logo must be a PNG, JPEG or WebP picture.'));
   if (file.fieldname === 'media') return cb(new Error('Choose a JPEG, PNG or WebP picture, or an MP4 or WebM video. A .mov file from an iPhone must be exported as MP4 first.'));
   if (file.fieldname === 'poster') return cb(new Error('The cover picture must be a JPEG, PNG or WebP picture.'));
   if (file.fieldname === 'captions') return cb(new Error('Captions must be a .vtt file.'));
@@ -3899,6 +3901,44 @@ router.post('/advertising-inquiries/:id/media', async (req, res) => {
     AM.removeFiles(before);
     res.status(201).json({ inquiry: updated, media: AM.publicMedia(next) });
   });
+});
+
+// v214: POST /api/admin/advertising-inquiries/:id/logo — the business's logo,
+// shown at the top of its ad. PNG, JPEG or WebP, up to 1 MB, at least
+// 96 × 96 pixels and roughly square. Replaces the one there.
+const uploadAdLogo = multer({ storage: adMediaStorage, fileFilter: adMediaFilter, limits: { fileSize: 1024 * 1024, files: 1 } }).single('logo');
+router.post('/advertising-inquiries/:id/logo', async (req, res) => {
+  const target = await db.find('advertisingInquiries', i => i.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Ad not found' });
+  const problem = await adTouchError(req, target);
+  if (problem) return res.status(403).json({ error: problem });
+  uploadAdLogo(req, res, async (err) => {
+    const f = req.file;
+    const drop = () => { if (f) fs.unlink(f.path, () => {}); };
+    if (err) { drop(); return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'A logo can be up to 1 MB.' : (err.message || 'Upload failed') }); }
+    if (!f) return res.status(400).json({ error: 'Choose the logo picture.' });
+    const AM = require('../ad-media');
+    if (!AM.verifyImageMagicBytes(f.path, f.mimetype)) { drop(); return res.status(400).json({ error: 'This file is not a real picture.' }); }
+    const size = AM.imageSize(f.path);
+    if (!size || size.width < AM.LIMITS.logoMinPx || size.height < AM.LIMITS.logoMinPx) { drop(); return res.status(400).json({ error: 'The logo is too small. Use one at least 96 × 96 pixels; 400 × 400 looks best.' }); }
+    const ratio = size.width / size.height;
+    if (ratio < 0.66 || ratio > 1.5) { drop(); return res.status(400).json({ error: 'The logo must be roughly square (it is shown in a small square). Use the business\'s square logo or icon, not a wide banner.' }); }
+    require('../strip-metadata').stripImageMetadata(f.path);
+    const before = target.logo;
+    const logo = { file: f.filename, type: f.mimetype, bytes: f.size, width: size.width, height: size.height, uploadedBy: (await me(req)).id, uploadedAt: new Date().toISOString() };
+    const updated = await db.update('advertisingInquiries', target.id, { logo });
+    AM.removeLogo(before);
+    res.status(201).json({ inquiry: updated, logoUrl: AM.publicLogoUrl(logo) });
+  });
+});
+router.delete('/advertising-inquiries/:id/logo', async (req, res) => {
+  const target = await db.find('advertisingInquiries', i => i.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Ad not found' });
+  const problem = await adTouchError(req, target);
+  if (problem) return res.status(403).json({ error: problem });
+  require('../ad-media').removeLogo(target.logo);
+  const updated = await db.update('advertisingInquiries', target.id, { logo: null });
+  res.json({ inquiry: updated });
 });
 
 // DELETE /api/admin/advertising-inquiries/:id/media — back to words only.

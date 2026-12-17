@@ -65,6 +65,12 @@ Every ad shows the business's **initial** and **name**, the word **Sponsored**, 
 - **Link:** the business's website, Facebook page, or WhatsApp (`https://wa.me/231…`). No link means no button.
 - **Button:** pick the one that matches the link: `Call now` for WhatsApp or a phone page, `Visit store` or `Shop now` for a shop, `Book now` for a service.
 
+## The logo at the top of an ad
+
+- **Trothen's own ads** (business name "Trothen") show Trothen's logo automatically.
+- **Any other business:** open `Edit the ad` and press `Upload a logo`. Use the business's own **square** logo: PNG, JPEG or WebP, at least 96 × 96 pixels (400 × 400 looks best), up to 1 MB. A wide banner is refused, because the logo is shown in a small square. The logo is saved straight away and appears in the preview.
+- `Remove the logo` takes it off. With no logo, the business's first letter is shown in Trothen's colours.
+
 ## Edit the ad (even while it is live)
 
 Open the ad's `Details` and press `Edit the ad`. You can change the headline, the line under it, the link, the button and the pages it shows on. A preview shows the ad as visitors see it. `Save changes` updates a live ad straight away: there is no need to take it down and approve it again.

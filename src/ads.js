@@ -65,6 +65,9 @@ function publicAd(ad) {
     // v213: nothing is filled in. Before, an empty line showed a sales line
     // meant for advertisers ("Reach customers browsing Trothen right now").
     displaySubtext: String(ad.displaySubtext || '').trim(),
+    // v214: the business's logo, if one was added (otherwise the page shows
+    // Trothen's own logo on Trothen's ads, or the business's first letter).
+    logoUrl: require('./ad-media').publicLogoUrl(ad.logo),
     displayLink: ad.displayLink || null,
     targetCity: ad.targetCity || null,
     providerId: ad.providerId || null, // so a pro's ad can open their Trothen profile
