@@ -378,7 +378,7 @@ async function handlePayoutRequest(req, res, payoutCurrency, useIntlMethod) {
   const payMethod = pm.normalMethod((useIntlMethod && provider && provider.payoutMethodIntl) ? provider.payoutMethodIntl : ((provider && provider.payoutMethod) || (pm.isAfrica(provider && provider.country) ? 'Mobile Money' : 'Bank Transfer')));
   if (provider && payMethod !== 'Debit Card') {
     const notReady = pm.readyToPay(provider, payMethod);
-    if (notReady) return res.status(400).json({ code: 'PAYOUT_DETAILS_NEEDED', error: notReady });
+    if (notReady) return res.status(400).json({ code: 'PAYOUT_DETAILS_NEEDED', next: { action: 'section', section: 'earnings', label: 'Open Earnings' }, error: notReady });
   }
 
   // v132: the whole calculation lives in src/commission-statement.js, so the
@@ -1093,7 +1093,7 @@ async function handleContractComplete(req, res) {
     return res.status(400).json({ error: `This booking is already ${contract.status} and can't be marked complete` });
   }
   if (contract.ride && !contract.ride.startedAt) return res.status(400).json({ error: 'The trip has not started yet. If you no longer need the ride, cancel it instead.' }); // v111
-  if (contract.rental) return res.status(409).json({ code: 'USE_RENTALS', error: 'A rental booking is finished from Market → Rentals → My trips.' }); // v180
+  if (contract.rental) return res.status(409).json({ code: 'USE_RENTALS', next: { action: 'open_rentals', label: 'Open Rentals' }, error: 'A rental booking is finished from Market → Rentals → My trips.' }); // v180
 
   // Tipping — genuinely optional (default $0, never required to complete
   // a job), and deliberately kept separate from the escrow/commission
@@ -1212,6 +1212,9 @@ async function completeContractCore(contract, tip, customerId) {
 // were never held until the provider actually agreed to a number. The other
 // party is notified either way.
 router.post('/contracts/:id/cancel', requireAuth, async (req, res) => {
+  // v222: ?check=1 answers whether it can be cancelled, and what to do
+  // instead if not, before anyone confirms. It changes nothing.
+  if (req.query.check === '1') return handleContractCancel(req, res, true);
   await require('../contract-locks').freeOfPayment(req.params.id); // v160
   if (contractStatusLocks.has(req.params.id)) {
     return res.status(409).json({ error: 'This booking is already being updated. Please try again in a moment.' });
@@ -1240,14 +1243,14 @@ const CANCEL_REASON_LABELS = {
   other: 'Other',
 };
 
-async function handleContractCancel(req, res) {
+async function handleContractCancel(req, res, dry = false) {
   const { reason } = req.body || {};
   const reasonCategory = (reason && CANCEL_REASON_LABELS[reason]) ? reason : 'other';
   const contract = await db.find('contracts', c =>
     c.id === req.params.id && (c.customerId === req.user.sub || c.providerId === req.user.sub)
   );
   if (!contract) return res.status(404).json({ error: 'Contract not found' });
-  if (contract.rental) return res.status(409).json({ code: 'USE_RENTALS', error: 'Cancel a rental booking from Market → Rentals, where its cancellation rule is applied.' }); // v180
+  if (contract.rental) return res.status(409).json({ code: 'USE_RENTALS', next: { action: 'open_rentals', label: 'Open Rentals' }, error: 'Cancel a rental booking from Market → Rentals, where its cancellation rule is applied.' }); // v180
   if (!['active', 'pending_agreement', 'pending_provider_confirmation', 'awaiting_payment'].includes(contract.status)) {
     return res.status(400).json({ error: `This booking is already ${contract.status} and can't be cancelled` });
   }
@@ -1255,7 +1258,8 @@ async function handleContractCancel(req, res) {
   // v119: a booking still waiting for the customer's mobile money payment.
   if (contract.status === 'awaiting_payment') {
     if (contract.customerId !== req.user.sub) return res.status(403).json({ error: 'Only the customer can cancel a booking that isn\'t paid yet.' });
-    if (escrow && escrow.customerSaysPaidAt) return res.status(409).json({ code: 'USE_SUPPORT', error: 'You told us you have sent the payment, so this can\'t be cancelled here. Contact support: if the money arrived, it will be refunded.' });
+    if (dry && !(escrow && escrow.customerSaysPaidAt)) return res.json({ canCancel: true });
+    if (escrow && escrow.customerSaysPaidAt) return res.status(409).json({ code: 'USE_SUPPORT', next: { action: 'contact_support', label: 'Contact support' }, error: 'You told us you have sent the payment, so this can\'t be cancelled here. Contact support: if the money arrived, it will be refunded.' });
     if (escrow && escrow.status === 'awaiting_payment') {
       await db.update('escrowTransactions', escrow.id, { status: 'payment_cancelled' });
       // v125: close the card page so it can't be paid any more.
@@ -1278,10 +1282,10 @@ async function handleContractCancel(req, res) {
   // drop-off recorded), and cancelling refunded them while the customer
   // kept the goods. Both now go to "Report a Problem", where a person decides.
   if (contract.ride && contract.ride.startedAt && contract.status === 'active') { // v111: once the trip has started, a problem goes to a person
-    return res.status(409).json({ code: 'USE_DISPUTE', error: 'The trip has already started, so it can\'t be cancelled for a refund. If something went wrong, use "Report a Problem" on the booking.' });
+    return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: contract.id, label: 'Report a problem' }, error: 'The trip has already started, so it can\'t be cancelled for a refund. If something went wrong, use "Report a Problem" on the booking.' });
   }
   if (escrow && escrow.materialsAdvancePayoutId) {
-    return res.status(409).json({ code: 'USE_DISPUTE', error: 'The pro has already been paid the materials advance for this booking, so it can\'t simply be cancelled. Use "Report a Problem" and our team will sort out what is owed.' });
+    return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: contract.id, label: 'Report a problem' }, error: 'The pro has already been paid the materials advance for this booking, so it can\'t simply be cancelled. Use "Report a Problem" and our team will sort out what is owed.' });
   }
   const handedOver = (c) => !!(c && c.handover && (((c.handover.pickup || []).length) || ((c.handover.dropoff || []).length)));
   let linked = null;
@@ -1291,11 +1295,12 @@ async function handleContractCancel(req, res) {
   // can't cancel for a full refund: work may have been done, so a person looks
   // at it (Report a Problem). The pro can still cancel; the customer is refunded.
   if (contract.status === 'active' && contract.customerId === req.user.sub && !contract.ride && !contract.delivery && !contract.storeOrder && (contract.arrivedAt || contract.workDoneAt)) {
-    return res.status(409).json({ code: 'USE_DISPUTE', error: contract.workDoneAt ? 'The pro has said the work is finished, so this booking can\'t be cancelled for a refund. Press Complete if the work is done, or Report a Problem if it isn\'t, and our team will look at it.' : 'The pro has already arrived, so this booking can\'t be cancelled for a refund. If something is wrong, use Report a Problem and our team will sort out what is owed.' });
+    return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: contract.id, label: 'Report a problem' }, error: contract.workDoneAt ? 'The pro has said the work is finished, so this booking can\'t be cancelled for a refund. Press Complete if the work is done, or Report a Problem if it isn\'t, and our team will look at it.' : 'The pro has already arrived, so this booking can\'t be cancelled for a refund. If something is wrong, use Report a Problem and our team will sort out what is owed.' });
   }
   if (contract.status === 'active' && (handedOver(contract) || handedOver(linked))) {
-    return res.status(409).json({ code: 'USE_DISPUTE', error: 'The goods have already been handed over, so this can\'t be cancelled for a refund. If something is wrong, use "Report a Problem" on the booking.' });
+    return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: contract.id, label: 'Report a problem' }, error: 'The goods have already been handed over, so this can\'t be cancelled for a refund. If something is wrong, use "Report a Problem" on the booking.' });
   }
+  if (dry) return res.json({ canCancel: true });
   if (escrow && escrow.status === 'held') await db.update('escrowTransactions', escrow.id, { status: 'refunded' });
   try { await require('../top-ups').follow(contract.id, 'refunded'); } catch (e) { console.error('[top-ups] refund:', e.message); } // v157
   await require('../loyalty').givePointsBack(contract); // v109

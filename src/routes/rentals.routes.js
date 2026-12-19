@@ -365,7 +365,7 @@ router.post('/rentals/bookings/:id/cancel', requireAuth, async (req, res) => {
     const c = await db.find('contracts', x => x.id === c0.id);
     if (role === 'host' && c.status === 'awaiting_payment') return res.status(400).json({ error: 'The guest hasn\'t paid yet.' });
     const plan = await R.cancelBooking(c, role, req.user.sub);
-    if (plan.blocked) return res.status(409).json({ code: 'USE_DISPUTE', error: plan.words });
+    if (plan.blocked) return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: c.id, label: 'Report a problem' }, error: plan.words }); // v222
     const other = role === 'host' ? c.customerId : c.providerId;
     const t = (c.rental && c.rental.title) || c.service;
     if (plan.kind !== 'unpaid') {

@@ -642,6 +642,7 @@
     }
   }
   window.mkCancelUnpaid = async function (id) { // v148
+    if (typeof cancelCheckFirst === 'function' && !(await cancelCheckFirst(id))) return; // v222
     if (!(await confirmDialog(t('Cancel this order? Nothing has been paid, so nothing is taken.'), { confirmLabel: t('Cancel order') }))) return;
     try { await apiFetch('POST', `/contracts/${encodeURIComponent(id)}/cancel`, { reason: 'Not paid', reasonCategory: 'changed_mind' }); showToast(t('Order cancelled')); if (typeof loadMyOrders === 'function') loadMyOrders(); } catch (x) { showToast(x.message); }
   };

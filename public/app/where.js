@@ -466,7 +466,7 @@
     const dirTo = d.jobLocation || d.customerLocation;
     if (pro) {
       const c = ((typeof providerData === 'object' && providerData.contracts) || []).find(x => x.id === id) || raw(id) || {};
-      if (d.phase === 'not_started' && d.status === 'active') btns.push(`<button type="button" class="btn-sm btn-sm-primary" onclick="closeTripTracking();markContractOnMyWay(${jsArg(id)})">${esc(tr('Leave Now'))}</button>`);
+      if (d.phase === 'not_started' && d.status === 'active' && (typeof leaveSoon !== 'function' || leaveSoon({ id }))) btns.push(`<button type="button" class="btn-sm btn-sm-primary" onclick="closeTripTracking();markContractOnMyWay(${jsArg(id)})">${esc(tr('Leave Now'))}</button>`);
       if (d.phase === 'on_the_way') btns.push(`<button type="button" class="btn-sm btn-sm-primary" onclick="markContractArrived(${jsArg(id)})">${esc(tr('I Have Arrived'))}</button>`);
       if (dirTo && d.phase !== 'arrived') btns.push(`<a class="btn-sm btn-sm-outline" href="https://www.google.com/maps/dir/?api=1&destination=${dirTo.latitude},${dirTo.longitude}" target="_blank" rel="noopener noreferrer">${esc(tr('Directions'))}</a>`);
       if (c.customerId) btns.push(`<button type="button" class="btn-sm btn-sm-outline" onclick="closeTripTracking();selectProviderSection('messages');setTimeout(()=>selectMessageContact(${jsArg(c.customerId)}),80)">${esc(tr('Message'))}</button>`);

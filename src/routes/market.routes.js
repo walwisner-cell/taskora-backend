@@ -225,7 +225,7 @@ async function verifiedSeller(req, res) {
   const me = await db.find('users', u => u.id === req.user.sub);
   if (!me || !['customer', 'provider'].includes(me.role)) { res.status(403).json({ error: 'Selling is for customer and pro accounts' }); return null; }
   if (me.verified !== true) { res.status(403).json({ code: 'VERIFY_IDENTITY', error: 'To sell in the Market, verify your identity first (Verification in your menu). Buyers only see sellers Trothen has checked.' }); return null; }
-  { const ban = require('./market-admin.routes').banOf(me); if (ban) { res.status(403).json({ code: 'MARKET_STOPPED', error: `The Trothen team has stopped you selling in the Market${ban.until ? ' until ' + new Date(ban.until).toDateString() : ''}: ${ban.reason}` }); return null; } } // v164
+  { const ban = require('./market-admin.routes').banOf(me); if (ban) { res.status(403).json({ code: 'MARKET_STOPPED', next: { action: 'contact_support', label: 'Contact support' }, error: `The Trothen team has stopped you selling in the Market${ban.until ? ' until ' + new Date(ban.until).toDateString() : ''}: ${ban.reason}` }); return null; } } // v164
   if (me.onHold || me.active === false) { res.status(403).json({ error: 'Your account is paused, so you can\'t sell right now.' }); return null; }
   return me;
 }
@@ -711,11 +711,11 @@ router.post('/admin/market/listings/:id/decide', adminOnly, async (req, res) => 
   const { decision, reason } = req.body || {};
   if (decision === 'remove') {
     if (!isNonEmptyString(reason, { min: 5, max: 300 })) return res.status(400).json({ error: 'Give the seller a reason (5 to 300 characters)' });
-    if (l.status === 'reserved') return res.status(400).json({ error: 'Someone is buying this item. Resolve the order first (Disputes).' });
+    if (l.status === 'reserved') return res.status(400).json({ next: { action: 'admin_section', section: 'disputes', label: 'Open Disputes' }, error: 'Someone is buying this item. Resolve the order first (Disputes).' });
     await db.update('marketListings', l.id, { status: 'removed', removedReason: reason.trim(), removedBy: req.adminUser.id, removedAt: new Date().toISOString() });
     await notify(l.sellerId, '🚫', `The Trothen team took down your Market listing "${l.title}": ${reason.trim()}`, 'bookingUpdates', { section: 'market' });
   } else if (decision === 'restore') {
-    if (seller && require('./market-admin.routes').banOf(seller)) return res.status(409).json({ error: 'This seller is stopped from selling. Lift that first in Admin → Market → Sellers.' }); // v164
+    if (seller && require('./market-admin.routes').banOf(seller)) return res.status(409).json({ next: { action: 'admin_section', section: 'market', label: 'Open Market' }, error: 'This seller is stopped from selling. Lift that first in Admin → Market → Sellers.' }); // v164
     await db.update('marketListings', l.id, { status: 'live', reports: [], hiddenByReports: false, removedReason: null, reviewReasons: [], reviewedBy: req.adminUser.id, expiresAt: new Date(Date.now() + market.LISTING_DAYS * market.DAY).toISOString() });
     await notify(l.sellerId, '✅', `Your Market listing "${l.title}" is ${l.status === 'review' ? 'checked and now on sale' : 'back on sale after the Trothen team looked at it'}.`, 'bookingUpdates', { section: 'market' });
   } else return res.status(400).json({ error: 'Choose remove or restore' });

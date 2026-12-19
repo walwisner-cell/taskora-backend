@@ -329,7 +329,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
   const me = await db.find('users', u => u.id === req.user.sub);
   if (!me || me.verified !== true) return res.status(403).json({ code: 'VERIFY_IDENTITY', error: 'Please verify your identity first. For everyone\'s safety, rides are for ID-verified riders.' });
   if (me.onHold) return res.status(403).json({ error: 'Your account is temporarily paused pending a quick review.' });
-  if (me.rideBlockedUntil && new Date(me.rideBlockedUntil) > new Date()) return res.status(403).json({ code: 'RIDES_PAUSED', error: `Ride requests are paused on your account until ${String(me.rideBlockedUntil).slice(0, 10)} because several drivers waited for you and you did not show up.` });
+  if (me.rideBlockedUntil && new Date(me.rideBlockedUntil) > new Date()) return res.status(403).json({ code: 'RIDES_PAUSED', next: { action: 'contact_support', label: 'Contact support' }, error: `Ride requests are paused on your account until ${String(me.rideBlockedUntil).slice(0, 10)} because several drivers waited for you and you did not show up.` });
   if (!(await ridesOnFor(me.country))) return res.status(400).json({ error: 'Rides are not available in your country yet.' });
   if (await needRules(me, res, 'rider')) return;
   if (bookInFlight.has(me.id)) return res.status(409).json({ error: 'Your ride request is already being processed. Please wait a moment.' });
@@ -432,7 +432,7 @@ router.post('/rides', requireAuth, requireRider, requireCurrentTerms, requestLim
     }
     // One open ride at a time per rider: stops stacking requests on many drivers.
     const open = await db.find('contracts', c => c.customerId === me.id && c.ride && OPEN_STATUSES.includes(c.status));
-    if (open) return res.status(409).json({ code: 'RIDE_OPEN', error: 'You already have a ride in progress or waiting for a driver. Finish or cancel it first.' });
+    if (open) return res.status(409).json({ code: 'RIDE_OPEN', next: { action: 'section', section: 'rides', label: 'Open my rides' }, error: 'You already have a ride in progress or waiting for a driver. Finish or cancel it first.' });
     const { generateBookingNumber, fundEscrowForContract } = require('./marketplace.routes');
     const minutes = await getSetting('rideAnswerMinutes');
     const contract = {
@@ -588,7 +588,7 @@ router.post('/rides/:id/phone-call', requireAuth, async (req, res) => {
   const other = await db.find('users', u => u.id === (c.customerId === req.user.sub ? c.providerId : c.customerId));
   const guestPhone = c.ride.guest && c.providerId === req.user.sub ? c.ride.guest.phone : null; // v198: a ride booked for someone else: the driver's call goes to the rider
   const from = e164(me && me.phone), to = e164(guestPhone || (other && other.phone));
-  if (!from) return res.status(400).json({ code: 'NO_PHONE', error: 'Add your phone number, with its country code, in Settings first.' });
+  if (!from) return res.status(400).json({ code: 'NO_PHONE', next: { action: 'settings', label: 'Open Settings' }, error: 'Add your phone number, with its country code, in Settings first.' });
   if (!to) return res.status(400).json({ code: 'THEIR_PHONE', error: 'They have no phone number Trothen can call. Use Call in the app or a message.' });
   const calls = ((c.ride && c.ride.phoneCalls) || []).filter(x => x.by === req.user.sub);
   if (calls.length >= 6) return res.status(429).json({ code: 'TOO_MANY', error: 'You have used the calls for this ride. Use Call in the app or a message.' });

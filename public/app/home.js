@@ -28,6 +28,7 @@
   try {
     if (typeof ES_TEXT === 'object' && ES_TEXT) Object.entries({
       'Post a job': 'Publicar un trabajo', 'Book a ride': 'Pedir un viaje', 'Start something new': 'Empezar algo nuevo',
+      'Rides': 'Viajes', 'Soon': 'Pronto', 'Coming soon to': 'Pronto en', 'Coming soon': 'Muy pronto', 'Rides are not open': 'Los viajes aún no están abiertos', 'in': 'en', 'yet. They will show here as soon as drivers can take riders.': 'Aparecerán aquí en cuanto los conductores puedan llevar pasajeros.',
       'Needs you': 'Te necesita', 'All bookings': 'Todas las reservas', 'Good morning': 'Buenos días', 'Good afternoon': 'Buenas tardes',
       'Good evening': 'Buenas noches', 'Your next booking': 'Tu próxima reserva', 'Happening now': 'En curso ahora', 'On the way': 'En camino',
       'The pro has arrived': 'El profesional llegó', 'Booked': 'Reservado', 'Track on the map': 'Seguir en el mapa', 'Message': 'Mensaje',
@@ -205,6 +206,11 @@
       html.dark .how-n { background:#F2C230; color:#0F2640; }
       html.dark #screen-home .hero .hero-shortcuts button { background:#12263D; border-color:#24405E !important; color:#E6EDF5 !important; }
     }
+
+    .home-tile[data-tile="rides"][onclick*="rides-soon"] .home-tile-d { color:#8A5A00; font-weight:600; }
+    html.dark .home-tile[data-tile="rides"][onclick*="rides-soon"] .home-tile-d { color:#F2C230; }
+    .home-tile-soon { display:none; }
+    @media (max-width: 760px) { .home-tile-soon { display:inline-block; margin-left:auto; padding:2px 8px; border-radius:999px; background:#FFF4DB; color:#7A4B00; font-size:12px; font-weight:700; } html.dark .home-tile-soon { background:#3A2E10; color:#F2C230; } }
 `;
   document.head.appendChild(css);
 
@@ -217,12 +223,14 @@
     rentals: ['#EDE7F6', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v9h-5v-5H9v5H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'],
   };
   let rideCountries = null; // from /api/homepage-content
+  let liveCountry = ''; // v222: where Trothen is live, for "Coming soon to …"
   async function loadRideCountries() {
     if (rideCountries) return rideCountries;
     try {
       if (typeof BACKEND_AVAILABLE !== 'undefined' && BACKEND_AVAILABLE) {
         const c = await apiFetch('GET', '/homepage-content');
         rideCountries = Array.isArray(c && c.rideCountries) ? c.rideCountries.map(x => String(x).toLowerCase()) : [];
+        liveCountry = (c && Array.isArray(c.featuredCountries) && c.featuredCountries[0]) || ''; // v222
       } else rideCountries = [];
     } catch (x) { rideCountries = []; }
     return rideCountries;
@@ -234,9 +242,17 @@
     if (!u) return true; // a visitor: rides run somewhere on Trothen; signing in shows them where they live
     return rideCountries.includes(String(u.country || '').toLowerCase());
   }
+  // v222: Rides always has its tile. Where rides are not open yet it says
+  // "Coming soon", and a tap says so plainly (no sign-in for nothing).
+  function soonPlace() {
+    const u = typeof AUTH !== 'undefined' && AUTH.user;
+    return (u && u.country) || liveCountry || '';
+  }
+  function ridesSoonWords() { const w = soonPlace(); return w ? `${p('Coming soon to')} ${w}` : p('Coming soon'); }
   function tileHTML(key, name, line, go) {
     const [bg, svg] = ICON[key];
-    return `<button type="button" class="home-tile" data-tile="${key}" onclick="${go}"><span class="home-tile-ic">${svg}</span><span class="home-tile-n">${e(name)}</span><span class="home-tile-d">${e(line)}</span></button>`;
+    const soon = /rides-soon/.test(go) ? `<span class="home-tile-soon">${e(p('Soon'))}</span>` : ''; // v222: on a phone, where the line under the name is hidden
+    return `<button type="button" class="home-tile" data-tile="${key}" onclick="${go}"><span class="home-tile-ic">${svg}</span><span class="home-tile-n">${e(name)}</span>${soon}<span class="home-tile-d">${e(line)}</span></button>`;
   }
   function drawTiles() {
     const box = $('home-tiles'); if (!box) return;
@@ -245,12 +261,12 @@
     if (title) { title.textContent = me ? p('Start something new') : k('tiles_title'); if (me) delete title.dataset.i18n; else title.dataset.i18n = 'tiles_title'; }
     const tiles = me ? [
       tileHTML('post', p('Post a job'), p('Post a job for pros near you'), 'homeGo(\'post\')'),
-      ridesHere() ? tileHTML('rides', p('Book a ride'), k('tile_rides_d'), 'homeGo(\'rides\')') : '',
+      ridesHere() ? tileHTML('rides', p('Book a ride'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', p('Rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
       tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
       tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
     ] : [
       tileHTML('services', k('tile_services'), k('tile_services_d'), 'homeGo(\'services\')'),
-      ridesHere() ? tileHTML('rides', k('tile_rides'), k('tile_rides_d'), 'homeGo(\'rides\')') : '',
+      ridesHere() ? tileHTML('rides', k('tile_rides'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', k('tile_rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
       tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
       tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
     ];
@@ -260,6 +276,10 @@
     const u = typeof AUTH !== 'undefined' && AUTH.user;
     if (what === 'post') return openPostJobModal();
     if (what === 'services') return typeof goCategoriesPage === 'function' ? goCategoriesPage() : goDirectory();
+    if (what === 'rides-soon') {
+      const w = soonPlace();
+      return confirmDialog(`${p('Rides are not open')}${w ? ' ' + p('in') + ' ' + w : ''} ${p('yet. They will show here as soon as drivers can take riders.')}`, { confirmLabel: p('OK'), hideCancel: true });
+    }
     if (what === 'rides') {
       if (!u) { showToast(p('Sign in to book a ride')); return showAuth('login'); }
       if (u.role === 'provider') { if (typeof goToProviderDashboard === 'function') return goToProviderDashboard('rides'); return; }

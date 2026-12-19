@@ -2018,7 +2018,7 @@ router.post('/contracts', requireAuth, requireRole('customer'), requireCurrentTe
       && String(c.service || '').trim() === String(service || '').trim() && Date.parse(c.createdAt) > twoMinAgo
       && Math.abs(Number(c.laborAmount != null ? c.laborAmount : c.amount) - Number(priced.amount)) < 0.005 && (c.storeItems || []).length === basket.items.length
       && ['pending_agreement', 'pending_provider_confirmation', 'awaiting_payment', 'active'].includes(c.status));
-    if (dup) return res.status(409).json({ code: 'DUPLICATE_BOOKING', contractId: dup.id, error: 'You have just made this booking. It\'s in My Bookings.' });
+    if (dup) return res.status(409).json({ code: 'DUPLICATE_BOOKING', contractId: dup.id, next: { action: 'section', section: 'bookings', label: 'Open My Bookings' }, error: 'You have just made this booking. It\'s in My Bookings.' });
   }
 
   // Every new booking — direct or a Mutual Agreement offer — now genuinely
@@ -2324,7 +2324,7 @@ router.post('/contracts/:id/pay', requireAuth, requirePayer, requireCurrentTerms
     if (!contract) return { status: 404, body: { error: 'Booking not found' } };
     if (contract.status !== 'awaiting_payment') return { status: 400, body: { error: 'This booking isn\'t waiting for a payment.' } };
     const existing = await db.find('escrowTransactions', e => e.contractId === contract.id);
-    if (existing && existing.paidBy === 'code') return { status: 400, body: { code: 'USE_CODE', error: 'Pay this booking with your payment code (Pay now in My Bookings).' } };
+    if (existing && existing.paidBy === 'code') return { status: 400, body: { code: 'USE_CODE', next: { action: 'section', section: 'bookings', label: 'Open My Bookings' }, error: 'Pay this booking with your payment code (Pay now in My Bookings).' } };
     // v125: a card page that was opened but not finished: send the customer back to it.
     if (existing && (existing.paidBy === 'card' || existing.paidBy === 'momo') && existing.status === 'awaiting_payment') return { status: 200, body: { contract, escrow: null, payment: require('../customer-payments').publicPayment(existing) } };
     if (existing) return { status: 400, body: { error: 'This booking is already paid.' } };
@@ -2961,7 +2961,7 @@ router.post('/disputes', requireAuth, disputeLimiter, async (req, res) => {
   );
   if (!contract) return res.status(404).json({ error: 'Booking not found' });
   if (contract.ride && contract.ride.cash) { // v113: a cash ride has no held money to refund or release
-    return res.status(400).json({ code: 'USE_RIDE_REPORT', error: 'This ride was paid in cash, so there is no held payment to dispute. Use the problem button on the ride to tell the Trothen team what happened.' });
+    return res.status(400).json({ code: 'USE_RIDE_REPORT', next: { action: 'section', section: 'rides', label: 'Open my rides' }, error: 'This ride was paid in cash, so there is no held payment to dispute. Use the problem button on the ride to tell the Trothen team what happened.' });
   }
   if (contract.status === 'disputed') {
     return res.status(409).json({ error: 'There is already an open dispute on this booking' });

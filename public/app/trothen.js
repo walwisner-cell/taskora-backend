@@ -72,6 +72,8 @@ async function apiFetch(method, path, body) {
     if (data && data.code === 'VERIFY_IDENTITY' && typeof showVerificationOnboardingPrompt === 'function' && AUTH.user && !document.getElementById('verification-onboarding-prompt')) {
       showVerificationOnboardingPrompt();
     }
+    // v222: a refusal that says what to do instead shows it, with a button
+    if (data && data.next && data.next.action && typeof offerNextStep === 'function') { try { offerNextStep(data); } catch (x) { /* the message still shows below */ } }
     throw Object.assign(new Error((data && data.error) || 'Request failed'), { status: res.status, data });
   }
   return data;
@@ -5381,6 +5383,7 @@ async function submitSalesInquiry() {
 async function cancelBooking(contractId) {
   if (!BACKEND_AVAILABLE) return showToast('Booking cancelled (demo mode)');
   const rawB = RAW_CONTRACTS[contractId] || {}; // v119: say what really happens for cash and unpaid bookings
+  if (!(await cancelCheckFirst(contractId))) return; // v222
   const cancelWords = rawB.payMethod === 'cash' ? 'Cancel this cash booking? Nothing has been paid through Trothen.' : rawB.status === 'awaiting_payment' ? 'Cancel this booking? Only do this if you have NOT sent the payment.' : 'Cancel this booking? Any held escrow will be refunded, not paid to the pro.';
   if (!(await confirmDialog(cancelWords))) return;
   try {
@@ -7992,7 +7995,8 @@ async function markContractArrived(contractId) {
   } catch (e) { showToast(e.message || 'Could not update status'); }
 }
 
-function cancelProviderContract(contractId) {
+async function cancelProviderContract(contractId) {
+  if (BACKEND_AVAILABLE && !(await cancelCheckFirst(contractId))) return; // v222
   if (!BACKEND_AVAILABLE) return showToast('Contract cancelled (demo mode)');
   const reasons = [
     ['not_as_described', "Job wasn't as described"],
@@ -12611,10 +12615,38 @@ async function confirmBooking() {
 // buttons), stays long enough to read (4 to 9 seconds, by its length), and a
 // new message is never hidden early by the timer of the one before it.
 let _toastTimer = null;
+// v222: when the server says what to do instead (Report a problem, Open
+// Rentals, Contact support, Settings, an admin page), say it in a window with
+// a button that does it, instead of a message that leads nowhere.
+let NEXT_SHOWN = { text: '', at: 0 };
+function offerNextStep(data) {
+  const n = data.next || {};
+  NEXT_SHOWN = { text: String(data.error || ''), at: Date.now() };
+  const run = {
+    report_problem: () => { if (typeof openDisputeForm === 'function' && n.contractId) openDisputeForm(n.contractId); },
+    open_rentals: () => { if (typeof openMarket === 'function') openMarket(); setTimeout(() => { try { marketTab('rentals'); if (typeof drawRentals === 'function') drawRentals('trips'); } catch (x) {} }, 400); },
+    contact_support: () => { if (typeof showContactPage === 'function') showContactPage(); },
+    settings: () => { const r = AUTH.user && AUTH.user.role; if (r === 'provider') selectProviderSection('settings'); else if (r === 'customer') selectCustomerSection('settings'); },
+    admin_section: () => { if (n.section && typeof selectAdminSection === 'function') selectAdminSection(n.section); },
+    section: () => { const r = AUTH.user && AUTH.user.role; if (!n.section) return; if (n.section === 'rides' && r === 'customer' && typeof goToCustomerDashboard === 'function') return goToCustomerDashboard('rides'); if (r === 'provider') selectProviderSection(n.section); else if (r === 'customer') selectCustomerSection(n.section); },
+  }[n.action];
+  if (!run) return;
+  setTimeout(async () => {
+    const yes = await confirmDialog(tr(String(data.error || '')), { confirmLabel: tr(n.label || 'Continue'), cancelLabel: tr('Close') });
+    if (yes === true) run();
+  }, 0);
+}
+// v222: before a cancel is confirmed, ask whether it can be cancelled at all
+async function cancelCheckFirst(contractId) {
+  try { await apiFetch('POST', `/contracts/${encodeURIComponent(contractId)}/cancel?check=1`); return true; }
+  catch (e) { if (!(e.data && e.data.next)) showToast(e.message || tr('This can\'t be cancelled now.')); return false; }
+}
+
 function showToast(msg) {
   const t = document.getElementById('toast');
   if (!t) return;
   const text = String(msg == null ? '' : msg);
+  if (text && NEXT_SHOWN.text && Date.now() - NEXT_SHOWN.at < 3000 && (text === NEXT_SHOWN.text || text === tr(NEXT_SHOWN.text))) return; // v222: already shown in a window
   document.getElementById('toast-msg').textContent = text;
   const modalOpen = [...document.querySelectorAll('.modal-overlay.open, .modal-overlay[style*="flex"], [role="dialog"][aria-modal="true"]')].some(el => { const b = el.getBoundingClientRect(); const cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0; });
   document.body.classList.toggle('toast-over-modal', modalOpen);
@@ -16483,6 +16515,7 @@ async function markOrderReady(id) {
   catch (e) { showToast(e.message || 'Could not update the order'); }
 }
 async function cancelStoreOrder(id, asSeller) {
+  if (!(await cancelCheckFirst(id))) return; // v222
   if (!(await confirmDialog(tr(asSeller ? 'Cancel this order? The customer is refunded in full and the goods go back on your shelf.' : 'Cancel this order? You are refunded in full.'), { danger: true, confirmLabel: tr('Cancel the order') }))) return;
   try { await apiFetch('POST', '/contracts/' + encodeURIComponent(id) + '/cancel', { reason: 'other' }); showToast(tr('Order cancelled and refunded')); if (asSeller) await loadMyStore(); else await loadMyOrders(); }
   catch (e) { showToast(e.message || 'Could not cancel the order'); }
@@ -16856,6 +16889,7 @@ async function orderCollectMyself(id) {
   catch (e) { showToast(e.message || 'Could not change the order'); }
 }
 async function cancelDriverRequest(contractId) {
+  if (!(await cancelCheckFirst(contractId))) return; // v222
   if (!(await confirmDialog(tr('Cancel the request to this driver? The delivery money comes back to you and you can choose another.'), { confirmLabel: tr('Cancel this driver') }))) return;
   try { await apiFetch('POST', '/contracts/' + encodeURIComponent(contractId) + '/cancel', { reason: 'other' }); showToast(tr('Cancelled. Choose another driver, or collect it yourself.')); await loadMyOrders(); }
   catch (e) { showToast(e.message || 'Could not cancel'); }

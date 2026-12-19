@@ -181,7 +181,7 @@ async function reachCheck(me, them, kind) {
   if (!me || !them || them.active === false || them.closedAt) return { status: 404, code: 'NOT_FOUND', error: 'This person could not be found.' };
   if (!(await connected(me, them))) return { status: 403, code: 'NOT_CONNECTED', error: kind === 'voice' ? 'You can send voice messages once you have a booking, a job response or a conversation with them.' : 'You can call someone once you have a booking, a job response or a conversation with them.' };
   if (await blocked(them.id, me.id)) return { status: 403, code: 'BLOCKED', error: `${firstName(them)} isn't taking calls or voice messages from you. You can still send a text message.` };
-  if (await blocked(me.id, them.id)) return { status: 403, code: 'YOU_BLOCKED', error: `You blocked ${firstName(them)}. Unblock them in Settings → Calls & Voice Messages to call or send voice messages.` };
+  if (await blocked(me.id, them.id)) return { status: 403, code: 'YOU_BLOCKED', next: { action: 'settings', label: 'Open Settings' }, error: `You blocked ${firstName(them)}. Unblock them in Settings → Calls & Voice Messages to call or send voice messages.` };
   // v147: a CALL needs a confirmed booking between them (accepted, and paid
   // if paid through Trothen), or one completed in the last 7 days. Before
   // that, people talk in the chat. Voice messages are part of the chat and
@@ -284,7 +284,7 @@ router.post('/calls', requireAuth, async (req, res) => {
   const { toUserId, video } = req.body || {};
   const them = await db.find('users', u => u.id === toUserId);
   const no = await reachCheck(me, them, 'call');
-  if (no) return res.status(no.status).json({ code: no.code, error: no.error, voiceOk: !!no.voiceOk });
+  if (no) return res.status(no.status).json({ code: no.code, error: no.error, voiceOk: !!no.voiceOk, ...(no.next ? { next: no.next } : {}) });
   // Spam limits.
   const hourAgo = Date.now() - 3600 * 1000;
   const mineLastHour = await db.filter('calls', c => c.fromId === me.id && Date.parse(c.createdAt) > hourAgo);
@@ -395,7 +395,7 @@ router.post('/voice-messages', requireAuth, voiceLimiter, (req, res, next) => vo
   const me = await db.find('users', u => u.id === req.user.sub);
   const them = await db.find('users', u => u.id === (req.body || {}).toUserId);
   const no = await reachCheck(me, them, 'voice');
-  if (no) return res.status(no.status).json({ code: no.code, error: no.error });
+  if (no) return res.status(no.status).json({ code: no.code, error: no.error, ...(no.next ? { next: no.next } : {}) });
   const f = req.file;
   if (!f || !f.buffer || f.buffer.length < 200) return res.status(400).json({ error: 'The recording is empty. Hold the microphone button and speak, then send.' });
   const ext = audioKind(f.buffer);

@@ -1411,6 +1411,7 @@
     try { await apiFetch('POST', `/rides/${encodeURIComponent(id)}/confirm`, {}); showToast(tr(cash ? 'Thank you. Ride complete.' : 'Thank you. The driver has been paid.')); loadRiderPage(); } catch (x) { showToast(x.message || 'Could not confirm'); }
   };
   window.ridesCancel = async function (id) {
+    if (typeof cancelCheckFirst === 'function' && !(await cancelCheckFirst(id))) return; // v222
     if (!(await confirmDialog(tr('Cancel this ride? Your money comes back.'), { confirmLabel: tr('Cancel ride'), danger: true }))) return;
     try { await apiFetch('POST', `/contracts/${encodeURIComponent(id)}/cancel`, { reason: 'customer_request' }); showToast(tr('Cancelled and refunded')); ridesReload(); } catch (x) { showToast(x.message || 'Could not cancel'); }
   };
