@@ -718,6 +718,8 @@ router.post('/contracts/:id/handover', requireAuth, async (req, res) => {
       }
     }
   }
+  // v226: a shopping run is handed over only once the receipt is added (what was spent is what the customer pays)
+  if (stage === 'dropoff' && iAmPro && contract.delivery && contract.delivery.send && contract.delivery.kind === 'shopping' && !(contract.delivery.shopping && contract.delivery.shopping.receiptAt)) return res.status(400).json({ code: 'RECEIPT_FIRST', error: 'Add the receipt and what you spent first, then record the drop-off.' });
   const h = { pickup: [], dropoff: [], trail: [], ...(contract.handover || {}) };
   if (stage === 'dropoff' && !h.pickup.length) return res.status(400).json({ error: 'Record the pick-up first, then the drop-off.' });
   if (h[stage].length >= 6) return res.status(400).json({ error: `There are already 6 ${stage === 'pickup' ? 'pick-up' : 'drop-off'} records on this booking.` });
@@ -738,7 +740,10 @@ router.post('/contracts/:id/handover', requireAuth, async (req, res) => {
     }
   }
   await notify(other, stage === 'pickup' ? '📦' : '✅', `${me ? me.name : 'The other person'} recorded the ${stage === 'pickup' ? 'pick-up' : 'drop-off'} for "${String(contract.service).slice(0, 60)}" with ${urls.length} photo${urls.length === 1 ? '' : 's'}.`, 'bookingUpdates', { section: 'bookings' });
-  res.status(201).json({ handover: updated.handover, carrying: carryOpen(updated) });
+  // v226: Delivery: handed over with the receiver's code, it is complete
+  let done = null;
+  if (stage === 'dropoff' && iAmPro && contract.delivery && contract.delivery.send) { try { done = await require('../send').afterDropoff(updated, codeVerified); } catch (e) { console.error('[send] after drop-off:', e.message); } }
+  res.status(201).json({ handover: updated.handover, carrying: carryOpen(updated), ...(done ? { completed: true } : {}) });
 });
 
 // POST /api/contracts/:id/carry-location  { latitude, longitude, accuracyM }
@@ -1092,3 +1097,4 @@ module.exports.bannedReason = bannedReason; // v139: the Market's personal listi
 module.exports.photoUploader = photoUploader; // v139: the Market's personal listings use the same photo checks
 module.exports.handlePhotoUpload = handlePhotoUpload;
 module.exports.uploadLimiter = uploadLimiter;
+module.exports.cleanPhotoUrls = cleanPhotoUrls; // v226: receipts on shopping runs

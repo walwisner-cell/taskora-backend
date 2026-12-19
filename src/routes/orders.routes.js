@@ -132,6 +132,12 @@ async function afterPaid(c, e) {
     }
     return;
   }
+  if (c.delivery && c.delivery.send) { // v226: a delivery from Delivery: the courier is asked now
+    const d = await db.update('contracts', c.id, { providerResponseDeadline: new Date(Date.now() + require('../send').ANSWER_MINUTES * 60 * 1000).toISOString() });
+    await notify(c.customerId, '✅', `We received your payment for delivery #${c.bookingNumber} (${paidWords}). The courier has been asked.`, 'bookingUpdates', { section: 'send' });
+    await require('../send').askCourier(d);
+    return;
+  }
   if (c.delivery) {
     const deadline = new Date(Date.now() + so.DELIVERY_RESPONSE_MINUTES * 60 * 1000).toISOString();
     const d = await db.update('contracts', c.id, { providerResponseDeadline: deadline });
@@ -581,7 +587,8 @@ router.get('/store/orders/mine', requireAuth, async (req, res) => {
       pickedUpAt: (h.pickup && h.pickup[0] && h.pickup[0].at) || null, droppedOffAt: (h.dropoff && h.dropoff[0] && h.dropoff[0].at) || null,
       contacts: d.status === 'active' ? { customer: contactOf(await db.find('users', u => u.id === d.customerId)), seller: contactOf(await db.find('users', u => u.id === d.delivery.sellerId)) } : {}, // v111
       customerFirstName: undefined,
-      pickupCode: (d.status === 'active' && !(h.pickup && h.pickup.length)) ? ((await db.find('deliveryCodes', x => x.contractId === d.id)) || {}).pickupCode || null : null, // v111: show this to the seller
+      pickupCode: d.delivery.send ? null : (d.status === 'active' && !(h.pickup && h.pickup.length)) ? ((await db.find('deliveryCodes', x => x.contractId === d.id)) || {}).pickupCode || null : null, // v111: show this to the seller
+      ...(d.delivery.send ? { send: await require('../send').view(d, me), storeName: null, orderNumber: null } : {}), // v226: a delivery from Delivery (parcel or shopping run)
     });
   }
   res.json({ selling: await Promise.all(selling.slice(0, 100).map(o => orderView(o, me))), delivering, buying, orders: buying });

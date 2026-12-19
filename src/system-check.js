@@ -335,6 +335,22 @@ async function runChecks() {
     if (problems.length) return warn('rides', 'Rides', 'Ride countries are ready', problems.join('; ') + '.', 'Rides were switched on before the country was fully set up.', 'Admin → Rides → Fares, and Admin → Rides → Places (pin the starter places).');
     return ok('rides', 'Rides', 'Ride countries are ready', on.join(', '));
   }));
+  // v226: Delivery (parcels and shopping runs)
+  out.push(await safe('send', 'Delivery', 'Delivery countries have couriers', async () => {
+    const on = (await getSetting('sendEnabledCountries')) || [];
+    if (!on.length) return ok('send', 'Delivery', 'Delivery countries have couriers', 'Delivery is switched off everywhere.');
+    const so = require('./store-orders');
+    const couriers = await db.filter('users', u => so.isDriver(u));
+    const none = on.filter(c => !couriers.some(u => String(u.country || '').toLowerCase() === String(c).toLowerCase()));
+    if (none.length) return warn('send', 'Delivery', 'Delivery countries have couriers', `No approved courier yet in ${none.join(', ')}.`, 'Senders there are told no courier can take their delivery.', 'Approve ride drivers (they carry deliveries unless they switch it off), or pros with the "Pick & Drop" skill.');
+    return ok('send', 'Delivery', 'Delivery countries have couriers', on.map(c => `${c}: ${couriers.filter(u => String(u.country || '').toLowerCase() === String(c).toLowerCase()).length}`).join(', '));
+  }));
+  out.push(await safe('send_nocode', 'Delivery', 'Deliveries handed over without the code are checked', async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const late = await db.filter('contracts', c => c.delivery && c.delivery.send && c.status === 'active' && c.handover && (c.handover.dropoff || []).length && !c.handover.dropoff[0].codeVerified && Date.now() - new Date(c.handover.dropoff[0].at).getTime() > DAY);
+    if (late.length) return warn('send_nocode', 'Delivery', 'Deliveries handed over without the code are checked', `${late.length} deliver${late.length === 1 ? 'y was' : 'ies were'} dropped off without the receiver's code more than a day ago and the sender hasn't confirmed.`, 'The courier is not paid until someone checks it arrived.', 'Admin → Delivery: call the sender, then close it from Admin → Disputes if needed.');
+    return ok('send_nocode', 'Delivery', 'Deliveries handed over without the code are checked', 'None waiting.');
+  }));
   out.push(await safe('maps', 'Rides', 'Maps are on a provider that allows a business app', async () => {
     if ((process.env.MAPBOX_TOKEN || '').trim() || process.env.MAP_TILE_URL) return ok('maps', 'Rides', 'Maps are on a provider that allows a business app', 'Yes.');
     return warn('maps', 'Rides', 'Maps are on a provider that allows a business app', 'Maps use OpenStreetMap\'s free servers.', 'Their rules don\'t allow a busy app to rely on them; maps may load slowly or be blocked as Trothen grows.', 'Render: add MAPBOX_TOKEN (free tier, business use allowed).');
@@ -432,7 +448,7 @@ const GO = {
   ad_media: 'advertising', ads_paid: 'advertising', calls: 'callhealth', backup: 'golive',
   email: 'golive', email_dns: 'golive', outbox: 'golive', sms: 'golive', signin_attack: 'accesslogs',
   held_long: 'payments', money_match: 'payments', pay_setup: 'payments', pay_wait: 'payments', payouts: 'payments', refunds: 'payments',
-  momo: 'tokens', rate: 'pricing', maps: 'rides', rides: 'rides', routes: 'rides',
+  momo: 'tokens', rate: 'pricing', maps: 'rides', rides: 'rides', routes: 'rides', send: 'send', send_nocode: 'send',
   launch_sanctions: 'categories', live_countries: 'categories', featured_paid: 'pricing', launch_support_phone: 'settings', launch_company: 'settings',
 };
 const goFor = (key) => GO[key] || (String(key).startsWith('launch_') ? 'golive' : null);

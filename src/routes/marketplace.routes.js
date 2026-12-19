@@ -451,7 +451,8 @@ router.get('/homepage-content', async (req, res) => {
   const liveCountries = (await db.filter('countries', c => c.status === 'live')).map(c => c.name);
   // v216: which countries have rides switched on, so the home page shows the Rides tile only where they run
   const rideCountries = await getSetting('rideEnabledCountries');
-  res.json({ ...content, featuredCountries: liveCountries, rideCountries: Array.isArray(rideCountries) ? rideCountries : [], isCustomized });
+  const sendCountries = await getSetting('sendEnabledCountries'); // v226: Delivery
+  res.json({ ...content, featuredCountries: liveCountries, rideCountries: Array.isArray(rideCountries) ? rideCountries : [], sendCountries: Array.isArray(sendCountries) ? sendCountries : [], isCustomized });
 });
 
 // GET /api/about-us-content, /api/terms-of-service-customer-content,
@@ -2415,6 +2416,8 @@ async function handleRespondOffer(req, res) {
   const isDirectBooking = contract.status === 'pending_provider_confirmation' && !contract.jobId;
 
   if (decision === 'decline') {
+    // v226: a courier said no to a Delivery request: it goes to the next nearest courier, with the money still held
+    if (contract.delivery && contract.delivery.send) { const moved = await require('../send').passOn(contract, 'declined'); if (moved) return res.json({ contract: moved, escrow: null, passedOn: true }); }
     if (isDirectBooking || isJobSelection) {
       // Escrow was already funded at booking/selection time — declining
       // refunds it, same treatment as a cancellation.

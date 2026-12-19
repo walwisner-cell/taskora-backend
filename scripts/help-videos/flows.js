@@ -153,6 +153,36 @@ module.exports = [
     },
   },
   {
+    key: 'send', group: 'public', topic: 'Delivery', as: 'u_jordan', title: 'Send a parcel, or a shopping run', tagline: 'A checked courier carries it, and hands it over only for the receiver\'s code',
+    start: () => goToCustomerDashboard('overview'),
+    async steps(d) {
+      await d.say('In this video, you will send a parcel across town with a checked courier. You can also ask a courier to do your shopping.', 3600);
+      await open(d, 'send', 'Delivery');
+      await d.say('This is Delivery. Your deliveries show here, with a form below for a new one.', 3000);
+      await d.show('#send-form button:has-text("Send a parcel")', 'Choose Send a parcel, or Shopping run.', 2600);
+      await d.say('First, say where the courier collects it.', 2200);
+      await d.run(() => { JOB_PIN.sendfrom = { latitude: 6.3007, longitude: -10.7969, source: 'map' }; renderJobPin('sendfrom'); });
+      await d.type('#sendfrom-name', 'ELWA Junction, blue gate by the Total station', 'Tap Use my location, or Choose on a map. Then give the place a name or a landmark couriers know.');
+      await d.run(() => { JOB_PIN.sendto = { latitude: 6.2860, longitude: -10.7650, source: 'map' }; renderJobPin('sendto'); });
+      await d.type('#sendto-name', 'Sinkor 12th Street', 'Then say where it is going.');
+      await d.show('input[name="size"][value="small"]', 'Choose how big it is: small, medium or large. Only couriers whose vehicle can carry it are offered.', 3600);
+      await d.type('#send-what', 'A pair of shoes in a box', 'Say what you are sending.');
+      await d.type('#send-value', '5000', 'Say what it is worth, in Liberian dollars. Deliveries carry things worth up to two hundred US dollars.');
+      await d.type('#send-rname', 'Ama Kollie', 'Type the name of the person receiving it.');
+      await d.type('#send-rphone', '+231 77 123 4567', 'And their phone number, so the courier can call them.');
+      await d.tap('#send-ragreed', 'Tick the box to confirm they agreed to you sharing their number.');
+      await d.show('input[name="payment"][value="app"]', 'Choose how you pay. In the app, Trothen holds the money until the parcel is handed over. Where cash is on, you or the receiver can pay the courier in cash.', 4600);
+      await d.tap('summary:has-text("What couriers can")', 'Open the list of things couriers can\'t carry, and read it.');
+      await d.tap('#send-agree', 'Tick the box to confirm your parcel is nothing on that list.');
+      await d.tap('#send-quote-btn', 'Tap See couriers and prices.');
+      await d.show('#send-quote button:has-text("Send to the nearest courier")', 'You see the couriers near you, each with their price in Liberian dollars, and how far away they are.', 3600);
+      await d.say('Tap Send to the nearest courier, or choose one. If they can\'t take it, Trothen offers it to the next nearest courier by itself.', 4000);
+      await d.say('You then see a four-digit code. Send it to the receiver. Trothen also texts it to them. The courier hands the parcel over only for that code.', 4400);
+      await d.say('The courier takes a photo when they collect it, and again at drop-off. You can see both, and follow each step in Delivery.', 3800);
+      await d.say('For a shopping run, write your list and the most the courier may spend. The courier adds a photo of the receipt, and you get back what was not spent.', 4600);
+    },
+  },
+  {
     key: 'sharedrides', group: 'public', topic: 'Rides', as: 'u_keisha', title: 'Give shared rides', tagline: 'Set the route you run, the free seats and the price of a seat',
     start: () => apiFetch('DELETE', '/rides/driver/shared').catch(() => {}).then(() => selectProviderSection('overview')), // each recording starts with shared rides off
     async steps(d) {

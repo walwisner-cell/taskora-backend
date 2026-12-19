@@ -65,6 +65,8 @@ const DEFAULTS = {
   rentalGuestFeePercent: 5, // v180: Trothen's service fee a rental guest pays on top of the price
   rentalHostFeePercent: 3,  // v180: taken from the price when a guest books (no commission at payout)
   rideEnabledCountries: ['Liberia'],
+  sendEnabledCountries: ['Liberia'], // v226: Delivery (parcels and shopping runs), on per country
+  sendMaxValueUsd: 200,              // v226: the most a parcel can be worth, and the most a shopping run can spend
   rideMaxKm: 40,          // longest trip a rider can request
   rideSearchKm: 15,       // how far from the pickup a driver can be and still be offered
   rideAnswerMinutes: 5,   // how long a driver has to answer a ride request

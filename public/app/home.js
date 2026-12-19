@@ -29,7 +29,7 @@
     if (typeof ES_TEXT === 'object' && ES_TEXT) Object.entries({
       'Post a job': 'Publicar un trabajo', 'Book a ride': 'Pedir un viaje', 'Start something new': 'Empezar algo nuevo',
       'Favourite pros': 'Profesionales favoritos', 'Pros you saved, to book again': 'Los que guardaste, para volver a reservar', 'Your favourite pros': 'Tus profesionales favoritos', 'See all': 'Ver todos', 'Book again': 'Reservar de nuevo',
-      'Rides': 'Viajes', 'Soon': 'Pronto', 'Delivery': 'Envíos', 'Parcels and shopping runs': 'Paquetes y compras por encargo', 'Delivery is coming soon. You will be able to send parcels of any size and ask a driver to do your shopping.': 'Los envíos llegan muy pronto. Podrás enviar paquetes de cualquier tamaño y pedir a un conductor que haga tus compras.', 'Coming soon to': 'Pronto en', 'Coming soon': 'Muy pronto', 'Rides are not open': 'Los viajes aún no están abiertos', 'in': 'en', 'yet. They will show here as soon as drivers can take riders.': 'Aparecerán aquí en cuanto los conductores puedan llevar pasajeros.',
+      'Rides': 'Viajes', 'Soon': 'Pronto', 'Delivery': 'Envíos', 'Parcels and shopping runs': 'Paquetes y compras por encargo', 'Delivery is not open where you are yet. It will show here as soon as couriers can take deliveries.': 'Los envíos llegan muy pronto. Podrás enviar paquetes de cualquier tamaño y pedir a un conductor que haga tus compras.', 'Coming soon to': 'Pronto en', 'Coming soon': 'Muy pronto', 'Rides are not open': 'Los viajes aún no están abiertos', 'in': 'en', 'yet. They will show here as soon as drivers can take riders.': 'Aparecerán aquí en cuanto los conductores puedan llevar pasajeros.',
       'Needs you': 'Te necesita', 'All bookings': 'Todas las reservas', 'Good morning': 'Buenos días', 'Good afternoon': 'Buenas tardes',
       'Good evening': 'Buenas noches', 'Your next booking': 'Tu próxima reserva', 'Happening now': 'En curso ahora', 'On the way': 'En camino',
       'The pro has arrived': 'El profesional llegó', 'Booked': 'Reservado', 'Track on the map': 'Seguir en el mapa', 'Message': 'Mensaje',
@@ -249,6 +249,7 @@
   // try (before the app was ready) remembered "no rides anywhere" for good,
   // so the Rides tile could stay on "Soon" where rides are open.
   let rideLoaded = false, rideLoading = null;
+  let sendCountries = null; // v226: where Delivery is open
   async function loadRideCountries() {
     if (rideLoaded) return rideCountries;
     if (rideLoading) return rideLoading;
@@ -257,6 +258,7 @@
         if (typeof BACKEND_AVAILABLE !== 'undefined' && BACKEND_AVAILABLE) {
           const c = await apiFetch('GET', '/homepage-content');
           rideCountries = Array.isArray(c && c.rideCountries) ? c.rideCountries.map(x => String(x).toLowerCase()) : [];
+          sendCountries = Array.isArray(c && c.sendCountries) ? c.sendCountries.map(x => String(x).toLowerCase()) : [];
           liveCountry = (c && Array.isArray(c.featuredCountries) && c.featuredCountries[0]) || ''; // v222
           rideLoaded = true;
         } else if (!rideCountries) rideCountries = [];
@@ -279,6 +281,18 @@
     const u = typeof AUTH !== 'undefined' && AUTH.user;
     return (u && u.country) || liveCountry || '';
   }
+  // v226: Delivery is open where the team switched it on (for a visitor: anywhere it is open)
+  function sendHere() {
+    if (!sendCountries || !sendCountries.length) return false;
+    const u = typeof AUTH !== 'undefined' && AUTH.user;
+    if (!u) return true;
+    if (u.role === 'admin') return false;
+    return sendCountries.includes(String(u.country || '').toLowerCase());
+  }
+  function deliveryTile() {
+    return sendHere() ? tileHTML('delivery', p('Delivery'), p('Send a parcel, or have a courier do your shopping'), 'homeGo(\'delivery\')') : tileHTML('delivery', p('Delivery'), p('Parcels and shopping runs'), 'homeGo(\'delivery-soon\')');
+  }
+  function soonDelivery() { return window.homeGo('delivery-soon-say'); }
   function ridesSoonWords() { const w = soonPlace(); return w ? `${p('Coming soon to')} ${w}` : p('Coming soon'); }
   function tileHTML(key, name, line, go) {
     const [bg, svg] = ICON[key];
@@ -295,14 +309,14 @@
       ridesHere() ? tileHTML('rides', p('Book a ride'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', p('Rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
       tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
       tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
-      tileHTML('delivery', p('Delivery'), p('Parcels and shopping runs'), 'homeGo(\'delivery-soon\')'), // v225
+      deliveryTile(), // v226
       tileHTML('favs', p('Favourite pros'), p('Pros you saved, to book again'), 'homeGo(\'favs\')'), // v224
     ] : [
       tileHTML('services', k('tile_services'), k('tile_services_d'), 'homeGo(\'services\')'),
       ridesHere() ? tileHTML('rides', k('tile_rides'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', k('tile_rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
       tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
       tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
-      tileHTML('delivery', p('Delivery'), p('Parcels and shopping runs'), 'homeGo(\'delivery-soon\')'), // v225
+      deliveryTile(), // v226
     ];
     // v223: only when something changed. Rewriting the same tiles every half
     // second (while the page settles) replaced a button under a finger, so
@@ -315,8 +329,18 @@
     if (what === 'post') return openPostJobModal();
     if (what === 'favs') return goToCustomerDashboard('favorites'); // v224
     if (what === 'services') return typeof goCategoriesPage === 'function' ? goCategoriesPage() : goDirectory();
-    if (what === 'delivery-soon') { // v225: Delivery is being built; the lane shows it is on the way
-      return confirmDialog(p('Delivery is coming soon. You will be able to send parcels of any size and ask a driver to do your shopping.'), { confirmLabel: p('OK'), hideCancel: true });
+    if (what === 'delivery') { // v226
+      if (!u) { showToast(p('Sign in to send a delivery')); return showAuth('login'); }
+      if (u.role === 'provider') return goToProviderDashboard('send');
+      if (u.role === 'customer') return goToCustomerDashboard('send');
+      return;
+    }
+    if (what === 'delivery-soon') {
+      // v226: ask the server again first, in case the page loaded before it answered
+      return (async () => { rideLoaded = false; await loadRideCountries(); drawTiles(); if (sendHere()) return window.homeGo('delivery'); return soonDelivery(); })();
+    }
+    if (what === 'delivery-soon-say') { // v225: Delivery is being built; the lane shows it is on the way
+      return confirmDialog(p('Delivery is not open where you are yet. It will show here as soon as couriers can take deliveries.'), { confirmLabel: p('OK'), hideCancel: true });
     }
     if (what === 'rides-soon') {
       const w = soonPlace();

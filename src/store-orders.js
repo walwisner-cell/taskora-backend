@@ -185,6 +185,7 @@ async function deliveryOf(order) {
 // Something happened to a delivery booking: the driver said yes or no,
 // didn't answer, or it was cancelled. Tells the people who need to know.
 async function deliveryEvent(delivery, event) {
+  if (delivery && delivery.delivery && delivery.delivery.send) return require('./send').event(delivery, event); // v226: Delivery, its own service
   const d = delivery.delivery || {};
   const order = await db.find('contracts', c => c.id === d.forContractId);
   const driver = await db.find('users', u => u.id === delivery.providerId);

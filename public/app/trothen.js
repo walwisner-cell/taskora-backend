@@ -892,6 +892,8 @@ const PIN_MAPS = {};
 function pinWords(prefix) {
   if (prefix === 'ridefrom') return { title: 'Pick-up place', who: 'your driver' };
   if (prefix === 'rideto') return { title: 'Destination', who: 'your driver' };
+  if (prefix === 'sendfrom') return { title: 'Pick-up place', who: 'your courier' }; // v226: Delivery
+  if (prefix === 'sendto') return { title: 'Drop-off place', who: 'your courier' };
   if (prefix === 'sharedto') return { title: 'Your run ends at', who: 'riders' }; // v202: a driver's shared trip
   if (prefix === 'sharedfrom') return { title: 'Your run starts at', who: 'riders' }; // v207: the route a shared-ride driver runs
   if (/^sharedvia/.test(prefix)) return { title: 'On the way', who: 'riders' };
@@ -1037,7 +1039,7 @@ async function openMapPicker(prefix) {
   document.body.insertAdjacentHTML('beforeend', `<div class="modal-overlay open" id="map-pick-overlay" style="z-index:5350;">
     <div class="modal" style="max-width:min(760px,96vw);width:96vw;max-height:96vh;display:flex;flex-direction:column;" role="dialog" aria-modal="true" aria-label="Choose the job location on a map">
       <div class="modal-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-shrink:0;">
-        <div><h3 style="margin:0;">${escapeHtml(tr(({ ridefrom: 'Where should the driver pick you up?', rideto: 'Where are you going?', rdonline: 'Where are you now?', plcpin: 'Where is this place?' })[prefix] || 'Where is the job?'))}</h3><p style="margin:4px 0 0;">${escapeHtml(tr('Slide the map until the pin sits on the right spot, then press "Use this spot".'))}</p></div>
+        <div><h3 style="margin:0;">${escapeHtml(tr(({ sendfrom: 'Where does the courier collect it?', sendto: 'Where is it going?', ridefrom: 'Where should the driver pick you up?', rideto: 'Where are you going?', rdonline: 'Where are you now?', plcpin: 'Where is this place?' })[prefix] || 'Where is the job?'))}</h3><p style="margin:4px 0 0;">${escapeHtml(tr('Slide the map until the pin sits on the right spot, then press "Use this spot".'))}</p></div>
         <button class="modal-close" onclick="closeMapPicker()" aria-label="Close">✕</button>
       </div>
       <div class="modal-body" style="overflow:auto;flex:1 1 auto;min-height:0;">
@@ -16947,7 +16949,7 @@ async function cancelDriverRequest(contractId) {
 
 // ── DRIVERS: prices and delivery jobs ──────────────────────────────────
 let DELIVERIES = null, DRIVER_INFO = null;
-PROVIDER_SECTIONS.deliveries = () => `<div class="dash-header"><div><div class="dash-title">${escapeHtml(tr('Deliveries'))}</div><div class="dash-sub">${escapeHtml(tr('Pick-and-drop jobs for store orders, and your delivery prices'))}</div></div></div><div id="deliveries-body"><div class="panel" style="color:var(--slate);">${escapeHtml(tr('Loading…'))}</div></div>`;
+PROVIDER_SECTIONS.deliveries = () => `<div class="dash-header"><div><div class="dash-title">${escapeHtml(tr('Deliveries'))}</div><div class="dash-sub">${escapeHtml(tr('Parcels, shopping runs and store orders to carry, and your delivery prices'))}</div></div></div><div id="deliveries-body"><div class="panel" style="color:var(--slate);">${escapeHtml(tr('Loading…'))}</div></div>`;
 { const _selectProviderSection = selectProviderSection; selectProviderSection = function (key) { const r = _selectProviderSection.apply(this, arguments); if (key === 'deliveries') loadDeliveries(); return r; }; }
 // The Deliveries page is only in the menu for pros who do pick-and-drop.
 async function checkDriverMenu() {
@@ -16967,7 +16969,7 @@ async function loadDeliveries() {
   const r = DRIVER_INFO.rates, mi = usesMiles();
   const perUnit = mi ? r.perKm * KM_PER_MI : r.perKm;
   const waiting = DELIVERIES.filter(d => d.status === 'pending_provider_confirmation'), going = DELIVERIES.filter(d => d.status === 'active'), done = DELIVERIES.filter(d => !['pending_provider_confirmation', 'active'].includes(d.status));
-  const job = (d) => `<div class="delivery-job" style="padding:12px 0;border-top:1px solid var(--border);">
+  const job = (d) => d.send && typeof window.sendJobHTML === 'function' ? window.sendJobHTML(d) : `<div class="delivery-job" style="padding:12px 0;border-top:1px solid var(--border);">
       <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline;"><div style="font-weight:700;color:var(--navy);">${escapeHtml(d.storeName)} <span style="font-weight:400;color:var(--slate);">· ${escapeHtml(tr('order'))} #${escapeHtml(d.orderNumber)}</span></div><div style="font-weight:800;color:var(--navy);">${driverMoney(d.price)}</div></div>
       <div style="font-size:13.5px;margin-top:4px;line-height:1.6;">
         <div>📦 ${escapeHtml(d.items || '')}${d.size ? ` <span class="badge badge-neutral" style="font-size:11px;">${escapeHtml(tr((GOOD_SIZES.find(x => x[0] === d.size) || [])[1] || d.size))}</span>` : ''}</div>

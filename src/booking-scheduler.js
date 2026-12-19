@@ -8,6 +8,8 @@ const { notify } = require('./notify');
 // check in POST /contracts/:id/respond-offer can reuse the exact same
 // logic instead of duplicating it.
 async function expireOneBooking(contract) {
+  // v226: a courier didn't answer a Delivery request: the next nearest courier is asked, the money still held
+  if (contract.delivery && contract.delivery.send && contract.status === 'pending_provider_confirmation') { const moved = await require('./send').passOn(contract, 'expired'); if (moved) return moved; }
   const escrow = await db.find('escrowTransactions', e => e.contractId === contract.id);
   if (escrow && escrow.status === 'held') {
     await db.update('escrowTransactions', escrow.id, { status: 'refunded' });
