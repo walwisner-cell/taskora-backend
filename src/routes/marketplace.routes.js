@@ -449,7 +449,9 @@ router.get('/homepage-content', async (req, res) => {
   // Admin → Locations & Countries, live, every time this loads. Editing
   // this line now means editing the real thing, not a duplicate of it.
   const liveCountries = (await db.filter('countries', c => c.status === 'live')).map(c => c.name);
-  res.json({ ...content, featuredCountries: liveCountries, isCustomized });
+  // v216: which countries have rides switched on, so the home page shows the Rides tile only where they run
+  const rideCountries = await getSetting('rideEnabledCountries');
+  res.json({ ...content, featuredCountries: liveCountries, rideCountries: Array.isArray(rideCountries) ? rideCountries : [], isCustomized });
 });
 
 // GET /api/about-us-content, /api/terms-of-service-customer-content,

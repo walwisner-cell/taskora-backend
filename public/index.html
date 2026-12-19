@@ -2787,6 +2787,7 @@
   <header class="hero">
     <div class="hero-grid">
       <div class="hero-copy">
+        <h1 class="home-hello" id="home-hello" hidden></h1>
         <h1 class="hero-title"><span id="hero-prefix">Local</span> <span class="hero-blank"><span id="hero-rotating-word" class="hero-rotating-word">pros</span></span> <span id="hero-suffix">you can check before you hire.</span></h1>
         <p class="hero-lede" id="hero-subheadline">Every pro on Trothen has had their government ID checked. You agree the price and the work in writing, and your payment is held until you mark the job done.</p>
 
@@ -2804,48 +2805,28 @@
           <ul class="composer-suggest" id="composer-suggest" role="listbox" hidden></ul>
         </div>
 
+        <!-- v216: the promise, said once, in three short lines (Admin → Settings → Front page wording → Trust list) -->
+        <ul class="hero-ticks" id="hero-ticks">
+          <li data-i18n="trust_id">Government ID checked by our team</li>
+          <li data-i18n="trust_contract">Written agreement for every booking</li>
+          <li data-i18n="trust_payment">Payment held until the job is done</li>
+        </ul>
+
         <p class="hero-shortcuts"><span data-i18n="hero_often">Often booked:</span>
           <button type="button" onclick="filterCat('Plumbing')">Plumbing</button>
           <button type="button" onclick="filterCat('Cleaning')">Cleaning</button>
           <button type="button" onclick="filterCat('Electrical')">Electrical</button>
           <button type="button" onclick="filterCat('Tutoring')">Tutoring</button>
-          <button type="button" onclick="filterCat('Moving')">Moving</button>
-          <button type="button" onclick="filterCat('Painting')">Painting</button>
+          <button type="button" class="hero-shortcut-all" onclick="goCategoriesPage()" data-i18n="chips_all">Show all kinds of work</button>
         </p>
       </div>
 
-      <!-- The job ticket. Illustrates the real booking flow step by step;
-           no names, prices or people are invented. -->
-      <div class="hero-stage">
-      <section class="ticket" aria-labelledby="ticket-title">
-        <div class="ticket-head">
-          <div class="ticket-title-row">
-            <h2 id="ticket-title" data-i18n="ticket_title">What happens when you book</h2>
-            <span class="ticket-status" id="ticket-status" data-stage="0" data-i18n="ticket_status_1">Finding pros</span>
-          </div>
-          <div class="ticket-steps" role="tablist" aria-label="Booking steps">
-            <button type="button" role="tab" class="ticket-step is-on" aria-selected="true" data-step="0" onclick="ticketGo(0)"><span><b>1</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span><em data-i18n="ticket_s1">You ask</em></button>
-            <button type="button" role="tab" class="ticket-step" aria-selected="false" data-step="1" onclick="ticketGo(1)" tabindex="-1"><span><b>2</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span><em data-i18n="ticket_s2">You agree</em></button>
-            <button type="button" role="tab" class="ticket-step" aria-selected="false" data-step="2" onclick="ticketGo(2)" tabindex="-1"><span><b>3</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span><em data-i18n="ticket_s3">Payment held</em></button>
-            <button type="button" role="tab" class="ticket-step" aria-selected="false" data-step="3" onclick="ticketGo(3)" tabindex="-1"><span><b>4</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg></span><em data-i18n="ticket_s4">Job done</em></button>
-          </div>
-        </div>
-        <div class="ticket-body" role="tabpanel" aria-live="polite">
-          <dl class="ticket-fields" data-stage="0">
-            <div class="tf" data-from="0"><dt data-i18n="ticket_f_job">The job</dt><dd data-i18n="ticket_v_job">Kitchen tap is leaking</dd></div>
-            <div class="tf" data-from="0"><dt data-i18n="ticket_f_pro">Pro</dt><dd data-i18n="ticket_v_pro">ID checked by Trothen</dd></div>
-            <div class="tf" data-from="1"><dt data-i18n="ticket_f_terms">Price and scope</dt><dd data-i18n="ticket_v_terms">Agreed in writing</dd></div>
-            <div class="tf" data-from="2"><dt data-i18n="ticket_f_pay">Your payment</dt><dd data-i18n="ticket_v_pay">Held by Trothen</dd></div>
-            <div class="tf" data-from="3"><dt data-i18n="ticket_f_status">Status</dt><dd data-i18n="ticket_v_status">Complete, pro paid</dd></div>
-          </dl>
-          <div class="ticket-stamp" aria-hidden="true"><span data-i18n="ticket_stamp">Job done</span></div>
-          <p class="ticket-note" id="ticket-note" data-i18n="ticket_n1">Tell us the job and where it is. You'll see nearby pros whose ID we've checked, with their rates and reviews.</p>
-        </div>
-        <div class="ticket-foot">
-          <button type="button" class="ticket-next" id="ticket-next" onclick="ticketGo('next')" data-i18n="ticket_next">Next step</button>
-          <button type="button" class="ticket-post" onclick="openPostJobModal()" data-i18n="ticket_post">Post a job</button>
-        </div>
-      </section>
+      <!-- v216: every part of Trothen, one tap away (public/app/home.js draws the tiles:
+           Services, Rides where they're switched on, Market, Rentals; for a signed-in
+           customer: Post a job, Book a ride, Market, Rentals). -->
+      <div class="hero-stage home-tiles-wrap">
+        <h2 class="home-tiles-title" id="home-tiles-title" data-i18n="tiles_title">What do you need?</h2>
+        <div class="home-tiles" id="home-tiles"></div>
       </div>
     </div>
 
@@ -2854,7 +2835,10 @@
 
   <div id="customer-welcome-banner" style="display:none;"></div>
 
-  <!-- Real platform numbers, loaded from the server. -->
+  <!-- FEATURED PROVIDERS CAROUSEL (Pro/Super Pro perk — real data) -->
+  <div id="featured-carousel-section" style="display:none;"></div>
+  <!-- v212: ads with a picture or a short video (public/app/ad-media.js) -->
+  <!-- Real platform numbers, loaded from the server (v216: under the Featured slides). -->
   <div class="stats-strip">
     <div class="stats-inner">
       <div class="stat"><div class="stat-val" id="hero-stat-pros">—</div><div class="stat-label" data-i18n="stat_pros">pros with a checked ID</div></div>
@@ -2864,13 +2848,27 @@
     </div>
   </div>
 
-  <!-- FEATURED PROVIDERS CAROUSEL (Pro/Super Pro perk — real data) -->
-  <div id="featured-carousel-section" style="display:none;"></div>
-  <!-- v212: ads with a picture or a short video (public/app/ad-media.js) -->
   <div class="sponsored-slot" data-placement="home" style="display:none;"></div>
 
-  <!-- WHAT WE CHECK -->
-  <section class="checks">
+  <!-- v216: HOW BOOKING WORKS. One list of the four steps, in the wording the job
+       ticket used (Admin → Settings → Front page wording → How booking works).
+       "See exactly what we check" opens the four checks below. -->
+  <section class="how" aria-labelledby="how-title">
+    <div class="how-inner">
+      <h2 class="how-title" id="how-title" data-i18n="how_title">How booking works</h2>
+      <p class="how-sub" data-i18n="checks_sub">Four things Trothen does on every pro and every booking, so you're not taking anyone's word for it.</p>
+      <ol class="how-steps">
+        <li><span class="how-n" aria-hidden="true">1</span><div><strong data-i18n="ticket_s1">You ask</strong><p data-i18n="ticket_n1">Tell us the job and where it is.</p></div></li>
+        <li><span class="how-n" aria-hidden="true">2</span><div><strong data-i18n="ticket_s2">You agree</strong><p data-i18n="ticket_n2">You and the pro agree the price and the work.</p></div></li>
+        <li><span class="how-n" aria-hidden="true">3</span><div><strong data-i18n="ticket_s3">Payment held</strong><p data-i18n="ticket_n3">Trothen holds the money while the work is done.</p></div></li>
+        <li><span class="how-n" aria-hidden="true">4</span><div><strong data-i18n="ticket_s4">Job done</strong><p data-i18n="ticket_n4">When you mark the job done, the pro is paid.</p></div></li>
+      </ol>
+      <button type="button" class="how-more" id="how-more" aria-expanded="false" aria-controls="checks-section" onclick="homeToggleChecks()" data-i18n="how_check">See exactly what we check</button>
+    </div>
+  </section>
+
+  <!-- WHAT WE CHECK (v216: opens from "See exactly what we check") -->
+  <section class="checks" id="checks-section" hidden>
     <div class="checks-inner">
       <div class="checks-head">
         <h2 class="checks-title" data-i18n="checks_title">Before a pro can take your job</h2>
@@ -2912,8 +2910,9 @@
     <div class="work-track" id="work-track" tabindex="0" aria-label="Recent work photos"></div>
   </div>
 
-  <!-- CATEGORIES: a plain directory index. -->
-  <div class="section section-directory">
+  <!-- CATEGORIES: a plain directory index. (v216: not on the home page; the same list
+       is on the All categories page, reached from "Show all kinds of work".) -->
+  <div class="section section-directory" hidden>
     <div class="section-header">
       <div>
         <h2 class="section-title" data-i18n="cats_title">Every kind of work on Trothen</h2>
@@ -2997,6 +2996,7 @@
         </div>
       </div>
       <nav class="footer-links" aria-label="Footer">
+        <a onclick="goCategoriesPage()" data-i18n="footer_services">All services</a>
         <a onclick="showAboutPage()" data-i18n="footer_about">About Us</a>
         <a onclick="showCareersPage()" data-i18n="footer_careers">Careers</a>
         <a onclick="showContactPage()" data-i18n="footer_contact">Contact Us</a>
@@ -3004,6 +3004,7 @@
         <a onclick="showTermsPage()" data-i18n="footer_terms">Terms of Service</a>
         <a onclick="showPrivacyPolicy()">Privacy Policy</a>
         <a onclick="showPricing()" data-i18n="nav_become_pro">Become a Pro</a>
+        <a onclick="openAdvertiseForm()" data-i18n="footer_advertise">Advertise</a>
       </nav>
     </div>
     <div class="footer-base"><div class="footer-text">© Trothen</div></div>
@@ -3757,7 +3758,7 @@
     <button type="button" class="btn-solid" onclick="document.getElementById('install-help').hidden=true" data-i18n="install_ok">Got it</button>
   </div>
 </div>
-<script src="/app/trothen.js?v=826ab1d364" onerror="document.body.insertAdjacentHTML('afterbegin','<div style=&quot;padding:16px;background:#FBF3E4;color:#5C4A12;font:16px sans-serif;text-align:center;&quot;>Trothen is being updated. Please refresh this page in a minute.</div>')"></script>
+<script src="/app/trothen.js?v=26f6a6bb2d" onerror="document.body.insertAdjacentHTML('afterbegin','<div style=&quot;padding:16px;background:#FBF3E4;color:#5C4A12;font:16px sans-serif;text-align:center;&quot;>Trothen is being updated. Please refresh this page in a minute.</div>')"></script>
 <script src="/app/search-core.js?v=96027037a1"></script>
 <script src="/app/search-ui.js?v=097cd2dc8c"></script>
 <script src="/app/rides.js?v=c9cf39f22e"></script>
@@ -3801,6 +3802,7 @@
 <script src="/app/validate.js?v=6d4b531309"></script>
 <script src="/app/a11y.js?v=7a13a5f443"></script>
 <script src="/app/es-v152.js?v=0d10554e19"></script>
-<script src="/app/mobile.js?v=d4850238eb"></script>
+<script src="/app/mobile.js?v=727860bb37"></script>
+<script src="/app/home.js?v=59289ae27b"></script>
 </body>
 </html>

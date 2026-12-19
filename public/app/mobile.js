@@ -61,13 +61,25 @@
     bar.innerHTML = html;
   }
   function isDashOpen(containerId) {
+    if (state && state.home) { const h = document.getElementById('screen-home'); return !!(h && h.classList.contains('active') && document.body.classList.contains('home-me')); }
     const scr = document.getElementById(containerId === 'customer-nav' ? 'screen-customer' : 'screen-provider');
     return !!(scr && scr.classList.contains('active'));
   }
 
+  // v216: a signed-in customer's home page shows the tab bar too, with Home selected. Home is
+  // that page (not the dashboard's overview); the other tabs open the dashboard.
+  window.mtabHome = (on) => {
+    if (on) {
+      const items = typeof CUSTOMER_NAV_ITEMS !== 'undefined' ? CUSTOMER_NAV_ITEMS : [];
+      state = { containerId: 'customer-nav', items, activeKey: 'overview', fnName: 'mtabHomeGo', home: true };
+    } else if (state && state.home) state = null;
+    try { draw(); } catch (x) {}
+  };
+  window.mtabHomeGo = (key) => { if (key === 'overview') { if (typeof goHome === 'function') goHome(); return; } if (typeof goToCustomerDashboard === 'function') goToCustomerDashboard(key); };
   window.mtabGo = (key) => {
     if (!state) return;
     closeMore();
+    if (!state.home && state.containerId === 'customer-nav' && key === 'overview' && typeof goHome === 'function') { goHome(); window.scrollTo(0, 0); return; } // v216: Home is the customer's home page
     try { window[state.fnName](key); } catch (x) {}
     window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   };
