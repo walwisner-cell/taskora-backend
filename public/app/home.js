@@ -29,7 +29,7 @@
     if (typeof ES_TEXT === 'object' && ES_TEXT) Object.entries({
       'Post a job': 'Publicar un trabajo', 'Book a ride': 'Pedir un viaje', 'Start something new': 'Empezar algo nuevo',
       'Favourite pros': 'Profesionales favoritos', 'Pros you saved, to book again': 'Los que guardaste, para volver a reservar', 'Your favourite pros': 'Tus profesionales favoritos', 'See all': 'Ver todos', 'Book again': 'Reservar de nuevo',
-      'Rides': 'Viajes', 'Soon': 'Pronto', 'Coming soon to': 'Pronto en', 'Coming soon': 'Muy pronto', 'Rides are not open': 'Los viajes aún no están abiertos', 'in': 'en', 'yet. They will show here as soon as drivers can take riders.': 'Aparecerán aquí en cuanto los conductores puedan llevar pasajeros.',
+      'Rides': 'Viajes', 'Soon': 'Pronto', 'Delivery': 'Envíos', 'Parcels and shopping runs': 'Paquetes y compras por encargo', 'Delivery is coming soon. You will be able to send parcels of any size and ask a driver to do your shopping.': 'Los envíos llegan muy pronto. Podrás enviar paquetes de cualquier tamaño y pedir a un conductor que haga tus compras.', 'Coming soon to': 'Pronto en', 'Coming soon': 'Muy pronto', 'Rides are not open': 'Los viajes aún no están abiertos', 'in': 'en', 'yet. They will show here as soon as drivers can take riders.': 'Aparecerán aquí en cuanto los conductores puedan llevar pasajeros.',
       'Needs you': 'Te necesita', 'All bookings': 'Todas las reservas', 'Good morning': 'Buenos días', 'Good afternoon': 'Buenas tardes',
       'Good evening': 'Buenas noches', 'Your next booking': 'Tu próxima reserva', 'Happening now': 'En curso ahora', 'On the way': 'En camino',
       'The pro has arrived': 'El profesional llegó', 'Booked': 'Reservado', 'Track on the map': 'Seguir en el mapa', 'Message': 'Mensaje',
@@ -240,6 +240,7 @@
     post: ['#E5EEF8', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'],
     rides: ['#FDF3D2', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7 19v2M17 19v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>'],
     market: ['#E1F2E7', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1.5 11h-13zM9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'],
+    delivery: ['#FCE9DE', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>'], // v225
     rentals: ['#EDE7F6', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v9h-5v-5H9v5H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'],
   };
   let rideCountries = null; // from /api/homepage-content
@@ -281,8 +282,8 @@
   function ridesSoonWords() { const w = soonPlace(); return w ? `${p('Coming soon to')} ${w}` : p('Coming soon'); }
   function tileHTML(key, name, line, go) {
     const [bg, svg] = ICON[key];
-    const soon = /rides-soon/.test(go) ? `<span class="home-tile-soon">${e(p('Soon'))}</span>` : ''; // v222: on a phone, where the line under the name is hidden
-    return `<button type="button" class="home-tile" data-tile="${key}" onclick="${go}"><span class="home-tile-ic">${svg}</span><span class="home-tile-n">${e(name)}</span>${soon}<span class="home-tile-d">${e(line)}</span></button>`;
+    const soon = /-soon/.test(go) ? `<span class="home-tile-soon">${e(p('Soon'))}</span>` : ''; // v222: on a phone, where the line under the name is hidden
+    return `<button type="button" class="home-tile" data-tile="${key}" onclick="${go}"><span class="home-tile-ic">${svg}</span><span class="home-tile-tx"><span class="home-tile-n">${e(name)}</span><span class="home-tile-d">${e(line)}</span></span>${soon}</button>`; // v225: name and line stacked, as one lane
   }
   function drawTiles() {
     const box = $('home-tiles'); if (!box) return;
@@ -294,12 +295,14 @@
       ridesHere() ? tileHTML('rides', p('Book a ride'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', p('Rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
       tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
       tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
+      tileHTML('delivery', p('Delivery'), p('Parcels and shopping runs'), 'homeGo(\'delivery-soon\')'), // v225
       tileHTML('favs', p('Favourite pros'), p('Pros you saved, to book again'), 'homeGo(\'favs\')'), // v224
     ] : [
       tileHTML('services', k('tile_services'), k('tile_services_d'), 'homeGo(\'services\')'),
       ridesHere() ? tileHTML('rides', k('tile_rides'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', k('tile_rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
       tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
       tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
+      tileHTML('delivery', p('Delivery'), p('Parcels and shopping runs'), 'homeGo(\'delivery-soon\')'), // v225
     ];
     // v223: only when something changed. Rewriting the same tiles every half
     // second (while the page settles) replaced a button under a finger, so
@@ -312,6 +315,9 @@
     if (what === 'post') return openPostJobModal();
     if (what === 'favs') return goToCustomerDashboard('favorites'); // v224
     if (what === 'services') return typeof goCategoriesPage === 'function' ? goCategoriesPage() : goDirectory();
+    if (what === 'delivery-soon') { // v225: Delivery is being built; the lane shows it is on the way
+      return confirmDialog(p('Delivery is coming soon. You will be able to send parcels of any size and ask a driver to do your shopping.'), { confirmLabel: p('OK'), hideCancel: true });
+    }
     if (what === 'rides-soon') {
       const w = soonPlace();
       return confirmDialog(`${p('Rides are not open')}${w ? ' ' + p('in') + ' ' + w : ''} ${p('yet. They will show here as soon as drivers can take riders.')}`, { confirmLabel: p('OK'), hideCancel: true });

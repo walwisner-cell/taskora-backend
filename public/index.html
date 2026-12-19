@@ -24,7 +24,7 @@
 <meta name="apple-mobile-web-app-title" content="Trothen"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet"/>
 <style>
   :root {
     --navy: #0F2640;
@@ -42,8 +42,8 @@
     --text: #0E1A26;
     --muted: #56616D;
     --red: #B3423A;
-    --font-display: 'Barlow Semi Condensed', 'Arial Narrow', Arial, sans-serif;
-    --font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+    --font-display: 'Public Sans', Arial, sans-serif;
+    --font-body: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
     --r-control: 6px;
     --r-card: 10px;
     --r-sheet: 14px;
@@ -3599,56 +3599,45 @@
           <select class="form-input" id="pricing-country-select" style="width:auto;padding:6px 10px;font-size:14px;" onchange="this.dataset.userPicked='true';loadPricingPage(this.value)"></select>
         </div>
       </div>
-      <div class="pricing-grid">
-        <div class="pricing-card">
-          <div class="pricing-plan-name" data-i18n="plan1_name">Starter</div>
-          <div class="pricing-plan-desc" data-i18n="plan1_desc">Where every provider begins</div>
-          <div class="pricing-price" id="pricing-price-starter">$15<span>/month</span></div>
-          <div class="pricing-feat-list">
-            <div class="pricing-feat" data-i18n="plan1_f1">Smart job matching</div>
-            <div class="pricing-feat" data-i18n="plan1_f2">Identity verification & badge</div>
-            <div class="pricing-feat" data-i18n="plan1_f3">Escrow-protected payouts</div>
-            <div class="pricing-feat" data-i18n="plan1_f5">Standard placement in search</div>
-          </div>
-          <button class="pricing-cta" onclick="selectPlan('starter')" data-i18n="plan1_btn">Get Started</button>
-        </div>
-        <div class="pricing-card">
-          <div class="pricing-plan-name" data-i18n="plan2_name">Pro</div>
-          <div class="pricing-plan-desc" data-i18n="plan2_desc">Unlocked automatically: 50 completed jobs, 4.7+ rating, under 5% cancellations</div>
-          <div class="pricing-price" id="pricing-price-pro">$20<span>/month</span></div>
-          <div class="pricing-feat-list">
-            <div class="pricing-feat" data-i18n="plan2_f1">Everything in Starter</div>
-            <div class="pricing-feat" data-i18n="plan2_f2">Priority placement in matching</div>
-            <div class="pricing-feat" data-i18n="plan2_f4">Portfolio & review boosts</div>
-            <div class="pricing-feat" data-i18n="plan2_f5">Same-day payout option</div>
-          </div>
-          <div style="text-align:center;font-size:13px;color:var(--slate);padding:12px 8px;background:var(--offwhite);border-radius:8px;" data-i18n="plan2_note">🔒 Reached automatically once you qualify. Track your progress on your dashboard.</div>
-        </div>
-        <div class="pricing-card featured">
-          <div class="pricing-plan-badge" data-i18n="plan3_badge">Most Popular</div>
-          <div class="pricing-plan-name" data-i18n="plan3_name">Super Pro</div>
-          <div class="pricing-plan-desc" data-i18n="plan3_desc">500 completed jobs, 4.85+ rating, 12 months active. Reviewed by our team.</div>
-          <div class="pricing-price" id="pricing-price-superpro">$27<span>/month</span></div>
-          <div class="pricing-feat-list">
-            <div class="pricing-feat" data-i18n="plan3_f1">Everything in Pro</div>
-            <div class="pricing-feat" data-i18n="plan3_f2">Top placement in your zip code / community</div>
-            <div class="pricing-feat" data-i18n="plan3_f4">List in multiple categories</div>
-            <div class="pricing-feat" data-i18n="plan3_f5">Dedicated support line</div>
-          </div>
-          <div style="text-align:center;font-size:13px;color:var(--slate);padding:12px 8px;background:var(--offwhite);border-radius:8px;" data-i18n="plan3_note">🔒 Once you qualify, our team reviews and confirms this tier.</div>
-        </div>
-        <div class="pricing-card">
-          <div class="pricing-plan-name" data-i18n="plan4_name">Custom</div>
-          <div class="pricing-plan-desc" data-i18n="plan4_desc">For businesses, teams & institutions</div>
-          <div class="pricing-price" data-i18n="plan4_price">Custom pricing</div>
-          <div class="pricing-feat-list">
-            <div class="pricing-feat" data-i18n="plan4_f1">Multi-seat provider accounts</div>
-            <div class="pricing-feat" data-i18n="plan4_f2">Centralized billing & reporting</div>
-            <div class="pricing-feat" data-i18n="plan4_f3">Dedicated account manager</div>
-            <div class="pricing-feat" data-i18n="plan4_f4">Volume commission discounts</div>
-          </div>
-          <button class="pricing-cta" onclick="openSalesInquiryForm()" data-i18n="plan4_btn">Contact Sales</button>
-        </div>
+      <!-- v225: one comparison table instead of four cards (same words, ids and buttons) -->
+      <div class="pricing-compare-wrap" role="region" aria-label="Compare plans" tabindex="0">
+        <table class="pricing-compare">
+          <caption class="sr-only" data-i18n="cmp_caption">What each plan includes</caption>
+          <thead><tr><th scope="col" class="pc-corner" data-i18n="cmp_corner">What you get</th>
+            <th scope="col" class="pc-plan pc-plan-1"><span class="pc-bar" aria-hidden="true"></span>
+              <span class="pricing-plan-name" data-i18n="plan1_name">Starter</span>
+              <span class="pricing-plan-desc" data-i18n="plan1_desc">Where every provider begins</span>
+              <span class="pricing-price" id="pricing-price-starter">$15<span>/month</span></span></th>
+            <th scope="col" class="pc-plan pc-plan-2"><span class="pc-bar" aria-hidden="true"></span>
+              <span class="pricing-plan-name" data-i18n="plan2_name">Pro</span>
+              <span class="pricing-plan-desc" data-i18n="plan2_desc">Unlocked automatically: 50 completed jobs, 4.7+ rating, under 5% cancellations</span>
+              <span class="pricing-price" id="pricing-price-pro">$20<span>/month</span></span><span class="pc-how" data-i18n="plan2_note">Reached automatically once you qualify. Track your progress on your dashboard.</span></th>
+            <th scope="col" class="pc-plan pc-plan-3"><span class="pc-bar" aria-hidden="true"></span>
+              <span class="pricing-plan-name" data-i18n="plan3_name">Super Pro</span>
+              <span class="pricing-plan-desc" data-i18n="plan3_desc">500 completed jobs, 4.85+ rating, 12 months active. Reviewed by our team.</span>
+              <span class="pricing-price" id="pricing-price-superpro">$27<span>/month</span></span><span class="pc-how" data-i18n="plan3_note">Once you qualify, our team reviews and confirms this tier.</span></th>
+            <th scope="col" class="pc-plan pc-plan-4"><span class="pc-bar" aria-hidden="true"></span>
+              <span class="pricing-plan-name" data-i18n="plan4_name">Custom</span>
+              <span class="pricing-plan-desc" data-i18n="plan4_desc">For businesses, teams &amp; institutions</span>
+              <span class="pricing-price" data-i18n="plan4_price">Custom pricing</span></th>
+          </tr></thead>
+          <tbody>
+          <tr><th scope="row" data-i18n="cmp_match">Smart job matching</th><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td></tr>
+          <tr><th scope="row" data-i18n="cmp_id">ID check and Verified badge</th><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td></tr>
+          <tr><th scope="row" data-i18n="cmp_held">Payment held until the job is done</th><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td></tr>
+          <tr><th scope="row" data-i18n="cmp_place">Placement in search</th><td data-i18n="cmp_place1">Standard</td><td data-i18n="cmp_place2">Priority</td><td data-i18n="cmp_place3">Top in your area</td><td data-i18n="cmp_place4">Agreed with you</td></tr>
+          <tr><th scope="row" data-i18n="cmp_boost">Portfolio and review highlights</th><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td></tr>
+          <tr><th scope="row" data-i18n="cmp_payout">Same-day payout</th><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td></tr>
+          <tr><th scope="row" data-i18n="cmp_multi">List in more than one category</th><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td></tr>
+          <tr><th scope="row" data-i18n="cmp_support">Support line</th><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td></tr>
+          <tr><th scope="row" data-i18n="cmp_seats">Several staff on one account, one bill</th><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td></tr>
+          <tr><th scope="row" data-i18n="cmp_manager">Account manager</th><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-no"><span class="sr-only">Not included</span>—</td><td class="pc-yes"><span class="sr-only">Included</span>✓</td></tr>
+          </tbody>
+          <tfoot><tr><td></td>
+            <td><button class="pricing-cta" onclick="selectPlan('starter')" data-i18n="plan1_btn">Get Started</button></td>
+            <td colspan="2" class="pc-foot-note" data-i18n="cmp_earned">Pro and Super Pro are earned by doing good work. They can't be bought.</td>
+            <td><button class="pricing-cta pricing-cta-2" onclick="openSalesInquiryForm()" data-i18n="plan4_btn">Contact Sales</button></td></tr></tfoot>
+        </table>
       </div>
       <div class="pricing-sub" id="plans-fee-note" data-i18n="plans_fee_off" style="margin-top:22px;text-align:center;">The monthly fee isn't being charged during early access. When it starts, every pro gets notice first.</div>
     </div>
@@ -3759,7 +3748,7 @@
     <button type="button" class="btn-solid" onclick="document.getElementById('install-help').hidden=true" data-i18n="install_ok">Got it</button>
   </div>
 </div>
-<script src="/app/trothen.js?v=7e891ae5e0" onerror="document.body.insertAdjacentHTML('afterbegin','<div style=&quot;padding:16px;background:#FBF3E4;color:#5C4A12;font:16px sans-serif;text-align:center;&quot;>Trothen is being updated. Please refresh this page in a minute.</div>')"></script>
+<script src="/app/trothen.js?v=09ece510b7" onerror="document.body.insertAdjacentHTML('afterbegin','<div style=&quot;padding:16px;background:#FBF3E4;color:#5C4A12;font:16px sans-serif;text-align:center;&quot;>Trothen is being updated. Please refresh this page in a minute.</div>')"></script>
 <script src="/app/search-core.js?v=96027037a1"></script>
 <script src="/app/search-ui.js?v=097cd2dc8c"></script>
 <script src="/app/rides.js?v=cc27cf617f"></script>
@@ -3805,6 +3794,7 @@
 <script src="/app/a11y-v219.js?v=f4b9b76525"></script>
 <script src="/app/es-v152.js?v=0d10554e19"></script>
 <script src="/app/mobile.js?v=727860bb37"></script>
-<script src="/app/home.js?v=d829539e09"></script>
+<script src="/app/home.js?v=35062747a5"></script>
+<script src="/app/look.js?v=ba4c324b60"></script>
 </body>
 </html>
