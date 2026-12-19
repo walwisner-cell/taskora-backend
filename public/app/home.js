@@ -224,16 +224,26 @@
   };
   let rideCountries = null; // from /api/homepage-content
   let liveCountry = ''; // v222: where Trothen is live, for "Coming soon to …"
+  // v223: remembered only once the server has answered. Before, an early
+  // try (before the app was ready) remembered "no rides anywhere" for good,
+  // so the Rides tile could stay on "Soon" where rides are open.
+  let rideLoaded = false, rideLoading = null;
   async function loadRideCountries() {
-    if (rideCountries) return rideCountries;
-    try {
-      if (typeof BACKEND_AVAILABLE !== 'undefined' && BACKEND_AVAILABLE) {
-        const c = await apiFetch('GET', '/homepage-content');
-        rideCountries = Array.isArray(c && c.rideCountries) ? c.rideCountries.map(x => String(x).toLowerCase()) : [];
-        liveCountry = (c && Array.isArray(c.featuredCountries) && c.featuredCountries[0]) || ''; // v222
-      } else rideCountries = [];
-    } catch (x) { rideCountries = []; }
-    return rideCountries;
+    if (rideLoaded) return rideCountries;
+    if (rideLoading) return rideLoading;
+    rideLoading = (async () => {
+      try {
+        if (typeof BACKEND_AVAILABLE !== 'undefined' && BACKEND_AVAILABLE) {
+          const c = await apiFetch('GET', '/homepage-content');
+          rideCountries = Array.isArray(c && c.rideCountries) ? c.rideCountries.map(x => String(x).toLowerCase()) : [];
+          liveCountry = (c && Array.isArray(c.featuredCountries) && c.featuredCountries[0]) || ''; // v222
+          rideLoaded = true;
+        } else if (!rideCountries) rideCountries = [];
+      } catch (x) { if (!rideCountries) rideCountries = []; }
+      rideLoading = null;
+      return rideCountries;
+    })();
+    return rideLoading;
   }
   const isCustomer = () => !!(typeof AUTH !== 'undefined' && AUTH.user && AUTH.user.role === 'customer');
   function ridesHere() {
@@ -430,6 +440,7 @@
     tries++;
     const home = $('screen-home');
     if (home && home.classList.contains('active')) {
+      if (!rideLoaded) loadRideCountries().then(drawTiles); // v223: until the server has answered
       applyMode();
       if (isCustomer() && !$('me-wrap')) drawMe();
     }

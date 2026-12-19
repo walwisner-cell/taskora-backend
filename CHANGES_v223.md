@@ -31,6 +31,9 @@ If a redraw happened between finger down and finger up, the button touched was s
   - A tap the phone does deliver is not counted twice.
 - **The "Manual" button on admin pages:** a page that draws its content a moment after opening (Organizations, for one) could wipe the button out. It is now put back. This is also why the "sales" help video check failed in the full v222 run.
 
+## 3. The Rides tile could stay on "Soon"
+If the home page asked which countries have rides before the app was ready, it remembered "no rides anywhere" and never asked again, so the tile could stay on "Soon" where rides are open. It now asks again until the server answers. Pushed as a follow-up commit; three test runs in a row pass.
+
 ## Files
 - src/launch-countries.js
 - public/app/home.js
