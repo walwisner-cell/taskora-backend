@@ -586,7 +586,7 @@
   "topic": "Market",
   "computer": {
    "file": "help-market-computer",
-   "seconds": 82,
+   "seconds": 81,
    "transcript": [
     "In this video, you will find something in the Market, check it carefully, and buy it safely.",
     "Click Market in the menu on the left.",
@@ -642,12 +642,12 @@
   "title": "Your cart and checkout",
   "tagline": "One cart for every store, with the total before you pay",
   "audience": "all",
-  "seconds": 77,
+  "seconds": 78,
   "transcript": [
    "In this video, you will use your cart: add goods, check them, and pay for them, with the delivery.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
    "Tap Market.",
-   "Tap Add to cart on any good. You can add goods from different stores to the same cart.",
+   "Tap the cart button next to the price of any good to add it. You can add goods from different stores to the same cart.",
    "Tap Cart.",
    "Here is everything in your cart, grouped by store, with the price of each good.",
    "Change the quantity if you need more than one. Or tap Save for later, to keep a good without buying it now.",
@@ -659,11 +659,11 @@
   "topic": "Market",
   "computer": {
    "file": "help-cart-computer",
-   "seconds": 66,
+   "seconds": 67,
    "transcript": [
     "In this video, you will use your cart: add goods, check them, and pay for them, with the delivery.",
     "Click Market in the menu on the left.",
-    "Click Add to cart on any good. You can add goods from different stores to the same cart.",
+    "Click the cart button next to the price of any good to add it. You can add goods from different stores to the same cart.",
     "Click Cart in the menu on the left.",
     "Here is everything in your cart, grouped by store, with the price of each good.",
     "Change the quantity if you need more than one. Or click Save for later, to keep a good without buying it now.",

@@ -2577,7 +2577,7 @@ function languageSwitcherHTML() {
   // many navbar instances exist in the page at once.
   return `
     <div class="lang-switcher">
-      <button class="nav-btn lang-switcher-btn" onclick="this.nextElementSibling.classList.toggle('open')" aria-label="Language: ${I18N[CURRENT_LANG].lang_name}"><span class="lang-name">🌐 ${I18N[CURRENT_LANG].lang_name}</span><span class="lang-code" aria-hidden="true">${String(CURRENT_LANG).toUpperCase()}</span></button>
+      <button type="button" class="nav-btn lang-switcher-btn" onclick="const m=this.nextElementSibling;m.classList.toggle('open');this.setAttribute('aria-expanded',String(m.classList.contains('open')))" aria-haspopup="true" aria-expanded="false"><span class="lang-name"><span aria-hidden="true">🌐 </span>${I18N[CURRENT_LANG].lang_name}</span><span class="lang-code">${String(CURRENT_LANG).toUpperCase()}</span><span class="sr-only">, ${escapeHtml(tr('change language'))}</span></button>
       <div class="lang-dropdown">${options}</div>
     </div>`;
 }
@@ -3336,7 +3336,9 @@ function togglePasswordVisibility() {
   const icon = document.getElementById('password-toggle-icon');
   const showing = input.type === 'text';
   input.type = showing ? 'password' : 'text';
-  icon.textContent = showing ? '👁️' : '🙈';
+  icon.innerHTML = `<span aria-hidden="true">${showing ? '👁️' : '🙈'}</span>`;
+  icon.setAttribute('aria-pressed', String(!showing));
+  icon.setAttribute('aria-label', tr(showing ? 'Show password' : 'Hide password'));
 }
 
 // Reflects the EXACT rule the server actually enforces (8-72 characters,
@@ -12981,6 +12983,12 @@ function supportContactHTML(category) {
   const whatsapp = own ? own.whatsapp : SUPPORT_CONTACT.whatsapp;
   const phoneDisplay = own ? own.phoneDisplay : SUPPORT_CONTACT.phoneDisplay;
   const email = own ? own.email : SUPPORT_CONTACT.email;
+  // v219: never show the made-up starting number (+1 555 123 4567). Until
+  // the real number is set in Admin → Settings, point to the contact form
+  // (and the support email, when there is one).
+  if (!own && SUPPORT_CONTACT.isPlaceholder) {
+    return `<br/><br/>✉️ <a href="#" onclick="event.preventDefault();showContactPage()" style="color:inherit;font-weight:700;text-decoration:underline;">${escapeHtml(tr('Send us a message'))}</a>${email ? `<br/>✉️ Email: <a href="mailto:${escapeHtml(email)}" style="color:inherit;font-weight:700;text-decoration:underline;">${escapeHtml(email)}</a>` : ''}`;
+  }
   return `<br/><br/>📱 WhatsApp: <a href="https://wa.me/${whatsapp}" target="_blank" style="color:inherit;font-weight:700;text-decoration:underline;">Chat with us</a><br/>☎️ Call: <a href="tel:+${whatsapp}" style="color:inherit;font-weight:700;text-decoration:underline;">${phoneDisplay}</a>${email ? `<br/>✉️ Email: <a href="mailto:${escapeHtml(email)}" style="color:inherit;font-weight:700;text-decoration:underline;">${escapeHtml(email)}</a>` : ''}`;
 }
 
@@ -12995,7 +13003,7 @@ const SUPPORT_FAQ = [
   { keywords: ['match', 'ai match', 'how does matching work', 'algorithm'], answer: "When you post a job, verified pros in that category are ranked by rating, experience and distance. You'll see the best matches first." },
   { keywords: ['community', 'zip', 'postal', 'location match'], answer: "We show pros closest to you first, then widen the search to your city." },
   { keywords: ['phone verif', 'otp', 'verify my phone', 'text code'], answer: "Only your email address needs to be verified to create an account. If you'd like to verify your phone later (useful for two-factor login), you can do that any time from Settings." },
-  { keywords: ['human', 'agent', 'real person', 'support team', 'talk to someone', 'whatsapp', 'call'], answer: "You can contact our team at any time:" + supportContactHTML() + supportEmailLineHTML() },
+  { keywords: ['human', 'agent', 'real person', 'support team', 'talk to someone', 'whatsapp', 'call'], get answer() { return "You can contact our team at any time:" + supportContactHTML() + supportEmailLineHTML(); } },
   { keywords: ['hi', 'hello', 'hey'], answer: "I am Trothen's automated assistant. Ask about escrow, verification, disputes, payments, pricing or matching, or ask to speak with our team." },
 ];
 

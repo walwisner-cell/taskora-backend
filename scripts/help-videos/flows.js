@@ -209,7 +209,7 @@ module.exports = [
     async steps(d) {
       await d.say('In this video, you will use your cart: add goods, check them, and pay for them, with the delivery.', 3200);
       await open(d, 'market', 'Market');
-      await d.tap('.mk-card[data-id="good_cement"] .mk-cart-btn', 'Tap Add to cart on any good. You can add goods from different stores to the same cart.');
+      await d.tap('.mk-card[data-id="good_cement"] .mk-cart-btn', 'Tap the cart button next to the price of any good to add it. You can add goods from different stores to the same cart.');
       await open(d, 'cart', 'Cart');
       await d.show('#cart-section-body', 'Here is everything in your cart, grouped by store, with the price of each good.', 3200);
       await d.say('Change the quantity if you need more than one. Or tap Save for later, to keep a good without buying it now.', 3400);

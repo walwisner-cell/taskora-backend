@@ -317,6 +317,53 @@ async function runChecks() {
     if (at && now - at > 7 * 24 * HOUR) return warn('rate', 'Money', 'The exchange rate is up to date', `The L$ rate was last changed ${ago(now - at)} ago.`, 'It is set by hand, and prices in L$ follow it.', 'Admin → Settings → Exchange rates: set today\'s rate.');
     return ok('rate', 'Money', 'The exchange rate is up to date', 'Recent.');
   }));
+
+  // ── v219: Before launch ────────────────────────────────────────────────
+  // The things that must be done before real customers and real money, which
+  // code cannot do: settings, keys, legal and business steps. They come from
+  // the Go-live checklist (Admin → Go live) plus checks it did not have. They
+  // are listed here so one page shows everything critical; they do not send
+  // alerts (they are to-dos, not breakdowns).
+  const L = 'Before launch';
+  try {
+    const gl = require('./go-live');
+    const rep = await gl.readinessReport(null);
+    const items = (rep && rep.items) || [];
+    for (const it of items) {
+      // skip the one about the person looking, the optional ones, and those System Check already checks itself (email, backups)
+      if (['signed_in_real', 'email', 'backups'].includes(it.key) || it.severity === 'optional') continue;
+      const key = 'launch_' + it.key;
+      if (it.ok) out.push(ok(key, L, it.label, String(it.detail || 'Done.')));
+      else out.push((it.severity === 'required' || it.severity === 'business' ? bad : warn)(key, L, it.label, String(it.detail || 'Not done yet.'), 'A setup or business step that has not been done yet.', 'Admin → Go live shows this step and how to do it.'));
+    }
+  } catch (e) { out.push(warn('launch_golive', L, 'The Go-live checklist can be read', 'Could not read the Go-live checklist just now.', String(e.message || e), 'Open Admin → Go live.')); }
+
+  out.push(await safe('launch_sanctions', L, 'No country under sanctions is marked live', async () => {
+    const live = (await db.all('countries')).filter(c => c.status === 'live').map(c => c.name);
+    const has = (list) => live.filter(n => list.some(x => n.toLowerCase().replace(/[^a-z]/g, '').includes(x)));
+    const full = has(['cuba', 'iran', 'northkorea', 'democraticpeoplesrepublicofkorea']);
+    const some = has(['russia', 'belarus', 'syria', 'venezuela', 'myanmar', 'burma', 'sudan']);
+    const lbl = 'No country under sanctions is marked live';
+    if (full.length) return bad('launch_sanctions', L, lbl, `Marked live: ${full.join(', ')}. These countries are under full US sanctions, and UN or EU measures also apply. Offering payments or services to people there can break the law for the company, its bank, Stripe and Mobile Money partners.${some.length ? ` Also live, and under wide sanctions: ${some.join(', ')}.` : ''}`, 'Every country was marked live, not only the ones Trothen serves.', 'Admin → Go live → Step 3 (or Categories & Countries): keep only the countries you serve, then ask a lawyer before adding any country under sanctions. Partners such as Orange Money ask about this in their compliance questions.');
+    if (some.length) return warn('launch_sanctions', L, lbl, `Marked live, and under wide sanctions: ${some.join(', ')}.`, 'Every country was marked live, not only the ones Trothen serves.', 'Keep only the countries you serve, and ask a lawyer before serving these.');
+    return ok('launch_sanctions', L, lbl, 'None.');
+  }));
+
+  out.push(await safe('launch_support_phone', L, 'The support phone number is real', async () => {
+    const sc = (await getSetting('supportContact')) || {};
+    const fake = !sc.whatsapp || /^1?5551234567$/.test(String(sc.whatsapp).replace(/\D/g, '')) || /555\)?\s*123/.test(String(sc.phoneDisplay || ''));
+    if (fake) return bad('launch_support_phone', L, 'The support phone number is real', 'Support still has the made-up starting number, +1 (555) 123-4567. Until it is set, the help chat sends people to the contact form instead of showing it.', 'The real number was never entered.', 'Admin → Settings → Support Chat Contact Info: enter Trothen\'s real WhatsApp and phone number (for example your Liberian Orange or MTN line).');
+    return ok('launch_support_phone', L, 'The support phone number is real', String(sc.phoneDisplay || sc.whatsapp));
+  }));
+
+  out.push(await safe('launch_company', L, 'The company name and address match the business registration', async () => {
+    const f = (await getSetting('footerInfo')) || {};
+    const lbl = 'The company name and address match the business registration';
+    const name = String(f.companyName || '').trim(), where = String(f.location || '').trim();
+    if (!name || !where || (name === 'Trothen Tech Group' && where === 'Atlanta, GA')) return warn('launch_company', L, lbl, `Every page's footer says "${name || '(no name)'}, ${where || '(no address)'}", the values the app started with.`, 'The legal name and registered address have not been confirmed.', 'Admin → Settings → Site Footer: enter the exact registered name and address, as on the business registration and tax (TIN) papers, so the website, receipts, Terms and partner forms all match.');
+    return ok('launch_company', L, lbl, `${name}, ${where}`);
+  }));
+
   return out;
 }
 
@@ -335,6 +382,7 @@ async function run() {
   const next = { ...memo };
   for (const r of results) {
     const m = memo[r.key];
+    if (r.area === 'Before launch') continue; // v219: to-dos, not breakdowns: no alerts
     if (r.status === 'problem') {
       if (!m || m.words !== r.words && now - Date.parse(m.at) > HOUR || now - Date.parse(m.at) > 6 * HOUR) { await alertPeople(r, false); next[r.key] = { at: new Date().toISOString(), words: r.words }; }
     } else if (m) { await alertPeople(r, true); delete next[r.key]; }

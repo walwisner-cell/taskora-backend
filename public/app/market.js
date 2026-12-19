@@ -217,18 +217,58 @@
   function cardHTML(it) {
     // v176: a store good opens its own page (photos, description, sizes, size chart); a person's item opens as before
     const click = it.kind === 'store' ? (typeof openGood === 'function' ? `openGood(${jsArg(it.providerId)},${jsArg(it.id)})` : `openProStore(${jsArg(it.providerId)})`) : `openListing(${jsArg(it.id)})`;
-    const badge = it.kind === 'store' ? `<span class="badge badge-neutral" style="font-size:11px;">${e(t('Store'))}: ${e(it.storeName)}</span>` : (it.conditionLabel ? `<span class="badge badge-neutral" style="font-size:11px;">${e(t(it.conditionLabel))}</span>` : '');
-    return `<div class="mk-card" data-kind="${it.kind}" data-id="${e(it.id)}" role="button" tabindex="0" onclick="${click}" onkeydown="if(event.key==='Enter'){${click}}" style="cursor:pointer;border:1px solid var(--border);border-radius:12px;background:var(--white,#fff);overflow:hidden;display:flex;flex-direction:column;">
-      ${it.photo ? `<img src="${e(it.photo)}" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;background:#f2f4f7;"/>` : `<div style="width:100%;aspect-ratio:1;background:#f2f4f7;"></div>`}
-      <div style="padding:9px 10px 11px;display:flex;flex-direction:column;gap:4px;flex:1;">
-        <div style="font-weight:800;color:var(--navy);font-size:15.5px;">${money(it.price)}${it.localPrice ? ` <span style="font-weight:400;color:var(--slate);font-size:12px;">${e(localMoney(it.localPrice))}</span>` : ''}</div>
-        <div style="font-size:14px;color:var(--text,#1b2533);line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">${typeof highlightHTML === 'function' && M.q ? highlightHTML(it.title, M.q) : e(it.title)}</div>
-        ${typeof specsLine === 'function' && it.specRows && it.specRows.length ? `<div class="mk-specs" style="font-size:12px;color:var(--slate);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${e(specsLine(it.specRows, 3))}</div>` : ''}
-        <div>${badge}</div>
-        ${it.tradePrice ? `<div style="font-size:12.5px;color:#0f766e;font-weight:700;">${e(t('Trade price for pros'))}: ${money(it.tradePrice)}</div>` : ''}
-        ${it.kind === 'store' && typeof cartAddFromMarket === 'function' ? `<button type="button" class="btn-sm ${it.hasOptions ? 'btn-sm-outline' : 'btn-sm-primary'} mk-cart-btn" style="margin-top:4px;" onkeydown="event.stopPropagation()" onclick="event.stopPropagation();${it.hasOptions ? (typeof openGood === 'function' ? `openGood(${jsArg(it.providerId)},${jsArg(it.id)})` : `openProStore(${jsArg(it.providerId)})`) : `cartAddFromMarket(${jsArg(it.providerId)},${jsArg(it.id)},this)`}">${e(t(it.hasOptions ? 'Choose options' : 'Add to cart'))}</button>` : ''}
-        <div style="font-size:12px;color:var(--slate);margin-top:auto;">${e(it.city || '')}${it.seller ? ` · ${e(it.seller.name)}${it.seller.verified ? ' ✓' : ''} ${stars(it.seller)}${it.seller.isNew ? ` · <span style="color:#8a5a00;">${e(t('New seller'))}</span>` : ''}` : ''}</div>
+    // v219: a compact card. The item's name is the card's one real button
+    // (keyboard and screen readers); a tap anywhere else on the card opens it
+    // too. "Add to cart" is its own button, not inside another (WCAG 4.1.2).
+    const sub = it.kind === 'store' ? (it.storeName || '') : (it.conditionLabel ? t(it.conditionLabel) : '');
+    const s = it.seller;
+    const meta = [it.city || '', s ? `${s.name}${s.verified ? ' ✓' : ''}` : ''].filter(Boolean).map(x => e(x)).join(' · ');
+    const metaLine = meta || (s && s.rating) ? `<div class="mk-meta">${meta}${s && s.rating ? ` <span class="mk-star">★ ${Number(s.rating).toFixed(1)}</span>` : ''}${s && s.isNew ? ` · <span class="mk-new">${e(t('New seller'))}</span>` : ''}</div>` : '';
+    const name = typeof highlightHTML === 'function' && M.q ? highlightHTML(it.title, M.q) : e(it.title);
+    return `<div class="mk-card" data-kind="${it.kind}" data-id="${e(it.id)}" onclick="${click}">
+      ${it.photo ? `<img class="mk-photo" src="${e(it.photo)}" alt="" loading="lazy"/>` : `<div class="mk-photo"></div>`}
+      <div class="mk-body">
+        <div class="mk-top"><div class="mk-price">${money(it.price)}${it.localPrice ? ` <span class="mk-local">${e(localMoney(it.localPrice))}</span>` : ''}</div>${it.kind === 'store' && typeof cartAddFromMarket === 'function' ? `<button type="button" class="mk-cart-btn mk-cart-ic${it.hasOptions ? ' is-options' : ''}" onclick="event.stopPropagation();${it.hasOptions ? (typeof openGood === 'function' ? `openGood(${jsArg(it.providerId)},${jsArg(it.id)})` : `openProStore(${jsArg(it.providerId)})`) : `cartAddFromMarket(${jsArg(it.providerId)},${jsArg(it.id)},this)`}" aria-label="${e(t(it.hasOptions ? 'Choose options' : 'Add to cart'))}: ${e(it.title)}" title="${e(t(it.hasOptions ? 'Choose options' : 'Add to cart'))}"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.2 10.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>${it.hasOptions ? '' : '<path d="M13 9.5v4M11 11.5h4"/>'}</svg></button>` : ''}</div>
+        <button type="button" class="mk-name" onclick="event.stopPropagation();${click}">${name}</button>
+        ${typeof specsLine === 'function' && it.specRows && it.specRows.length ? `<div class="mk-specs mk-line">${e(specsLine(it.specRows, 3))}</div>` : ''}
+        ${sub ? `<div class="mk-sub mk-line">${e(sub)}</div>` : ''}
+        ${it.tradePrice ? `<div class="mk-trade">${e(t('Trade price for pros'))}: ${money(it.tradePrice)}</div>` : ''}
+        ${metaLine}
       </div></div>`;
+  }
+  if (!document.getElementById('mk-card-css')) {
+    const st = document.createElement('style'); st.id = 'mk-card-css';
+    st.textContent = `
+      .mk-grid { grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)) !important; gap:12px 10px !important; }
+      .mk-card { cursor:pointer; border:1px solid var(--border); border-radius:10px; background:var(--white, #fff); overflow:hidden; display:flex; flex-direction:column; }
+      .mk-card:hover { border-color:var(--navy); }
+      .mk-card:focus-within { border-color:var(--navy); }
+      .mk-photo { width:100%; aspect-ratio:1; object-fit:cover; background:#f2f4f7; display:block; }
+      .mk-body { padding:8px 10px 10px; display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
+      .mk-price { font-weight:800; color:var(--navy); font-size:16px; line-height:1.25; }
+      .mk-local { font-weight:400; color:var(--slate); font-size:12px; }
+      .mk-name { all:unset; box-sizing:border-box; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; line-height:1.3; color:var(--text, #1b2533); cursor:pointer; overflow-wrap:anywhere; }
+      .mk-name:focus-visible { outline:3px solid #F2C230; outline-offset:2px; border-radius:2px; }
+      .mk-line { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .mk-meta { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.35; }
+      .mk-sub, .mk-specs { font-size:12.5px; color:var(--slate); }
+      .mk-trade { font-size:12.5px; color:#0f766e; font-weight:700; }
+      .mk-meta { font-size:12px; color:var(--slate); margin-top:auto; padding-top:2px; }
+      .mk-star, .mk-new { color:#8A5A00; }
+      .mk-top { display:flex; align-items:flex-start; justify-content:space-between; gap:6px; min-height:24px; }
+      .mk-price { min-width:0; overflow-wrap:anywhere; padding-top:2px; }
+      .mk-card .mk-cart-ic { flex:0 0 40px; width:40px; height:40px; margin:-2px -4px 0 0; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; border:0; background:var(--teal, #1D5FA8); color:#fff; cursor:pointer; padding:0; }
+      .mk-card .mk-cart-ic.is-options { background:transparent; color:var(--teal, #1D5FA8); box-shadow:inset 0 0 0 1.5px currentColor; }
+      .mk-card .mk-cart-ic:hover { filter:brightness(1.08); }
+      .mk-card .mk-cart-ic:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+      .mk-card .mk-cart-ic:disabled { opacity:.6; cursor:default; }
+      html.dark .mk-card .mk-cart-ic.is-options { color:#9CC3F0; }
+      html.dark .mk-card { background:#12263D; border-color:#24405E; }
+      html.dark .mk-price, html.dark .mk-name { color:#E6EDF5; }
+      html.dark .mk-sub, html.dark .mk-specs, html.dark .mk-meta, html.dark .mk-local { color:#B7C7D8; }
+      html.dark .mk-star, html.dark .mk-new { color:#F2C230; }
+    `;
+    document.head.appendChild(st);
   }
 
   // ── one person's item ───────────────────────────────────────────────
