@@ -136,4 +136,29 @@ async function applyDeduction(items, payoutId) {
   }
 }
 
-module.exports = { envEnabled, getState, isBillable, priceFor, pricingRows, preview, sweepPlanInvoices, openInvoices, outstandingUsd, planDeduction, applyDeduction, MAX_SHARE_OF_PAYOUT };
+// v220: the providers whose Pro or Super Pro plan is paid up, so they may be
+// promoted (the Featured slides on the home page). Paid up means: plan
+// billing is on, this or last month's plan invoice is paid in full, and no
+// earlier invoice is still open. While plan billing is off nobody has paid,
+// so nobody is promoted as a paying pro.
+async function paidUpProviderIds(now = new Date()) {
+  const state = await getState();
+  if (!state.active) return new Set();
+  const thisMonth = periodOf(now);
+  const d = new Date(now); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1);
+  const lastMonth = periodOf(d);
+  const byPro = new Map();
+  for (const inv of await db.all('planInvoices')) {
+    if (!byPro.has(inv.providerId)) byPro.set(inv.providerId, []);
+    byPro.get(inv.providerId).push(inv);
+  }
+  const ok = new Set();
+  for (const [id, list] of byPro) {
+    const recentPaid = list.some(i => i.status === 'paid' && (i.period === thisMonth || i.period === lastMonth) && ['pro', 'superpro'].includes(i.plan));
+    const olderOpen = list.some(i => i.status === 'open' && i.period < thisMonth);
+    if (recentPaid && !olderOpen) ok.add(id);
+  }
+  return ok;
+}
+
+module.exports = { paidUpProviderIds, envEnabled, getState, isBillable, priceFor, pricingRows, preview, sweepPlanInvoices, openInvoices, outstandingUsd, planDeduction, applyDeduction, MAX_SHARE_OF_PAYOUT };

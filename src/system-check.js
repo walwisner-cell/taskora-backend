@@ -232,6 +232,41 @@ async function runChecks() {
     if (age > 2) return bad('backup', 'System', 'A backup was taken in the last 2 days', `The newest backup is from ${list[0].day} (${age} days ago).`, 'The nightly copy stopped.', 'Admin → Go-Live → backups: run one now, and send Render → Logs to the developer.');
     return ok('backup', 'System', 'A backup was taken in the last 2 days', `Newest: ${list[0].day} (${list[0].files} files). ${list.length} kept. Keep a copy outside Render too.`);
   }));
+  // v220: only paid ads are shown. An ad switched on with no payment recorded
+  // is hidden from visitors until someone records the payment.
+  out.push(await safe('ads_paid', 'Advertising', 'Every ad switched on is paid for', async () => {
+    const L = 'Every ad switched on is paid for';
+    const ads = require('./ads');
+    const now = new Date();
+    const on = (await db.all('advertisingInquiries')).filter(a => a.isLive === true && (!a.liveUntil || new Date(a.liveUntil) > now));
+    const unpaid = on.filter(a => !ads.isPaid(a));
+    const waiting = (await db.all('advertisingInquiries')).filter(a => !a.isLive && a.status === 'new' && a.providerId && !ads.isPaid(a));
+    if (unpaid.length) return bad('ads_paid', 'Advertising', L, `${unpaid.length} ad${unpaid.length === 1 ? ' is' : 's are'} switched on but not paid, so hidden from visitors: ${unpaid.slice(0, 5).map(a => `"${a.displayHeadline || a.companyName}"`).join(', ')}.`, 'They went live before v220, when payment was not recorded, or the payment record was removed.', 'Admin → Advertising: if the money arrived, use Record payment; if not, take the ad down or ask the business to pay. Trothen\'s own ads: a super admin can mark them "Trothen\'s own ad (no charge)".');
+    if (waiting.length) return warn('ads_paid', 'Advertising', L, `All ads that are on are paid. ${waiting.length} pro ad${waiting.length === 1 ? ' is' : 's are'} waiting for payment.`, 'The pro sent the ad without paying with tokens.', 'Admin → Advertising: contact the pro for payment, then Record payment and approve.');
+    return ok('ads_paid', 'Advertising', L, on.length ? `All ${on.length} paid (or Trothen's own).` : 'No ad is switched on.');
+  }));
+
+  // v220: which countries Trothen is live in, and that it is the chosen list
+  out.push(await safe('live_countries', 'Before launch', 'Trothen is live only where it operates', async () => {
+    const L = 'Trothen is live only where it operates';
+    const live = (await db.all('countries')).filter(c => c.status === 'live').map(c => c.name).sort();
+    const chosen = ((await getSetting('launchCountries')) || []).slice().sort();
+    if (!live.length) return bad('live_countries', 'Before launch', L, 'No country is live, so nobody can sign up.', 'Every country was switched off.', 'Admin → Categories & Countries: switch on Liberia.');
+    if (chosen.length && JSON.stringify(chosen) !== JSON.stringify(live)) return warn('live_countries', 'Before launch', L, `Live now: ${live.join(', ')}. The saved list says: ${chosen.join(', ')}.`, 'The list was changed outside the admin screens.', 'Admin → Categories & Countries: switch each country on or off once, so the saved list matches.');
+    return ok('live_countries', 'Before launch', L, `Live in ${live.join(', ')}. Every other country is planned (accounts there are kept).`);
+  }));
+
+  // v220: only pros who paid are promoted in the Featured slides
+  out.push(await safe('featured_paid', 'Advertising', 'Only pros who paid are promoted', async () => {
+    const L = 'Only pros who paid are promoted';
+    const pb = require('./plan-billing');
+    const state = await pb.getState();
+    const paidUp = await pb.paidUpProviderIds();
+    const tier = (await db.filter('users', u => u.role === 'provider' && ['pro', 'superpro'].includes(u.plan) && u.active !== false)).length;
+    if (!state.active) return ok('featured_paid', 'Advertising', L, `Plan fees are not charged yet, so no pro is promoted as paying${tier ? ` (${tier} pro${tier === 1 ? ' is' : 's are'} on the Pro tier, earned by their work, and are not promoted)` : ''}. The Featured slides show paid ads only.`);
+    return ok('featured_paid', 'Advertising', L, `${paidUp.size} pro${paidUp.size === 1 ? '' : 's'} with a paid-up Pro or Super Pro plan can appear in the Featured slides.`);
+  }));
+
   // v212: every picture and video of a live ad is on the disk, and none are reported
   out.push(await safe('ad_media', 'System', 'Ad pictures and videos are in place', async () => {
     const L = 'Ad pictures and videos are in place';
@@ -339,10 +374,11 @@ async function runChecks() {
   } catch (e) { out.push(warn('launch_golive', L, 'The Go-live checklist can be read', 'Could not read the Go-live checklist just now.', String(e.message || e), 'Open Admin → Go live.')); }
 
   out.push(await safe('launch_sanctions', L, 'No country under sanctions is marked live', async () => {
-    const live = (await db.all('countries')).filter(c => c.status === 'live').map(c => c.name);
-    const has = (list) => live.filter(n => list.some(x => n.toLowerCase().replace(/[^a-z]/g, '').includes(x)));
-    const full = has(['cuba', 'iran', 'northkorea', 'democraticpeoplesrepublicofkorea']);
-    const some = has(['russia', 'belarus', 'syria', 'venezuela', 'myanmar', 'burma', 'sudan']);
+    // v220: the shared list (src/sanctions.js); a "wide" country with a lawyer's advice recorded is allowed
+    const S = require('./sanctions');
+    const liveRows = (await db.all('countries')).filter(c => c.status === 'live');
+    const full = liveRows.filter(c => S.sanctionOf(c.name) && S.sanctionOf(c.name).level === 'full').map(c => c.name);
+    const some = liveRows.filter(c => S.sanctionOf(c.name) && S.sanctionOf(c.name).level === 'wide' && !(c.sanctionOverride && c.sanctionOverride.reason)).map(c => c.name);
     const lbl = 'No country under sanctions is marked live';
     if (full.length) return bad('launch_sanctions', L, lbl, `Marked live: ${full.join(', ')}. These countries are under full US sanctions, and UN or EU measures also apply. Offering payments or services to people there can break the law for the company, its bank, Stripe and Mobile Money partners.${some.length ? ` Also live, and under wide sanctions: ${some.join(', ')}.` : ''}`, 'Every country was marked live, not only the ones Trothen serves.', 'Admin → Go live → Step 3 (or Categories & Countries): keep only the countries you serve, then ask a lawyer before adding any country under sanctions. Partners such as Orange Money ask about this in their compliance questions.');
     if (some.length) return warn('launch_sanctions', L, lbl, `Marked live, and under wide sanctions: ${some.join(', ')}.`, 'Every country was marked live, not only the ones Trothen serves.', 'Keep only the countries you serve, and ask a lawyer before serving these.');
@@ -390,9 +426,26 @@ async function run() {
   try { await require('./platform-settings').setSetting('systemCheckAlerts', next); } catch (e) { /* the next run tries again */ }
   return report();
 }
+// v220: where in Admin each item is fixed (the "Open" button). Items fixed on
+// the server (Render) or by the developer have none.
+const GO = {
+  ad_media: 'advertising', ads_paid: 'advertising', calls: 'callhealth', backup: 'golive',
+  email: 'golive', email_dns: 'golive', outbox: 'golive', sms: 'golive', signin_attack: 'accesslogs',
+  held_long: 'payments', money_match: 'payments', pay_setup: 'payments', pay_wait: 'payments', payouts: 'payments', refunds: 'payments',
+  momo: 'tokens', rate: 'pricing', maps: 'rides', rides: 'rides', routes: 'rides',
+  launch_sanctions: 'categories', live_countries: 'categories', featured_paid: 'pricing', launch_support_phone: 'settings', launch_company: 'settings',
+};
+const goFor = (key) => GO[key] || (String(key).startsWith('launch_') ? 'golive' : null);
 function report() {
-  const results = STATE.results || [];
-  return { lastRun: STATE.lastRun, problems: results.filter(r => r.status === 'problem').length, warnings: results.filter(r => r.status === 'warn').length, results };
+  const results = (STATE.results || []).map(r => ({ ...r, go: r.go || goFor(r.key) }));
+  const launch = results.filter(r => r.area === 'Before launch');
+  return {
+    lastRun: STATE.lastRun,
+    problems: results.filter(r => r.status === 'problem').length,
+    warnings: results.filter(r => r.status === 'warn').length,
+    launch: { done: launch.filter(r => r.status === 'ok').length, total: launch.length, critical: launch.filter(r => r.status === 'problem').length },
+    results,
+  };
 }
 function reportText() {
   const r = report();

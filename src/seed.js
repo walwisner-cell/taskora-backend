@@ -390,7 +390,7 @@ if (referenceOnly) {
   // line and open signup to all of them, so only the four core markets
   // start live; the rest start as "planned" and can be switched on from
   // Admin → Go-Live or Categories & Countries.
-  const CORE = ['United States', 'Nigeria', 'Ghana', 'Liberia'];
+  const CORE = ['Liberia']; // v220: Trothen starts live in Liberia only
   for (const c of await db.all('countries')) {
     await db.update('countries', c.id, { status: CORE.includes(c.name) ? 'live' : 'planned' });
   }

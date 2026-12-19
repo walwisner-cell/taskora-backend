@@ -1123,7 +1123,7 @@
   },
   "audience": "all",
   "file": "help-admin-advertising",
-  "seconds": 263,
+  "seconds": 289,
   "transcript": [
    "Where ads come from",
    "Ads on Trothen are marked Sponsored. Businesses ask through the Advertise here form, and pros can place an ad for their own work. Every request arrives here.",
@@ -1160,7 +1160,10 @@
    "Add a link: a website, a Facebook page, or WhatsApp. Without a link there is no button.",
    "Choose what the button says. Call now suits a WhatsApp link.",
    "Click Save changes.",
-   "Approve opens a window: the price, how many days it runs, the headline and the link. It goes live at once, marked Sponsored.",
+   "Paid first, then approve",
+   "An ad goes live only once it is paid. When the money arrives, click Record payment: how it was paid, the amount, and the transaction reference.",
+   "Until a payment is recorded, Approve opens Record payment instead, and an unpaid ad is never shown. System Check lists any ad that is on but not paid.",
+   "Once it is paid, Approve opens a window: the price, how many days it runs, the headline and the link. It goes live at once, marked Sponsored.",
    "Or turn it down, with a reason. If a pro placed it, they see the reason and can change it.",
    "Reports and taking an ad down",
    "Visitors can report an ad. Reports show in the ad's Details and in System Check. Read them, then keep the ad, change it, or take it down.",
@@ -1182,15 +1185,19 @@
    },
    {
     "title": "Adding a picture or a video",
-    "at": 86
+    "at": 87
    },
    {
     "title": "Where it shows, then approve",
     "at": 167
    },
    {
+    "title": "Paid first, then approve",
+    "at": 220
+   },
+   {
     "title": "Reports and taking an ad down",
-    "at": 235
+    "at": 261
    }
   ]
  },

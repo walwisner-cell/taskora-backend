@@ -129,6 +129,7 @@ router.post('/signup/start', signupLimiter, async (req, res) => {
     ['zipCode', isValidPostalCode(zipCode, country), postalCodeErrorMessage(country)],
     ['address', (address === undefined || address === null || String(address).trim() === '') || isNonEmptyString(address, { min: 3, max: 200 }), 'Enter a valid address, or leave it empty'], // v163: optional (much of Liberia has no street addresses; each job has its own place)
     ['country', isNonEmptyString(country, { min: 2, max: 100 }), 'Select your country'],
+    ['country', !(require('../sanctions').sanctionOf(country) && require('../sanctions').sanctionOf(country).level === 'full'), 'Trothen is not available in that country.'], // v220: full sanctions
     ['state', isNonEmptyString(state, { min: 2, max: 100 }), 'Select your state/region'],
     ['city', isNonEmptyString(city, { min: 2, max: 100 }), 'Enter your city'],
     ['state', typeof country !== 'string' || typeof state !== 'string' || isValidStateForCountry(country.trim(), state.trim()), 'That state/region doesn\'t belong to the selected country. Please re-select both'],
@@ -750,6 +751,7 @@ router.post('/google/signup', signupLimiter, async (req, res) => {
     ['zipCode', isValidPostalCode(zipCode, country), postalCodeErrorMessage(country)],
     ['address', (address === undefined || address === null || String(address).trim() === '') || isNonEmptyString(address, { min: 3, max: 200 }), 'Enter a valid address, or leave it empty'], // v163: optional (much of Liberia has no street addresses; each job has its own place)
     ['country', isNonEmptyString(country, { min: 2, max: 100 }), 'Select your country'],
+    ['country', !(require('../sanctions').sanctionOf(country) && require('../sanctions').sanctionOf(country).level === 'full'), 'Trothen is not available in that country.'], // v220: full sanctions
     ['state', isNonEmptyString(state, { min: 2, max: 100 }), 'Select your state/region'],
     ['city', isNonEmptyString(city, { min: 2, max: 100 }), 'Enter your city'],
     ['state', typeof country !== 'string' || typeof state !== 'string' || isValidStateForCountry(country.trim(), state.trim()), 'That state/region doesn\'t belong to the selected country. Please re-select both'],
@@ -1250,6 +1252,7 @@ router.patch('/me', requireAuth, async (req, res) => {
   }
   if ('country' in patch) {
     if (!isNonEmptyString(patch.country, { min: 2, max: 100 })) return res.status(400).json({ error: 'Select a valid country' });
+    if (require('../sanctions').sanctionOf(patch.country) && require('../sanctions').sanctionOf(patch.country).level === 'full') return res.status(400).json({ error: 'Trothen is not available in that country.' }); // v220
     patch.country = patch.country.trim();
   }
   if ('state' in patch) {

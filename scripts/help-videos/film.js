@@ -171,7 +171,7 @@ async function startServer() {
   catch (e) { if (/already running/.test(e.message)) throw e; }
   const seed = require(path.join(ROOT, 'src', 'seed.js'));
   if (typeof seed.seedDatabase === 'function') await seed.seedDatabase();
-  const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), FILM: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: ROOT, env: { ...process.env, PORT: String(PORT), FILM: '1', TROTHEN_KEEP_DEMO_COUNTRIES: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; srv.stdout.on('data', d => { log += d; }); srv.stderr.on('data', d => { log += d; });
   // if the recording is stopped, the demo copy of Trothen stops with it
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { try { srv.kill(); } catch (e) {} process.exit(130); });

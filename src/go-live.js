@@ -285,11 +285,17 @@ async function setLiveCountries(names) {
   const known = new Set(all.map(c => c.name.toLowerCase()));
   const unknown = [...wanted].filter(n => !known.has(n));
   if (unknown.length) return { error: `Not in the country list: ${unknown.join(', ')}` };
+  // v220: no country under sanctions goes live from here (a "wide" one only
+  // from Categories & Countries, with a lawyer's advice recorded)
+  const { sanctionOf } = require('./sanctions');
+  const blocked = all.filter(c => wanted.has(c.name.toLowerCase()) && sanctionOf(c.name) && !(sanctionOf(c.name).level === 'wide' && c.sanctionOverride && c.sanctionOverride.reason));
+  if (blocked.length) return { error: `Under sanctions, so not made live: ${blocked.map(c => c.name).join(', ')}. ${blocked.some(c => sanctionOf(c.name).level === 'wide') ? 'A country under wide sanctions can be made live in Categories & Countries, after a lawyer confirms it is allowed.' : ''}`.trim() };
   let changed = 0;
   for (const c of all) {
     const status = wanted.has(c.name.toLowerCase()) ? 'live' : 'planned';
     if (c.status !== status) { await db.update('countries', c.id, { status }); changed++; }
   }
+  await require('./launch-countries').remember(); // v220
   return { live: all.filter(c => wanted.has(c.name.toLowerCase())).map(c => c.name), changed };
 }
 

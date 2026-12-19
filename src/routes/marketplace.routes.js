@@ -849,7 +849,7 @@ router.get('/currency/mine', requireAuth, async (req, res) => {
 
 // GET /api/providers?category=Plumbing&q=leak&city=Atlanta
 // GET /api/providers/featured — for the homepage carousel. Only providers
-// on a paid plan (Pro or Super Pro) ever appear here — that's the actual
+// on a paid-up plan (Pro or Super Pro, v220: invoice paid) ever appear here — that's the actual
 // perk of paying, not a cosmetic label. Super Pro providers are weighted
 // 2x as likely to appear as Pro providers in any given rotation, matching
 // the requested 4x/day vs 2x/day ratio: guaranteeing an exact literal count
@@ -860,7 +860,12 @@ router.get('/currency/mine', requireAuth, async (req, res) => {
 // schedule.
 router.get('/providers/featured', async (req, res) => {
   const { country } = req.query;
-  const paid = await db.filter('users', u => isListedPro(u) && ['pro', 'superpro'].includes(u.plan)); // v133: only pros customers can find
+  // v220: only pros whose Pro or Super Pro plan is actually paid up. Before,
+  // every pro on the Pro tier was shown, and that tier is also earned for
+  // free by doing good work (src/commission.js) while plan fees are not yet
+  // charged, so pros who had paid nothing were promoted as paying ones.
+  const paidUp = await require('../plan-billing').paidUpProviderIds();
+  const paid = await db.filter('users', u => isListedPro(u) && ['pro', 'superpro'].includes(u.plan) && paidUp.has(u.id)); // v133: only pros customers can find
 
   // If we actually know the customer's country, showing a plumber from a
   // completely different one on their very first screen isn't a

@@ -216,7 +216,7 @@ router.get('/my-ad-status', requireAuth, requireRole('provider'), async (req, re
   const ad = mine.find(a => a.isLive === true || a.status === 'new');
   // v107: the last one that ended or was turned down, so the pro isn't left guessing.
   const last = !ad ? mine[0] : null;
-  const shape = (a) => ({ id: a.id, isLive: a.isLive === true, status: a.status, price: a.price, displayHeadline: a.displayHeadline, displaySubtext: a.displaySubtext, targetCity: a.targetCity, createdAt: a.createdAt, liveUntil: a.liveUntil || null, views: a.views || 0, clicks: a.clicks || 0, declineReason: a.declineReason || null, endedReason: a.endedReason || null });
+  const shape = (a) => ({ payment: require('../ads').paymentOf(a), id: a.id, isLive: a.isLive === true, status: a.status, price: a.price, displayHeadline: a.displayHeadline, displaySubtext: a.displaySubtext, targetCity: a.targetCity, createdAt: a.createdAt, liveUntil: a.liveUntil || null, views: a.views || 0, clicks: a.clicks || 0, declineReason: a.declineReason || null, endedReason: a.endedReason || null });
   res.json({ ad: ad ? shape(ad) : null, last: last ? shape(last) : null });
 });
 
@@ -321,6 +321,10 @@ router.post('/advertising-inquiry/self-serve', requireAuth, requireRole('provide
     displaySubtext: displaySubtext.trim(),
     displayLink: (displayLink || '').trim() || null,
     paidWith: paidWithTokens ? 'tokens' : 'normal', // v118
+    // v220: paid only when the tokens covered it; otherwise the Trothen team
+    // records the payment (Mobile Money, bank, cash) before it can go live
+    paymentStatus: paidWithTokens ? 'paid' : 'unpaid',
+    payment: paidWithTokens ? { via: 'tokens', viaLabel: 'Tokens', amount: price, currencyCode: currencyForCountry(provider.country || 'United States').code, reference: `ad:${adId}`, recordedAt: new Date().toISOString() } : null,
     createdAt: new Date().toISOString(),
   };
   try { await db.insert('advertisingInquiries', submission); }
@@ -330,7 +334,9 @@ router.post('/advertising-inquiry/self-serve', requireAuth, requireRole('provide
   const regionalAdmins = city ? await require('../admin-scope').regionalAdminsFor({ city }) : []; // v96: country-wide admins too
   const toNotify = [...superAdmins, ...regionalAdmins];
   for (const admin of toNotify) {
-    await notify(admin.id, '📣', `${provider.name} (an existing provider) submitted a self-serve ad, already paid ($${price}): just needs a quick content review${city ? ` for ${city}` : ' (platform-wide)'}`, null, { section: 'advertising' });
+    await notify(admin.id, '📣', paidWithTokens
+      ? `${provider.name} (a pro) submitted an ad, paid with tokens ($${price}): it needs a quick content check${city ? ` for ${city}` : ' (platform-wide)'}`
+      : `${provider.name} (a pro) submitted an ad. It is NOT paid yet ($${price}): when the money arrives, use Record payment, then check the content${city ? ` for ${city}` : ' (platform-wide)'}`, null, { section: 'advertising' }); // v220: no longer says "already paid" when it was not
   }
 
   res.json({ submission, paidWithTokens });

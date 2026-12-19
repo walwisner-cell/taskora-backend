@@ -63,7 +63,17 @@
     if (!fresh.length) return;
     if (document.hidden) { markUnseen(fresh.length); fresh.slice(0, 3).forEach(systemNotify); return; }
     const c = container();
-    for (const n of fresh.slice(0, 3)) {
+    // v220: System Check alerts don't cover the screen. On the System Check
+    // page they are already listed, so the page just refreshes; elsewhere,
+    // several at once become one short card that opens System Check.
+    const isSc = (n) => /^(System Check: |✅ Fixed: )/.test(String(n.text || ''));
+    const sc = fresh.filter(isSc);
+    let cards = fresh.filter(n => !isSc(n));
+    const onSc = !!document.querySelector('#sc-body') && document.querySelector('#sc-body').offsetParent !== null;
+    if (sc.length && onSc) setTimeout(() => window.dispatchEvent(new Event('sc-refresh')), 0);
+    else if (sc.length === 1) cards = [sc[0], ...cards];
+    else if (sc.length > 1) cards = [{ id: 'sc_group_' + Date.now(), icon: '🩺', text: `${sc.length} ${t('System Check alerts')}: ${sc.map(n => String(n.text).replace(/^System Check: /, '').split('. ')[0]).slice(0, 3).join('; ')}${sc.length > 3 ? '…' : ''}`, linkTo: { section: 'systemcheck' } }, ...cards];
+    for (const n of cards.slice(0, 3)) {
       const card = document.createElement('div');
       card.className = 'live-toast';
       card.style.cssText = 'pointer-events:auto;background:#fff;border:1px solid var(--border,#dde3ea);border-left:4px solid #2563eb;border-radius:12px;box-shadow:0 10px 30px rgba(15,38,64,.18);padding:12px 12px 12px 14px;display:flex;gap:10px;align-items:flex-start;transition:opacity .2s, transform .2s;opacity:0;transform:translateY(8px);';

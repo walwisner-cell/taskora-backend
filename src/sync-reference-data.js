@@ -60,7 +60,9 @@ const REFERENCE_CATEGORIES = [
 // mistake, since the whole platform is built around these being real,
 // active markets. Sync corrects this defensively rather than assuming any
 // existing status was intentional.
-const CORE_COUNTRIES = ['United States', 'Nigeria', 'Ghana', 'Liberia'];
+// v220: only the countries the team made live (src/launch-countries.js) are
+// protected; at first launch that is Liberia only.
+const CORE_COUNTRIES = ['Liberia'];
 
 async function syncReferenceData() {
   const result = { countriesAdded: [], categoriesAdded: [], countriesReactivated: [], iconsBackfilled: [] };
@@ -81,7 +83,9 @@ async function syncReferenceData() {
   // Defensive correction for the core countries specifically — see the
   // comment above CORE_COUNTRIES for why this one case gets fixed rather
   // than just left as "whatever the database already says."
-  for (const name of CORE_COUNTRIES) {
+  const chosen = await require('./platform-settings').getSetting('launchCountries');
+  for (const name of (Array.isArray(chosen) && chosen.length ? chosen : CORE_COUNTRIES)) {
+    if (require('./sanctions').sanctionOf(name) && require('./sanctions').sanctionOf(name).level === 'full') continue;
     const existing = await db.find('countries', c => c.name === name);
     if (existing && existing.status !== 'live') {
       await db.update('countries', existing.id, { status: 'live' });

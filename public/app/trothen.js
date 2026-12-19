@@ -5249,8 +5249,11 @@ async function submitSelfServeAd(price) {
   if (!displaySubtext) return showToast('Enter a short description');
   if (!BACKEND_AVAILABLE) return showToast('Requires a live backend connection');
   try {
-    await apiFetch('POST', '/advertising-inquiry/self-serve', { displayHeadline, displaySubtext, displayLink, targetCity });
-    showToast(`Paid $${price} (test mode). Submitted for content review before it goes live.`);
+    const r = await apiFetch('POST', '/advertising-inquiry/self-serve', { displayHeadline, displaySubtext, displayLink, targetCity });
+    // v220: say plainly whether it is paid
+    showToast(r && r.paidWithTokens
+      ? tr('Paid with tokens. Your ad is sent for a quick check before it goes live.')
+      : tr('Sent. Your ad is not paid yet: the Trothen team will contact you to take the payment. It goes live once it is paid and checked.'), 7000);
     document.getElementById('selfserve-form-overlay').remove();
   } catch (e) { showToast(e.message || 'Could not submit your ad'); }
 }
@@ -8358,7 +8361,7 @@ async function loadAdminData() {
   if (verQueue) adminData.verificationQueue = verQueue.queue.map(v => ({ id: v.id, name: v.userName, role: v.role, doc: v.docType, country: v.country, city: v.city, status: v.status, reviewDeadline: v.reviewDeadline, idLegalName: v.idLegalName || null, nameMatch: v.nameMatch, hasDocument: !!v.hasDocument, hasSelfie: !!v.hasSelfie, hasBack: !!v.hasBack, source: v.source || 'upload', createdAt: v.createdAt }));
   if (disputes) adminData.disputes = disputes.disputes.map(d => ({ id: d.id, parties: d.parties, reason: d.reason, amount: d.amount, status: d.status, createdAt: d.createdAt }));
   if (cats) adminData.categories = cats.categories.map(c => ({ id: c.id, name: c.name, pros: c.pros, listedPros: c.listedPros, notOfferedIn: c.notOfferedIn || [], active: c.active, responseWindowOverrideHours: c.responseWindowOverrideHours }));
-  if (countries) adminData.countries = countries.countries.map(c => ({ id: c.id, name: c.name, status: c.status }));
+  if (countries) adminData.countries = countries.countries.map(c => ({ id: c.id, name: c.name, status: c.status, sanction: c.sanction || null, sanctionOverride: c.sanctionOverride || null }));
   if (escrow) adminData.escrow = escrow;
   if (catRequests) adminData.categoryRequests = catRequests.requests;
   if (transactions) { adminData.transactions = transactions.transactions; currentAdminTransactions = transactions.transactions; }
@@ -8753,8 +8756,13 @@ const ADMIN_SECTIONS = {
     const catCell = c => isSuper
       ? `<label class="switch"><input type="checkbox" ${c.active?'checked':''} onchange="toggleCategory('${c.id}')"><span class="switch-track"></span></label>`
       : statusBadge(c.active ? 'completed' : 'rejected');
+    // v220: a country under full sanctions cannot be switched on (the switch
+    // is greyed out); one under wide sanctions asks for the lawyer's advice.
+    const sanctionTag = c => c.sanction ? ` <span class="badge" style="background:${c.sanction.level === 'full' ? '#FDECEA' : '#FFF4DB'};color:${c.sanction.level === 'full' ? '#9B1C1C' : '#7A4B00'};font-weight:700;" title="${escapeHtml(c.sanction.words)}">${c.sanction.level === 'full' ? 'Sanctioned: blocked' : 'Sanctions: lawyer first'}</span>` : '';
     const cntCell = c => isSuper
-      ? `<label class="switch"><input type="checkbox" ${c.status==='live'?'checked':''} onchange="toggleCountry('${c.id}')"><span class="switch-track"></span></label>`
+      ? (c.sanction && c.sanction.level === 'full' && c.status !== 'live'
+          ? `<label class="switch" style="opacity:.45;cursor:not-allowed;" title="${escapeHtml(c.sanction.words)}"><input type="checkbox" disabled aria-label="${escapeHtml(c.name)}: blocked, under full sanctions"><span class="switch-track"></span></label>`
+          : `<label class="switch"><input type="checkbox" ${c.status==='live'?'checked':''} onchange="toggleCountry('${c.id}', this)" aria-label="${escapeHtml(c.name)} live"><span class="switch-track"></span></label>`)
       : (c.status === 'live' ? statusBadge('completed') : `<span class="badge badge-neutral">Planned</span>`);
     return `
     <div class="dash-header"><div><div class="dash-title">Categories & Countries</div><div class="dash-sub">${isSuper ? "Manage what's bookable, and where" : 'Platform settings (read-only for administrators other than the super admin)'}</div></div>${isSuper ? `<div class="row-actions"><button class="btn-sm btn-sm-outline" onclick="syncReferenceData()" title="Adds categories and countries added since this database was set up. Existing settings and users are not changed.">↻ Sync Latest Categories & Countries</button><button class="btn-sm btn-sm-primary" onclick="openNewCategoryForm()">+ Add Category</button><button class="btn-sm btn-sm-outline" onclick="openNewCountryForm()">+ Add Country</button></div>` : ''}</div>
@@ -8793,7 +8801,7 @@ const ADMIN_SECTIONS = {
     </div>
     <div class="panel"><div class="panel-title">Countries <small style="font-weight:400;color:var(--slate);">${adminData.countries.length} total</small></div>
       <div class="data-table-wrap"><table class="data-table"><thead><tr><th>Country</th><th>Live</th>${isSuper ? '<th>Action</th>' : ''}</tr></thead><tbody>
-      ${adminData.countries.map(c => `<tr><td>${escapeHtml(c.name)}</td><td>${cntCell(c)}</td>${isSuper ? `<td><button class="btn-sm btn-sm-outline" data-id="${c.id}" data-name="${c.name.replace(/"/g, '&quot;')}" onclick="deleteCountry(this.dataset.id, this.dataset.name)">Delete</button></td>` : ''}</tr>`).join('')}
+      ${adminData.countries.map(c => `<tr${c.sanction && c.status !== 'live' ? ' style="opacity:.7;"' : ''}><td>${escapeHtml(c.name)}${sanctionTag(c)}</td><td>${cntCell(c)}</td>${isSuper ? `<td><button class="btn-sm btn-sm-outline" data-id="${c.id}" data-name="${c.name.replace(/"/g, '&quot;')}" onclick="deleteCountry(this.dataset.id, this.dataset.name)">Delete</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>
     </div>`;
   },
@@ -10866,7 +10874,18 @@ async function clearCategoryResponseWindow(catId) {
     selectAdminSection('categories');
   } catch (e) { showToast(e.message || 'Could not clear the override'); }
 }
-async function toggleCountry(cId) {
+async function toggleCountry(cId, box) {
+  const local0 = (adminData.countries || []).find(x => x.id === cId);
+  // v220: a country under wide sanctions goes live only with a lawyer's advice recorded
+  let body;
+  if (BACKEND_AVAILABLE && local0 && local0.status !== 'live' && local0.sanction) {
+    if (local0.sanction.level === 'full') { if (box) box.checked = false; return showToast(local0.sanction.words); }
+    if (!(local0.sanctionOverride && local0.sanctionOverride.reason)) {
+      const reason = await confirmDialog(`${local0.name} is under sanctions. Make it live only if a lawyer has advised that Trothen may serve people there. Who advised, and when?`, { requireTextInput: true, placeholder: 'For example: J. Doe, Esq., written advice of 3 Jan 2027', confirmLabel: 'I have legal advice: make it live' });
+      if (!reason || String(reason).trim().length < 10) { if (box) box.checked = false; return showToast('Not changed. Write who advised and when (at least 10 characters).'); }
+      body = { confirmLegal: true, reason: String(reason).trim() };
+    }
+  }
   if (!BACKEND_AVAILABLE) {
     const c = adminData.countries.find(x => x.id === cId);
     if (!c) return;
@@ -10874,11 +10893,11 @@ async function toggleCountry(cId) {
     return showToast(`${c.name} marked ${c.status}`);
   }
   try {
-    const { country } = await apiFetch('PATCH', `/admin/countries/${cId}`);
+    const { country } = await apiFetch('PATCH', `/admin/countries/${cId}`, body);
     const local = adminData.countries.find(x => x.id === cId);
-    if (local) local.status = country.status;
+    if (local) Object.assign(local, country);
     showToast(`${country.name} marked ${country.status}`);
-  } catch (e) { showToast(e.message || 'Could not update country'); }
+  } catch (e) { if (box) box.checked = !box.checked; showToast(e.message || 'Could not update country'); }
 }
 
 async function deleteCategory(catId, name) {
@@ -15944,6 +15963,7 @@ function renderFeaturedCarouselSlides() {
     return `<div class="featured-slide ${active ? 'active' : ''}" ${frame}>
       <div class="featured-slide-avatar" ${p.profilePhotoUrl ? '' : `style="background:${escapeHtml(p.color || '#1D5FA8')}"`}>${p.profilePhotoUrl ? `<img src="${escapeHtml(encodeURI(p.profilePhotoUrl))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">` : escapeHtml(p.initials || '')}</div>
       <div class="featured-slide-body">
+        <div class="fs-ad-by"><span class="ad-tag">${escapeHtml(tr('Sponsored'))}</span></div>
         <div class="featured-slide-name">${escapeHtml(p.name)} <span class="badge ${p.plan === 'superpro' ? 'badge-warn' : 'badge-success'}" style="font-size:9.5px;">${p.plan === 'superpro' ? 'SUPER PRO' : 'PRO'}</span></div>
         <div class="featured-slide-sub">${escapeHtml(p.role || '')} · ${escapeHtml(p.city || '')} · ★ ${p.rating ? Number(p.rating).toFixed(1) : escapeHtml(tr('New'))}</div>
       </div>
@@ -15970,6 +15990,7 @@ async function openSelfServeAdConfirm() {
         <div style="background:linear-gradient(135deg, var(--navy), #1B2233);color:#fff;border-radius:12px;padding:14px 16px;margin-bottom:14px;"><span class="ad-tag">${escapeHtml(tr('Sponsored'))}</span><div style="font-weight:700;font-size:16px;overflow-wrap:anywhere;">${escapeHtml(ad.displayHeadline || '')}</div><div style="font-size:13.5px;opacity:.9;margin-top:4px;overflow-wrap:anywhere;">${escapeHtml(ad.displaySubtext || '')}</div></div>
         <div style="font-size:14px;line-height:1.8;">
           <div>${escapeHtml(where)}</div>
+          ${ad.payment === 'unpaid' ? `<div style="color:#8C3A23;font-weight:700;">${escapeHtml(tr('Not paid yet. It goes live once the Trothen team records your payment.'))}</div>` : !ad.isLive ? `<div style="color:#1F6B4F;font-weight:700;">${escapeHtml(tr('Paid. Waiting for a quick check.'))}</div>` : ''}
           ${ad.isLive && ad.liveUntil ? `<div>${escapeHtml(tr('Runs until'))} <strong>${escapeHtml(new Date(ad.liveUntil).toLocaleDateString())}</strong></div>` : ''}
           ${ad.isLive ? `<div>${escapeHtml(tr('Seen'))} <strong>${ad.views}</strong> ${escapeHtml(tr('times'))} · ${escapeHtml(tr('button pressed'))} <strong>${ad.clicks}</strong> ${escapeHtml(tr('times'))}</div>` : ''}
         </div>
@@ -16012,18 +16033,24 @@ function advertisingInquiriesTableHTML(list) {
       ? `<span class="badge badge-success">Live</span><div style="font-size:12.5px;color:var(--slate);margin-top:4px;">${daysLeft === null ? 'No end date' : daysLeft + ' day' + (daysLeft === 1 ? '' : 's') + ' left'} · seen ${i.views || 0} · pressed ${i.clicks || 0}</div>`
       : i.status === 'closed' ? `<span class="badge badge-neutral">Closed</span>${i.declineReason ? `<div style="font-size:12.5px;color:#8C6423;margin-top:4px;">Turned down</div>` : i.endedReason ? `<div style="font-size:12.5px;color:var(--slate);margin-top:4px;">${escapeHtml(adEndedWord(i.endedReason))}</div>` : ''}`
       : `${adInquiryStatusBadge(i.status)}${i.providerId ? '<div style="font-size:12.5px;color:var(--slate);margin-top:4px;">From a pro · needs a content check</div>' : ''}`;
+    // v220: paid or not
+    const pay = i.payment || 'unpaid';
+    const payTag = pay === 'paid' ? `<div style="font-size:12.5px;color:#1F6B4F;font-weight:700;margin-top:4px;">Paid</div>`
+      : pay === 'house' ? `<div style="font-size:12.5px;color:var(--slate);font-weight:700;margin-top:4px;">Trothen's own ad (no charge)</div>`
+      : `<div style="font-size:12.5px;color:#9B1C1C;font-weight:700;margin-top:4px;">Not paid${i.isLive ? ': hidden until paid' : ''}</div>`;
+    const payBtn = pay === 'unpaid' && i.status !== 'closed' ? `<button class="btn-sm btn-sm-primary" onclick="openAdPaymentForm(${jsArg(i.id)})">Record payment</button>` : '';
     const actions = i.isLive
-      ? `<button class="btn-sm btn-sm-outline" onclick="takeDownAd(${jsArg(i.id)})">Take down</button>`
+      ? `${payBtn}<button class="btn-sm btn-sm-outline" onclick="takeDownAd(${jsArg(i.id)})">Take down</button>`
       : i.status === 'closed'
         ? `<button class="btn-sm btn-sm-outline" onclick="updateAdvertisingInquiryStatus(${jsArg(i.id)}, 'new')">Reopen</button>`
-        : `<button class="btn-sm btn-sm-primary" onclick="openGoLiveForm(${jsArg(i.id)})">Approve</button>
+        : `${payBtn}<button class="btn-sm ${pay === 'unpaid' ? 'btn-sm-outline' : 'btn-sm-primary'}" onclick="openGoLiveForm(${jsArg(i.id)})" ${pay === 'unpaid' ? 'aria-disabled="true" title="Record the payment first"' : ''}>Approve</button>
            <button class="btn-sm btn-sm-outline" onclick="declineAd(${jsArg(i.id)})">Turn down</button>
            ${i.status === 'new' && !i.providerId ? `<button class="btn-sm btn-sm-ghost" onclick="updateAdvertisingInquiryStatus(${jsArg(i.id)}, 'contacted')">Mark contacted</button>` : ''}`;
     return `<tr>
       <td><strong>${escapeHtml(i.displayHeadline || i.companyName)}</strong><div style="font-size:12.5px;color:var(--slate);">${escapeHtml(i.displayHeadline && i.displayHeadline !== i.companyName ? i.companyName : (i.contactName || ''))} · ${escapeHtml((i.createdAt || '').slice(0, 10))}</div>${i.media && i.media.file ? `<div style="font-size:12.5px;font-weight:700;color:var(--teal);">${i.media.kind === 'video' ? 'With a video' : 'With a picture'}</div>` : ''}${i.reportCount ? `<div style="font-size:12.5px;font-weight:700;color:#8C3A23;">Reported ${escapeHtml(i.reportCount)}×</div>` : ''}
         <button type="button" class="ad-toggle" aria-expanded="${open}" onclick="toggleAdRow(${jsArg(i.id)})">${open ? 'Hide details' : 'Details'}</button></td>
       <td>${i.targetCity ? escapeHtml(i.targetCity) : '<span style="color:var(--slate);">Everywhere</span>'}</td>
-      <td>${state}</td>
+      <td>${state}${payTag}</td>
       <td><div style="display:flex;gap:8px;flex-wrap:wrap;">${actions}</div></td>
     </tr>${open ? `<tr class="ad-row-detail"><td colspan="4">
       <div><strong>What the ad says:</strong> ${i.displayHeadline ? escapeHtml(i.displayHeadline) : '<em>not written yet</em>'}${i.displaySubtext ? ' · ' + escapeHtml(i.displaySubtext) : ''}${i.displayLink ? ' · <span style="overflow-wrap:anywhere;">' + escapeHtml(i.displayLink) + '</span>' : ' · <span style="color:#8C6423;">no link, so no button</span>'}
@@ -16032,6 +16059,7 @@ function advertisingInquiriesTableHTML(list) {
       <div><strong>Contact:</strong> ${[i.contactName, i.email, i.phone].filter(Boolean).map(escapeHtml).join(' · ') || '—'}</div>
       <div style="overflow-wrap:anywhere;"><strong>Their message:</strong> ${escapeHtml(i.message || '—')}</div>
       <div><strong>Price:</strong> ${i.price != null ? escapeHtml(i.price) + ' ' + escapeHtml(i.currencyCode || '') : 'not set'}${i.runDays ? ' · runs ' + escapeHtml(i.runDays) + ' days' : ''}${i.liveUntil ? ' · until ' + escapeHtml(String(i.liveUntil).slice(0, 10)) : ''}${i.approvedAt ? ' · approved ' + escapeHtml(String(i.approvedAt).slice(0, 10)) : ''}</div>
+      <div><strong>Payment:</strong> ${adPaymentLineHTML(i)}</div>
       ${i.declineReason ? `<div><strong>Turned down because:</strong> ${escapeHtml(i.declineReason)}</div>` : ''}
       ${typeof adMediaDetailsHTML === 'function' ? adMediaDetailsHTML(i) : ''}
     </td></tr>` : ''}`;
@@ -16040,9 +16068,48 @@ function advertisingInquiriesTableHTML(list) {
   return `<div class="ver-note">An ad with words only takes its turn in the Featured slides at the top of the home page. An ad with a picture or a short video shows in "From businesses near you" on the home page, the Market, or both (open Details to add one). Every ad is marked "Sponsored". A city ad is shown first to visitors in that city, then to others in the same country. An ad comes down by itself when its days run out. Payments are in test mode during early access.</div>
     ${block('Waiting for me', waiting, 'Nothing waiting.')}${block('Live now', live, 'No ad is live.')}${done.length ? block('Closed', done.slice(0, 30), '') : ''}`;
 }
+// v220: recording that an ad is paid for
+function adPaymentLineHTML(i) {
+  const pay = i.payment || 'unpaid', r = i.paymentRecord || null;
+  const isSuper = AUTH.user && AUTH.user.isSuperAdmin;
+  if (pay === 'paid') return `${r ? `${escapeHtml(r.currencyCode || '')} ${escapeHtml(r.amount)} by ${escapeHtml(r.viaLabel || r.via)}${r.reference ? ' · ref ' + escapeHtml(r.reference) : ''}${r.recordedAt ? ' · recorded ' + escapeHtml(String(r.recordedAt).slice(0, 10)) : ''}${r.recordedByName ? ' by ' + escapeHtml(r.recordedByName) : ''}` : 'Paid'}${isSuper ? ` <button class="btn-sm btn-sm-ghost" onclick="undoAdPayment(${jsArg(i.id)})">Recorded by mistake?</button>` : ''}`;
+  if (pay === 'house') return `Trothen's own ad, no charge${r && r.reason ? ' · ' + escapeHtml(r.reason) : ''}`;
+  return `<span style="color:#9B1C1C;font-weight:700;">Not paid.</span> It cannot go live, and is not shown, until the payment is recorded. <button class="btn-sm btn-sm-outline" onclick="openAdPaymentForm(${jsArg(i.id)})">Record payment</button>${isSuper ? ` <button class="btn-sm btn-sm-ghost" onclick="markAdHouse(${jsArg(i.id)})">Trothen's own ad (no charge)</button>` : ''}`;
+}
+function openAdPaymentForm(id) {
+  const i = (adminData.advertisingInquiries || []).find(x => x.id === id); if (!i) return;
+  v105Overlay('adpay-modal', `
+    <div class="modal-header"><button class="modal-close" onclick="v105Close('adpay-modal')" aria-label="Close">✕</button><h3>Record payment</h3><p>For "${escapeHtml(i.displayHeadline || i.companyName)}". Record it only once the money has arrived in Trothen's account.</p></div>
+    <div class="modal-body">
+      <div class="form-group"><label for="adpay-via">How it was paid</label><select id="adpay-via" class="form-input">
+        <option value="mobile_money">Mobile Money (Orange Money, MTN MoMo)</option><option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="card">Card</option><option value="other">Other</option></select></div>
+      <div style="display:flex;gap:10px;"><div class="form-group" style="flex:1;"><label for="adpay-amount">Amount received</label><input id="adpay-amount" class="form-input" type="number" inputmode="decimal" min="0" step="0.01" value="${i.price != null ? escapeHtml(i.price) : ''}"/></div>
+      <div class="form-group" style="width:110px;"><label for="adpay-cur">Currency</label><input id="adpay-cur" class="form-input" maxlength="3" value="${escapeHtml(i.currencyCode || 'USD')}" style="text-transform:uppercase;"/></div></div>
+      <div class="form-group"><label for="adpay-ref">Reference</label><input id="adpay-ref" class="form-input" maxlength="80" placeholder="Transaction ID or receipt number"/><div style="font-size:12.5px;color:var(--slate);margin-top:4px;">Needed for everything except cash, so the payment can be matched to the statement.</div></div>
+    </div>
+    <div class="modal-footer"><button class="btn-sm btn-sm-outline" onclick="v105Close('adpay-modal')">Cancel</button><button class="btn-sm btn-sm-primary" onclick="saveAdPayment(${jsArg(id)})">Record payment</button></div>`, 460);
+}
+async function saveAdPayment(id) {
+  const body = { via: document.getElementById('adpay-via').value, amount: Number(document.getElementById('adpay-amount').value), currencyCode: document.getElementById('adpay-cur').value.trim().toUpperCase(), reference: document.getElementById('adpay-ref').value.trim() };
+  try { await apiFetch('POST', `/admin/advertising-inquiries/${encodeURIComponent(id)}/payment`, body); v105Close('adpay-modal'); showToast('Payment recorded'); AD_ROWS_OPEN.add(id); await loadAdminData(); selectAdminSection('advertising'); }
+  catch (e) { showToast(e.message || 'Could not record the payment'); }
+}
+async function markAdHouse(id) {
+  const reason = await confirmDialog("Mark this as Trothen's own ad? It can then run without a payment. Say why.", { requireTextInput: true, placeholder: 'For example: launch campaign for Trothen itself', confirmLabel: "Trothen's own ad" });
+  if (!reason) return;
+  try { await apiFetch('POST', `/admin/advertising-inquiries/${encodeURIComponent(id)}/payment`, { house: true, reason }); showToast("Marked as Trothen's own ad"); await loadAdminData(); selectAdminSection('advertising'); }
+  catch (e) { showToast(e.message || 'Could not change it'); }
+}
+async function undoAdPayment(id) {
+  const reason = await confirmDialog('Remove this payment record? If the ad is live, it stops showing until a payment is recorded. Say why.', { requireTextInput: true, danger: true, placeholder: 'For example: recorded on the wrong ad', confirmLabel: 'Remove the payment' });
+  if (!reason) return;
+  try { await apiFetch('POST', `/admin/advertising-inquiries/${encodeURIComponent(id)}/payment`, { undo: true, reason }); showToast('Payment record removed'); await loadAdminData(); selectAdminSection('advertising'); }
+  catch (e) { showToast(e.message || 'Could not change it'); }
+}
 function toggleAdRow(id) { if (AD_ROWS_OPEN.has(id)) AD_ROWS_OPEN.delete(id); else AD_ROWS_OPEN.add(id); selectAdminSection('advertising'); }
 function openGoLiveForm(id) {
   const i = (adminData.advertisingInquiries || []).find(x => x.id === id); if (!i) return;
+  if ((i.payment || 'unpaid') === 'unpaid') { showToast('Record the payment first. An ad goes live only once it is paid.'); return openAdPaymentForm(id); }
   const fromPro = !!i.providerId;
   v105Overlay('golive-modal-overlay', `
     <div class="modal-header"><button class="modal-close" onclick="v105Close('golive-modal-overlay')" aria-label="Close">✕</button><h3>Approve this ad</h3><p>${i.targetCity ? `Shown first to visitors in ${escapeHtml(i.targetCity)}.` : 'Shown to every visitor.'} Marked "Sponsored".</p></div>

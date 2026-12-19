@@ -2981,7 +2981,7 @@ router.delete('/categories/:id', requireSuperAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-router.get('/countries', async (req, res) => res.json({ countries: await db.all('countries') }));
+router.get('/countries', async (req, res) => res.json({ countries: (await db.all('countries')).map(c => ({ ...c, sanction: require('../sanctions').sanctionOf(c.name) })) })); // v220: sanctions shown
 
 // POST /api/admin/countries — add a new country (starts as 'planned' until
 // a super admin flips it live, same two-step pattern as everything else that
@@ -2995,16 +2995,37 @@ router.post('/countries', requireSuperAdmin, async (req, res) => {
   const existing = await db.find('countries', c => c.name.toLowerCase() === trimmed.toLowerCase());
   if (existing) return res.status(409).json({ error: `"${trimmed}" already exists as a country` });
 
+  const block = status === 'live' ? require('../sanctions').goLiveBlock(trimmed, null) : null; // v220
+  if (block) return res.status(400).json({ error: block });
   const country = { id: `cty_${nanoid(8)}`, name: trimmed, status: status === 'live' ? 'live' : 'planned' };
   await db.insert('countries', country);
+  if (country.status === 'live') await require('../launch-countries').remember();
   res.status(201).json({ country });
 });
 
 router.patch('/countries/:id', requireSuperAdmin, async (req, res) => {
   const c = await db.find('countries', x => x.id === req.params.id);
   if (!c) return res.status(404).json({ error: 'Country not found' });
-  const updated = await db.update('countries', c.id, { status: c.status === 'live' ? 'planned' : 'live' });
-  res.json({ country: updated });
+  const goingLive = c.status !== 'live';
+  // v220: countries under sanctions. Full: never. Wide: only with a lawyer's
+  // advice, confirmed by the super admin and kept with the country.
+  const patch = { status: goingLive ? 'live' : 'planned' };
+  if (goingLive) {
+    const S = require('../sanctions');
+    const already = c.sanctionOverride && c.sanctionOverride.reason ? { confirmLegal: true, reason: c.sanctionOverride.reason } : null;
+    const block = S.goLiveBlock(c.name, (req.body && req.body.confirmLegal) ? req.body : already);
+    if (block) return res.status(400).json({ error: block, sanction: S.sanctionOf(c.name) });
+    if (S.sanctionOf(c.name) && !already) patch.sanctionOverride = { reason: String(req.body.reason).trim().slice(0, 500), by: req.user.sub, at: new Date().toISOString() };
+  } else {
+    // a country that goes back to planned keeps no ride switch
+    const PS = require('../platform-settings');
+    const rides = (await PS.getSetting('rideEnabledCountries')) || [];
+    const left = rides.filter(r => String(r).toLowerCase() !== c.name.toLowerCase());
+    if (left.length !== rides.length) await PS.setSetting('rideEnabledCountries', left);
+  }
+  const updated = await db.update('countries', c.id, patch);
+  await require('../launch-countries').remember();
+  res.json({ country: { ...updated, sanction: require('../sanctions').sanctionOf(updated.name) } });
 });
 
 // DELETE /api/admin/countries/:id — real delete, but only when it's actually
@@ -3686,7 +3707,8 @@ router.get('/advertising-inquiries', async (req, res) => {
     inquiries = inquiries.filter(i => adInRegion(region, i, prosById.get(i.providerId), citiesHere));
   }
   inquiries.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  res.json({ inquiries, defaultRunDays: require('../ads').DEFAULT_RUN_DAYS });
+  const A = require('../ads');
+  res.json({ inquiries: inquiries.map(i => ({ ...i, payment: A.paymentOf(i), paymentRecord: (i.payment && typeof i.payment === 'object') ? i.payment : null })), defaultRunDays: A.DEFAULT_RUN_DAYS }); // v220: paid or not, and the record
 });
 
 // PATCH /api/admin/advertising-inquiries/:id/status — move an inquiry
@@ -3744,6 +3766,8 @@ router.patch('/advertising-inquiries/:id/live', async (req, res) => {
     if (!adInRegion(region, target, target.providerId ? await db.find('users', u => u.id === target.providerId) : null, region instanceof CountryScope ? await require('../ads').citiesInCountry(region.country) : null)) return res.status(403).json({ error: 'This inquiry targets a different place than the one you manage.' });
   }
   if (isLive && (typeof price !== 'number' || price < 0)) return res.status(400).json({ error: 'Enter a valid price to go live' });
+  // v220: an ad goes live only once it is paid for (or is Trothen's own)
+  if (isLive && !require('../ads').isPaid(target)) return res.status(400).json({ error: 'This ad is not paid for yet. Record the payment first (Record payment), then approve it. An ad is shown only once it is paid.', code: 'AD_UNPAID' });
 
   const patch = { isLive: !!isLive };
   if (isLive) {
@@ -3780,6 +3804,45 @@ router.patch('/advertising-inquiries/:id/live', async (req, res) => {
       : `Your ad "${updated.displayHeadline || updated.companyName}" was taken down by the Trothen team and is no longer showing.`, null, { section: 'overview' });
   }
   res.json({ inquiry: updated });
+});
+
+// ── v220: paying for an ad ───────────────────────────────────────────
+// POST /api/admin/advertising-inquiries/:id/payment
+//   { via, reference, amount, currencyCode }  records money received
+//   { house: true, reason }                     Trothen's own ad, no charge (super admin)
+//   { undo: true, reason }                      a payment recorded by mistake (super admin); the ad stops showing
+const AD_PAY_VIA = { mobile_money: 'Mobile Money', bank_transfer: 'Bank transfer', cash: 'Cash', card: 'Card', tokens: 'Tokens', other: 'Other' };
+router.post('/advertising-inquiries/:id/payment', async (req, res) => {
+  const target = await db.find('advertisingInquiries', i => i.id === req.params.id);
+  if (!target) return res.status(404).json({ error: 'Ad not found' });
+  const problem = await adTouchError(req, target);
+  if (problem) return res.status(403).json({ error: problem });
+  const m = await me(req);
+  const b = req.body || {};
+  const now = new Date().toISOString();
+  let patch;
+  if (b.house === true || b.undo === true) {
+    if (!m.isSuperAdmin) return res.status(403).json({ error: 'Only a super admin can do this.' });
+    const reason = String(b.reason || '').trim();
+    if (reason.length < 5) return res.status(400).json({ error: 'Say why, in a few words.' });
+    patch = b.house
+      ? { paymentStatus: 'house', payment: { via: 'house', reason: reason.slice(0, 300), recordedBy: m.id, recordedByName: m.name || null, recordedAt: now } }
+      : { paymentStatus: 'unpaid', payment: null, paymentUndone: { reason: reason.slice(0, 300), by: m.id, at: now, was: target.payment || null } };
+  } else {
+    const via = String(b.via || '');
+    if (!AD_PAY_VIA[via]) return res.status(400).json({ error: 'Choose how it was paid.' });
+    const amount = Number(b.amount);
+    if (!(amount > 0) || amount > 1e8) return res.status(400).json({ error: 'Enter the amount received.' });
+    const reference = String(b.reference || '').trim();
+    if (via !== 'cash' && reference.length < 3) return res.status(400).json({ error: 'Enter the payment reference (the transaction ID or receipt number), so it can be matched later.' });
+    patch = { paymentStatus: 'paid', payment: { via, viaLabel: AD_PAY_VIA[via], amount: Math.round(amount * 100) / 100, currencyCode: String(b.currencyCode || target.currencyCode || 'USD').slice(0, 3).toUpperCase(), reference: reference.slice(0, 80) || null, recordedBy: m.id, recordedByName: m.name || null, recordedAt: now } };
+  }
+  const updated = await db.update('advertisingInquiries', target.id, patch);
+  try { await db.insert('accessLogs', { id: `al_${nanoid(10)}`, adminId: m.id, adminName: m.name, adminEmail: m.email, resourceType: 'ad_payment', resourceId: `${target.id}: ${patch.paymentStatus}`, ipAddress: req.ip, createdAt: now }); } catch (e) { /* the record above is what counts */ }
+  if (target.providerId && patch.paymentStatus === 'paid') {
+    await notify(target.providerId, '🧾', `Payment received for your ad "${updated.displayHeadline || updated.companyName}": ${patch.payment.currencyCode} ${patch.payment.amount} by ${patch.payment.viaLabel}${patch.payment.reference ? ' (ref ' + patch.payment.reference + ')' : ''}.`, null, { section: 'overview' });
+  }
+  res.json({ inquiry: { ...updated, payment: require('../ads').paymentOf(updated), paymentRecord: updated.payment } });
 });
 
 // ── v212: pictures and videos in ads ──────────────────────────────────
@@ -3826,6 +3889,7 @@ router.post('/advertising-inquiries', async (req, res) => {
     displaySubtext: String(b.displaySubtext || '').trim() || null,
     displayLink: link || null,
     createdByAdmin: m.id,
+    paymentStatus: 'unpaid', // v220: recorded with Record payment before it can go live
     createdAt: new Date().toISOString(),
   };
   const problem = await adTouchError(req, draft);

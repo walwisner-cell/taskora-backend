@@ -250,7 +250,10 @@ module.exports = [
       await d.type('#adedit-link', 'https://wa.me/231777123456', 'Add a link: a website, a Facebook page, or WhatsApp. Without a link there is no button.');
       await d.show('#adedit-cta', 'Choose what the button says. Call now suits a WhatsApp link.', 3000);
       await d.tap('#adedit-save', 'Click Save changes.');
-      await d.show('tr:has-text("Fresh bread every morning") button[onclick*="openGoLiveForm"]', 'Approve opens a window: the price, how many days it runs, the headline and the link. It goes live at once, marked Sponsored.', 4400);
+      await d.chapter('Paid first, then approve');
+      await d.show('tr:has-text("Fresh bread every morning") button[onclick*="openAdPaymentForm"] >> nth=0', 'An ad goes live only once it is paid. When the money arrives, click Record payment: how it was paid, the amount, and the transaction reference.', 4600);
+      await d.say('Until a payment is recorded, Approve opens Record payment instead, and an unpaid ad is never shown. System Check lists any ad that is on but not paid.', 4400);
+      await d.show('tr:has-text("Fresh bread every morning") button[onclick*="openGoLiveForm"]', 'Once it is paid, Approve opens a window: the price, how many days it runs, the headline and the link. It goes live at once, marked Sponsored.', 4400);
       await d.show('button[onclick*="declineAd"] >> nth=0', 'Or turn it down, with a reason. If a pro placed it, they see the reason and can change it.', 3400);
       await d.chapter('Reports and taking an ad down');
       await d.say('Visitors can report an ad. Reports show in the ad\'s Details and in System Check. Read them, then keep the ad, change it, or take it down.', 4200);

@@ -22,8 +22,25 @@ const DEFAULT_RUN_DAYS = 30;
 const MAX_ADS_SHOWN = 6;
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
+// v220: an ad is shown only once it is paid for. 'paid': the payment was
+// recorded (tokens, Mobile Money, bank, cash, card). 'house': Trothen's own
+// ad, no charge (a super admin says so, with a reason). 'unpaid': nothing
+// recorded. Before v220 nothing recorded payment, so an older ad counts as
+// paid only if it was paid with tokens, and as Trothen's own if the business
+// is Trothen itself.
+const HOUSE_NAME = /^trothen(\s+(pro|tech group|tech|inc|llc))?$/i;
+function paymentOf(ad) {
+  if (!ad) return 'unpaid';
+  if (ad.paymentStatus === 'paid' || ad.paymentStatus === 'house' || ad.paymentStatus === 'unpaid') return ad.paymentStatus;
+  if (ad.paidWith === 'tokens') return 'paid';
+  if (HOUSE_NAME.test(String(ad.companyName || '').trim()) && !ad.providerId) return 'house';
+  return 'unpaid';
+}
+const isPaid = (ad) => paymentOf(ad) !== 'unpaid';
+
+// Switched on, not past its end date, and paid for.
 function isRunning(ad, now = new Date()) {
-  return ad.isLive === true && (!ad.liveUntil || new Date(ad.liveUntil) > now);
+  return ad.isLive === true && (!ad.liveUntil || new Date(ad.liveUntil) > now) && isPaid(ad);
 }
 
 // Takes down ads whose time is up, and tells the pro who placed them.
@@ -106,4 +123,4 @@ async function adsForVisitor({ city, country, placement } = {}) {
   return chosen.slice(0, MAX_ADS_SHOWN).map(publicAd);
 }
 
-module.exports = { weakHeadline, WEAK_HEADLINE_MESSAGE, DEFAULT_RUN_DAYS, MAX_ADS_SHOWN, isRunning, endExpiredAds, adsForVisitor, publicAd, citiesInCountry, hasMedia, placementsOf };
+module.exports = { paymentOf, isPaid, weakHeadline, WEAK_HEADLINE_MESSAGE, DEFAULT_RUN_DAYS, MAX_ADS_SHOWN, isRunning, endExpiredAds, adsForVisitor, publicAd, citiesInCountry, hasMedia, placementsOf };
