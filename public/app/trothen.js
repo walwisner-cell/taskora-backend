@@ -1730,11 +1730,11 @@ function renderHomepageFAQ() {
   if (!list) return;
   list.innerHTML = HOMEPAGE_FAQ_ITEMS.map((item, i) => `
     <div class="faq-item" id="faq-item-${i}">
-      <div class="faq-question" onclick="toggleFAQItem(${i})">
+      <button type="button" class="faq-question" aria-expanded="false" aria-controls="faq-answer-${i}" onclick="toggleFAQItem(${i})">
         <span>${escapeHtml(t('faq_q' + (i + 1)))}</span>
-        <span class="faq-chevron">▾</span>
-      </div>
-      <div class="faq-answer"><div class="faq-answer-inner">${faqAnswerHTML(item, i)}</div></div>
+        <span class="faq-chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="faq-answer" id="faq-answer-${i}"><div class="faq-answer-inner">${faqAnswerHTML(item, i)}</div></div>
     </div>`).join('');
 }
 
@@ -1747,7 +1747,9 @@ function faqAnswerHTML(item, i) {
 
 function toggleFAQItem(i) {
   const el = document.getElementById(`faq-item-${i}`);
-  if (el) el.classList.toggle('open');
+  if (!el) return;
+  const open = el.classList.toggle('open');
+  const q = el.querySelector('.faq-question'); if (q) q.setAttribute('aria-expanded', String(open));
 }
 
 function renderHomeCategories() {
@@ -2032,7 +2034,7 @@ const I18N = {
     mission_headline: "Hiring someone local shouldn't be a gamble.",
     mission_body: "Most people find a plumber or a tutor through a friend of a friend and hope it works out. If it doesn't, there's usually nobody to call. Trothen checks every pro's government ID before they can take a job, puts the price and the work in writing for every booking, and holds the payment until you say the job is done. If something goes wrong, our dispute team steps in.",
     search_placeholder: "a leaking tap, a deep clean, maths lessons…", search_city_placeholder: "your city",
-    faq_title: "Common questions", faq_sub: "Tap a question to see the answer.",
+    faq_title: "Common questions", faq_sub: "Tap a question to see the answer.", faq_more: "More questions", faq_fewer: "Fewer questions",
     footer_about: 'About Us', footer_careers: 'Careers', footer_contact: 'Contact Us', footer_terms: 'Terms of Service',
     auth_signin_tab: 'Sign In', auth_signup_tab: 'Sign Up', auth_email: 'Email', auth_password: 'Password',
     auth_submit_signin: 'Sign In', auth_forgot: 'Forgot password?',
@@ -2251,7 +2253,7 @@ const I18N = {
     mission_headline: 'Los servicios locales no deberían ser un acto de fe.',
     mission_body: 'Desde Atlanta hasta Lagos y Accra, contratar a un plomero o un tutor siempre ha significado cruzar los dedos, sin saber quién realmente aparecerá y sin recurso si algo sale mal. Trothen cierra esa brecha: cada profesional verifica su identidad antes de poder aceptar un solo trabajo, cada reserva funciona con un contrato generado automáticamente, y tu pago permanece seguro en depósito de garantía hasta que el trabajo esté bien hecho. La confianza no debería ser una apuesta. En Trothen, es la norma.',
     search_placeholder: "una fuga, una limpieza, clases de matemáticas…", search_city_placeholder: "tu ciudad",
-    faq_title: "Preguntas frecuentes", faq_sub: "Toca una pregunta para ver la respuesta. Nuestro chat de soporte da las mismas respuestas.",
+    faq_more: "Más preguntas", faq_fewer: "Menos preguntas", faq_title: "Preguntas frecuentes", faq_sub: "Toca una pregunta para ver la respuesta. Nuestro chat de soporte da las mismas respuestas.",
     footer_about: 'Sobre Nosotros', footer_careers: 'Empleo', footer_contact: 'Contáctanos', footer_terms: 'Términos de Servicio',
     auth_signin_tab: 'Iniciar Sesión', auth_signup_tab: 'Registrarse', auth_email: 'Correo Electrónico', auth_password: 'Contraseña',
     auth_submit_signin: 'Iniciar Sesión', auth_forgot: '¿Olvidaste tu contraseña?',

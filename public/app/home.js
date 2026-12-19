@@ -156,6 +156,55 @@
     .featured-slide-mark img { width:100%; height:100%; display:block; clip-path:inset(1.6% round 19%); }
     html.dark .home-tile-ic, html.dark .how-n { color:#F2C230; }
     html.dark .how-steps li { background:none; border-top-color:#F2C230; }
+
+    /* the questions are real buttons now (keyboard and screen readers) */
+    .faq-question { width:100%; background:none; border:0; font:inherit; text-align:left; cursor:pointer; gap:12px; }
+    .faq-question:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    .faq-more { display:none; }
+    /* ── v218: a shorter page on a phone ── */
+    @media (max-width: 760px) {
+      #screen-home .hero-grid { grid-template-columns:minmax(0, 1fr) !important; }
+      #screen-home .hero-grid > *, #screen-home .hero-copy { min-width:0; max-width:100%; }
+      #screen-home .hero { padding-top:20px !important; padding-bottom:24px !important; }
+      #screen-home .hero-title { margin-bottom:14px !important; }
+      .hero-ticks { margin:12px 0 0; font-size:15px; gap:4px; }
+      #screen-home .hero .hero-shortcuts { flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:none; margin:12px -16px 0 !important; padding:0 16px 2px; gap:8px !important; -webkit-mask-image:linear-gradient(90deg, #000 88%, transparent); mask-image:linear-gradient(90deg, #000 88%, transparent); }
+      #screen-home .hero .hero-shortcuts::-webkit-scrollbar { display:none; }
+      #screen-home .hero .hero-shortcuts > :not(button) { display:none; }
+      #screen-home .hero .hero-shortcuts button { flex:0 0 auto; white-space:nowrap; min-height:40px; padding:0 14px !important; border:1px solid var(--border) !important; border-radius:999px; background:var(--card, #fff); color:var(--navy) !important; font-size:14.5px; display:inline-flex; align-items:center; }
+      #screen-home .hero-stage.home-tiles-wrap { margin-top:22px !important; }
+      .home-tiles-title { font-size:20px; margin-bottom:10px; }
+      .home-tiles { gap:10px; }
+      .home-tile { flex-direction:row; align-items:center; gap:10px; min-height:56px; padding:12px; }
+      .home-tile-ic { margin:0; }
+      .home-tile-ic svg { width:22px; height:22px; }
+      .home-tile-n { font-size:16px; }
+      .home-tile-d { display:none; }
+      #featured-carousel-section { padding-top:18px !important; padding-bottom:18px !important; }
+      .how-inner { padding:30px 16px !important; }
+      .how .how-sub { display:none; }
+      .how .how-title { margin-bottom:14px; }
+      .how-steps { gap:14px; }
+      .how-steps li { flex-direction:row; gap:12px; padding:0; border-top:0; }
+      .how-n { flex:0 0 26px; height:26px; border-radius:50%; background:var(--navy); color:#fff; justify-content:center; font-size:14px; margin-top:1px; }
+      .how-steps strong { font-size:16px; margin-bottom:2px; }
+      .how-steps p { font-size:14.5px; }
+      .how-more { margin-top:8px; }
+      #screen-home .mission-inner { padding-top:32px !important; padding-bottom:32px !important; }
+      #screen-home .faq-section { padding-top:32px !important; padding-bottom:28px !important; }
+      #homepage-faq-list:not(.is-all) .faq-item:nth-child(n+4) { display:none; }
+      .faq-more { display:block; margin:6px 0 0; min-height:44px; padding:0; border:0; background:none; color:var(--teal); font:inherit; font-weight:700; font-size:16px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+      .faq-more:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+      #screen-home .two-ways .two-way { padding-top:24px !important; padding-bottom:24px !important; }
+      #screen-home .two-ways .two-way h2 { font-size:21px !important; margin-bottom:12px !important; }
+      #screen-home .two-ways .two-way p { display:none; }
+      .footer-home .footer-inner { padding-top:24px !important; padding-bottom:16px !important; gap:16px !important; }
+      .footer-home .footer-logo-img.brand-mark { height:44px !important; width:44px !important; }
+      .footer-home .footer-links { display:grid !important; grid-template-columns:1fr 1fr; gap:2px 16px !important; }
+      .footer-home .footer-links a, .footer-home .footer-links button { min-height:40px; display:flex; align-items:center; }
+      html.dark .how-n { background:#F2C230; color:#0F2640; }
+      html.dark #screen-home .hero .hero-shortcuts button { background:#12263D; border-color:#24405E !important; color:#E6EDF5 !important; }
+    }
 `;
   document.head.appendChild(css);
 
@@ -225,6 +274,13 @@
   };
 
   // ── "See exactly what we check" ──
+  window.homeToggleFaq = function () {
+    const list = $('homepage-faq-list'), b = $('faq-more'); if (!list || !b) return;
+    const all = list.classList.toggle('is-all');
+    b.setAttribute('aria-expanded', String(all));
+    b.textContent = t(all ? 'faq_fewer' : 'faq_more');
+    if (!all) b.scrollIntoView({ block: 'nearest' });
+  };
   window.homeToggleChecks = function () {
     const sec = $('checks-section'), btn = $('how-more'); if (!sec || !btn) return;
     const open = sec.hidden;
