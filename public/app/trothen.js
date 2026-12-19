@@ -1448,6 +1448,7 @@ function animateCountUp(el, target, { suffix = '', decimals = 0, duration = 1200
   requestAnimationFrame(tick);
 }
 
+const STAT_MIN_PROS = 25, STAT_MIN_JOBS = 50;
 async function loadPlatformStats() {
   const els = {
     pros: document.getElementById('hero-stat-pros'),
@@ -1461,11 +1462,17 @@ async function loadPlatformStats() {
   }
   try {
     const stats = await apiFetch('GET', '/platform-stats');
+    // v217: a count is shown once it is large enough to reassure
+    // ("2 jobs completed" does the opposite). Below it, that number is
+    // left out and the row shows the rest.
+    const enough = (el, n, min) => { const box = el && el.closest('.stat'); if (box) box.hidden = !(Number(n) >= min); return Number(n) >= min; };
+    const showPros = enough(els.pros, stats.verifiedProsCount, STAT_MIN_PROS), showJobs = enough(els.jobs, stats.jobsCompletedCount, STAT_MIN_JOBS);
+    const strip = document.querySelector('.stats-strip .stats-inner'); if (strip) strip.style.setProperty('--stat-cols', String(2 + (showPros ? 1 : 0) + (showJobs ? 1 : 0)));
     const run = () => {
-      animateCountUp(els.pros, stats.verifiedProsCount);
+      if (showPros) animateCountUp(els.pros, stats.verifiedProsCount);
       if (stats.averageRating) animateCountUp(els.rating, Number(stats.averageRating), { suffix: '★', decimals: 1 });
       else els.rating.textContent = 'New';
-      animateCountUp(els.jobs, stats.jobsCompletedCount);
+      if (showJobs) animateCountUp(els.jobs, stats.jobsCompletedCount);
     };
     const band = document.querySelector('.stats-strip');
     if (band && band.dataset.waiting) band._pending = run; else run();
@@ -2154,7 +2161,7 @@ const I18N = {
     footer_advertise: "Advertise",
     trust_fraud: "Every booking screened for fraud",
     trust_2fa: "Two-step sign-in turned on",
-    loc_live: "Live now in",
+    loc_live: "Available in",
     loc_more: "More countries coming soon",
     checks_sub: "Four things Trothen does on every pro and every booking, so you're not taking anyone's word for it.",
     checks_tag: "Every time",
@@ -2372,7 +2379,7 @@ const I18N = {
     footer_advertise: "Anúnciate",
     trust_fraud: "Cada reserva revisada contra fraude",
     trust_2fa: "Verificación en dos pasos activada",
-    loc_live: "Ya disponible en",
+    loc_live: "Disponible en",
     loc_more: "Pronto en más países",
     checks_sub: "Cuatro cosas que Trothen hace con cada profesional y cada reserva, para que no tengas que fiarte de la palabra de nadie.",
     checks_tag: "Siempre",
@@ -12891,6 +12898,12 @@ async function loadHomepageContent() {
 let HERO_LOCALES = null;
 // "Live now in": sits still in the middle of the band; the country chips
 // flash (see .is-flash in the stylesheet).
+// v217: "Liberia, Ghana, Nigeria and United States", in the page's language.
+function locJoin(list, more) {
+  const and = (typeof CURRENT_LANG !== 'undefined' && CURRENT_LANG === 'es') ? ' y ' : ' and ';
+  if (more) return list.join(', ');
+  return list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + and + list[list.length - 1];
+}
 function renderHeroLocales(countries) {
   HERO_LOCALES = countries;
   const bar = document.getElementById('hero-locales');
@@ -12899,8 +12912,8 @@ function renderHeroLocales(countries) {
   bar.hidden = false;
   bar.classList.remove('is-ticker', 'is-static');
   bar.classList.add('is-flash');
-  const chips = countries.map(c => `<span class="loc-chip">${escapeHtml(c)}</span>`).join('');
-  track.innerHTML = `<span class="loc-set"><span class="loc-label"><i class="live-dot" aria-hidden="true"></i>${escapeHtml(t('loc_live'))}</span>${chips}</span>`;
+  const chips = `<span class="loc-list">${escapeHtml(locJoin(countries))}</span>`;
+  track.innerHTML = `<span class="loc-set"><span class="loc-label">${escapeHtml(t('loc_live'))}</span> ${chips}</span>`;
 }
 window.addEventListener('resize', () => { if (HERO_LOCALES) renderHeroLocales(HERO_LOCALES); });
 
@@ -13244,7 +13257,9 @@ function uiIcon(name, extraAttrs) {
 // at the same sizes the site used before the redesign.
 function brandMarkHTML(place) {
   const cls = place === 'footer' ? 'footer-logo-img' : place === 'auth' ? 'auth-logo-img' : 'navbar-logo-img';
-  return `<img src="${LOGO_IMG_FULL}" alt="Trothen" class="${cls}"/>`;
+  // v217: the clean square mark (public/img/trothen-logo.png), rounded,
+  // without the black box the full tile carries.
+  return `<img src="/img/trothen-logo.png" alt="Trothen" class="${cls} brand-mark" width="192" height="192"/>`;
 }
 
 // The job ticket in the hero: four real steps of a booking. Clicking a
@@ -13457,6 +13472,12 @@ function heroSwapWord(word) {
 }
 function startHeroWordRotation() {
   const el = document.getElementById('hero-rotating-word');
+  // v217: the headline holds still, on the first word of the list. A word
+  // that changes every few seconds reads as a gimmick and is moving text
+  // nobody can pause (WCAG 2.2.2).
+  if (heroRotationTimer) { clearInterval(heroRotationTimer); heroRotationTimer = null; }
+  if (el && HERO_ROTATING_WORDS.length) el.textContent = HERO_ROTATING_WORDS[0];
+  return;
   if (!el || HERO_ROTATING_WORDS.length < 2) return; // nothing to rotate through
   if (heroRotationTimer) clearInterval(heroRotationTimer);
   HERO_WORD_INDEX = Math.max(0, HERO_ROTATING_WORDS.indexOf(el.textContent));
@@ -14398,7 +14419,7 @@ async function resetAllWording() {
   document.documentElement.dir = I18N[CURRENT_LANG].rtl ? 'rtl' : 'ltr';
   document.documentElement.lang = CURRENT_LANG;
   const footerLogoImg = document.getElementById('footer-logo-img');
-  if (footerLogoImg) footerLogoImg.src = LOGO_IMG_FULL;
+  if (footerLogoImg) { footerLogoImg.src = '/img/trothen-logo.png'; footerLogoImg.classList.add('brand-mark'); }
   const faviconLink = document.createElement('link');
   faviconLink.rel = 'icon';
   faviconLink.type = 'image/png';
@@ -15760,7 +15781,7 @@ function v107Mission() {
   const _renderHeroLocales = renderHeroLocales;
   renderHeroLocales = function (countries) {
     HERO_LOCALES = countries;
-    const limit = v107IsPhone() ? 4 : 8;
+    const limit = 4; // v217: the four core markets, then a count
     if (!Array.isArray(countries) || countries.length <= limit) return _renderHeroLocales(countries);
     const bar = document.getElementById('hero-locales'), track = document.getElementById('hero-locales-track');
     if (!bar || !track) return;
@@ -15770,7 +15791,10 @@ function v107Mission() {
     const shown = open ? ordered : ordered.slice(0, limit);
     bar.hidden = false; bar.classList.remove('is-ticker', 'is-static'); bar.classList.add('is-flash');
     bar.style.whiteSpace = 'normal';
-    track.innerHTML = `<span class="loc-set" style="flex-wrap:wrap;justify-content:center;row-gap:10px;"><span class="loc-label"><i class="live-dot" aria-hidden="true"></i>${escapeHtml(t('loc_live'))}</span>${shown.map(c => `<span class="loc-chip">${escapeHtml(c)}</span>`).join('')}<button type="button" class="loc-more" aria-expanded="${open}" onclick="V107_OPEN.locales=!V107_OPEN.locales;renderHeroLocales(HERO_LOCALES)">${open ? escapeHtml(tr('Show fewer')) : '+' + (ordered.length - limit) + ' ' + escapeHtml(tr('more countries'))}</button></span>`;
+    const restCount = ordered.length - limit;
+    const andWord = CURRENT_LANG === 'es' ? ' y ' : ' and ';
+    const listText = open ? locJoin(shown) : locJoin(shown, true) + andWord;
+    track.innerHTML = `<span class="loc-set"><span class="loc-label">${escapeHtml(t('loc_live'))}</span> <span class="loc-list">${escapeHtml(listText)}</span>${open ? ' ' : ''}<button type="button" class="loc-more" aria-expanded="${open}" onclick="V107_OPEN.locales=!V107_OPEN.locales;renderHeroLocales(HERO_LOCALES)">${open ? escapeHtml(tr('Show fewer')) : restCount + ' ' + escapeHtml(tr('more countries'))}</button></span>`;
     track.style.flexWrap = 'wrap'; track.style.justifyContent = 'center'; track.style.maxWidth = '100%';
   };
   if (HERO_LOCALES) renderHeroLocales(HERO_LOCALES);
@@ -15898,7 +15922,7 @@ function renderFeaturedCarouselSlides() {
         </div>`;
       }
       return `<div class="featured-slide featured-slide-ad ${active ? 'active' : ''}" ${frame}>
-        <div class="featured-slide-avatar" style="background:rgba(255,255,255,.15);" aria-hidden="true">✦</div>
+        <div class="featured-slide-avatar featured-slide-mark" aria-hidden="true"><img src="/img/trothen-logo.png" alt="" width="64" height="64"/></div>
         <div class="featured-slide-body">
           <div class="featured-slide-name">${escapeHtml(tr('Your business could be here'))}</div>
           <div class="featured-slide-sub">${escapeHtml(tr('Reach customers browsing Trothen right now'))}</div>

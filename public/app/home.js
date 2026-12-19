@@ -119,16 +119,53 @@
     html.dark .how-steps strong, html.dark .me-row, html.dark .hero-ticks { color:#E6EDF5; }
     html.dark .how-n { background:#F2C230; color:#0F2640; }
     html.dark .me-row-s.warn { color:#F2C230; } html.dark .me-row-s.ok { color:#6FD49A; }
-  `;
+  
+    /* ── v217: quieter, more like a finished product ── */
+    #screen-home .hero-blank::after { display:none !important; }
+    #screen-home .hero-blank { width:auto !important; }
+    .home-tile { border-radius:10px; min-height:0; gap:6px; padding:18px 18px 16px; }
+    .home-tile-ic { width:auto; height:auto; border-radius:0; background:none; color:var(--navy); justify-content:flex-start; margin-bottom:2px; }
+    .home-tile-ic svg { width:26px; height:26px; }
+    .home-tile:hover { border-color:var(--navy); box-shadow:none; transform:none; }
+    .how-steps { gap:28px; counter-reset:none; }
+    .how-steps li { flex-direction:column; gap:10px; padding:16px 0 0; border:0; border-top:2px solid var(--navy); border-radius:0; background:none; }
+    .how-n { width:auto; height:auto; border-radius:0; background:none; color:var(--navy); font-family:var(--font-display); font-size:15px; justify-content:flex-start; }
+    .how-n::before { content:none; }
+    #screen-home .mission-inner { border-left:0 !important; padding-left:28px !important; }
+    @media (max-width: 760px) { #screen-home .mission-inner { padding-left:20px !important; margin:0 !important; } }
+    /* "Available in": one plain sentence, nothing blinking */
+    #hero-locales, #hero-locales * { animation:none !important; }
+    #hero-locales .live-dot { display:none !important; }
+    #hero-locales .loc-set { display:block !important; max-width:980px; margin:0 auto; text-align:center; line-height:1.6; white-space:normal; }
+    #hero-locales .loc-label, #hero-locales .loc-list { display:inline !important; font-weight:400; color:#C9D6E3; font-size:15px; }
+    #hero-locales .loc-label { color:#fff; font-weight:600; }
+    #hero-locales .loc-more { display:inline !important; padding:0 !important; border:0 !important; border-radius:0 !important; background:none !important; color:#fff !important; font-weight:600 !important; font-size:15px; text-decoration:underline; text-underline-offset:3px; min-height:0; }
+    #hero-locales .loc-more::after { display:none !important; }
+    #hero-locales .loc-more:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    /* the numbers row: as many columns as numbers shown */
+    #screen-home .stats-inner { grid-template-columns:repeat(var(--stat-cols, 4), minmax(0, 1fr)); }
+    #screen-home .stat[hidden] { display:none !important; }
+    @media (max-width: 760px) { #screen-home .stats-inner { grid-template-columns:1fr 1fr; } }
+    /* the logo: the rounded mark, no black box */
+    .brand-mark { clip-path:inset(1.6% round 19%); background:none !important; }
+    .navbar-logo-img.brand-mark { height:52px !important; width:52px !important; margin:6px 0; }
+    .footer-logo-img.brand-mark { height:72px !important; width:72px !important; }
+    .auth-logo-img.brand-mark { height:72px !important; width:72px !important; }
+    @media (max-width: 760px) { .navbar-logo-img.brand-mark { height:44px !important; width:44px !important; } }
+    .featured-slide-mark { background:none !important; padding:0 !important; overflow:hidden; }
+    .featured-slide-mark img { width:100%; height:100%; display:block; clip-path:inset(1.6% round 19%); }
+    html.dark .home-tile-ic, html.dark .how-n { color:#F2C230; }
+    html.dark .how-steps li { background:none; border-top-color:#F2C230; }
+`;
   document.head.appendChild(css);
 
   // ── the tiles ──
   const ICON = {
-    services: ['#E5EEF8', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" fill="none" stroke="#1D5FA8" stroke-width="2" stroke-linejoin="round"/></svg>'],
-    post: ['#E5EEF8', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="#1D5FA8" stroke-width="2.2" stroke-linecap="round"/></svg>'],
-    rides: ['#FDF3D2', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7 19v2M17 19v2" fill="none" stroke="#8C6423" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>'],
-    market: ['#E1F2E7', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1.5 11h-13zM9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="#1E6B3A" stroke-width="2" stroke-linejoin="round"/></svg>'],
-    rentals: ['#EDE7F6', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v9h-5v-5H9v5H4z" fill="none" stroke="#5B3E8C" stroke-width="2" stroke-linejoin="round"/></svg>'],
+    services: ['#E5EEF8', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'],
+    post: ['#E5EEF8', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'],
+    rides: ['#FDF3D2', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7 19v2M17 19v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>'],
+    market: ['#E1F2E7', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1.5 11h-13zM9 8V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'],
+    rentals: ['#EDE7F6', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-6 8 6v9h-5v-5H9v5H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'],
   };
   let rideCountries = null; // from /api/homepage-content
   async function loadRideCountries() {
@@ -150,7 +187,7 @@
   }
   function tileHTML(key, name, line, go) {
     const [bg, svg] = ICON[key];
-    return `<button type="button" class="home-tile" data-tile="${key}" onclick="${go}"><span class="home-tile-ic" style="background:${bg}">${svg}</span><span class="home-tile-n">${e(name)}</span><span class="home-tile-d">${e(line)}</span></button>`;
+    return `<button type="button" class="home-tile" data-tile="${key}" onclick="${go}"><span class="home-tile-ic">${svg}</span><span class="home-tile-n">${e(name)}</span><span class="home-tile-d">${e(line)}</span></button>`;
   }
   function drawTiles() {
     const box = $('home-tiles'); if (!box) return;
