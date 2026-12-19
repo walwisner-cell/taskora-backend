@@ -218,6 +218,17 @@
   }
   if (typeof selectAdminSection === 'function') {
     const baseSel = selectAdminSection;
-    selectAdminSection = function (key) { const r = baseSel.apply(this, arguments); if (key === 'helpvideos') drawList(); else place(key).catch(() => {}); return r; };
+    selectAdminSection = function (key) { const r = baseSel.apply(this, arguments); CURRENT = key; if (key === 'helpvideos') drawList(); else place(key).catch(() => {}); return r; };
+    // v223: a page that draws its content a moment after it opens (Organizations,
+    // for one) wiped the Manual button out. When that happens, put it back.
+    let CURRENT = null, again = null;
+    try {
+      new MutationObserver(() => {
+        if (!CURRENT || CURRENT === 'helpvideos' || again) return;
+        const main = document.getElementById('admin-main');
+        if (!main || main.querySelector('[data-admin-manual]') || !main.querySelector('.dash-header')) return;
+        again = setTimeout(() => { again = null; place(CURRENT).catch(() => {}); }, 120);
+      }).observe(document.body, { childList: true, subtree: true });
+    } catch (x) { /* older browser: the button is placed when the page opens */ }
   }
 })();

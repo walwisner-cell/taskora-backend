@@ -77,6 +77,19 @@ async function applyAtStartup() {
       else if (c.status !== 'live') { await db.update('countries', c.id, { status: 'live' }); notes.push(`${name} switched back on`); }
     }
   }
+  // v223: Walter asked for Rides to open in Liberia (19 Dec 2026). Once, on
+  // the first start after this update: Liberia's ride switch goes on, using
+  // Liberia's starter fares (src/ride-fares.js) until the team saves its own
+  // in Admin → Rides → Fares. After that, the switch is the team's: turning
+  // it off in Admin → Rides stays off.
+  if (process.env.TROTHEN_KEEP_DEMO_COUNTRIES !== '1' && !(await getSetting('ridesOpenedLiberiaV223'))) {
+    const lib = (await db.all('countries')).find(c => same(c.name, 'Liberia'));
+    if (lib && lib.status === 'live') {
+      const rides = (await getSetting('rideEnabledCountries')) || [];
+      if (!rides.some(r => same(r, 'Liberia'))) { await setSetting('rideEnabledCountries', [...rides, 'Liberia']); notes.push('rides switched on in Liberia'); }
+    }
+    await setSetting('ridesOpenedLiberiaV223', new Date().toISOString());
+  }
   const off = await switchOffSanctioned();
   if (off.length) notes.push(`switched off (under sanctions): ${off.join(', ')}`);
   if (off.length) await setSetting('launchCountries', await liveNames());

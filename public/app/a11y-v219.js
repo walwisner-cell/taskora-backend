@@ -171,6 +171,40 @@
     if (close) close.click(); else { ov.classList.remove('open', 'active'); back(ov); }
   });
 
+  // ── v223: a tap is never lost to a screen that refreshes itself ──
+  // Many screens redraw on a timer (live updates, rides, trip tracking, the
+  // home page while it loads). If the redraw happens between finger down and
+  // finger up, the button touched is replaced by an identical new one, and
+  // the browser drops the tap: "sometimes when you click it, it does not
+  // open". If the button pressed was replaced while pressed, the same
+  // button now under the finger is pressed instead (once).
+  const TAPPABLE = 'button, a[href], [onclick], [role="button"], summary, label';
+  const sigOf = (el) => [el.tagName, el.getAttribute('onclick') || '', el.getAttribute('href') || '', el.id || '', (el.dataset && (el.dataset.tile || el.dataset.id || el.dataset.key)) || '', (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80)].join('|');
+  let pressed = null, rescuedAt = 0, rescuedSig = '';
+  document.addEventListener('pointerdown', (e) => {
+    rescuedAt = 0; // a new press: the guard below is only for the press just rescued
+    if (e.button !== 0 && e.pointerType === 'mouse') { pressed = null; return; }
+    const t = e.target && e.target.closest ? e.target.closest(TAPPABLE) : null;
+    pressed = t ? { el: t, sig: sigOf(t), x: e.clientX, y: e.clientY, at: Date.now() } : null;
+  }, true);
+  document.addEventListener('pointerup', (e) => {
+    const d = pressed; pressed = null;
+    if (!d || document.contains(d.el)) return; // nothing was replaced: the tap goes through as usual
+    if (Date.now() - d.at > 1500 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return; // a scroll or a long press
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const t = under && under.closest ? under.closest(TAPPABLE) : null;
+    if (!t || sigOf(t) !== d.sig || t.disabled) return;
+    rescuedAt = Date.now(); rescuedSig = d.sig;
+    setTimeout(() => t.click(), 0);
+  }, true);
+  // if the browser did deliver the tap after all, it isn't pressed twice
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted || !rescuedAt || Date.now() - rescuedAt > 400) return;
+    const t = e.target && e.target.closest ? e.target.closest(TAPPABLE) : null;
+    if (t && sigOf(t) === rescuedSig) { e.stopPropagation(); e.preventDefault(); }
+    rescuedAt = 0;
+  }, true);
+
   function start() {
     addSkipLink();
     try { gone.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); } catch (e) {}

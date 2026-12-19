@@ -270,7 +270,11 @@
       tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
       tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
     ];
-    box.innerHTML = tiles.filter(Boolean).join('');
+    // v223: only when something changed. Rewriting the same tiles every half
+    // second (while the page settles) replaced a button under a finger, so
+    // a tap sometimes opened nothing.
+    const html = tiles.filter(Boolean).join('');
+    if (box.__html !== html) { box.innerHTML = html; box.__html = html; }
   }
   window.homeGo = function (what) {
     const u = typeof AUTH !== 'undefined' && AUTH.user;
@@ -389,8 +393,9 @@
     if (!isCustomer() || !$('me-wrap')) return;
     const list = (typeof customerData === 'object' && customerData && customerData.bookings) || [];
     const next = nextCardHTML(nextBooking(list));
-    $('me-wrap').innerHTML = next; $('me-wrap').hidden = !next;
-    if ($('me-below')) $('me-below').innerHTML = needsYou(list) + helpHTML();
+    const setIf = (el, h) => { if (el && el.__html !== h) { el.innerHTML = h; el.__html = h; } }; // v223: same reason as the tiles
+    setIf($('me-wrap'), next); $('me-wrap').hidden = !next;
+    if ($('me-below')) setIf($('me-below'), needsYou(list) + helpHTML());
   }
   function applyMode() {
     const me = isCustomer();
