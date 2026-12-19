@@ -426,6 +426,19 @@ let loadProvidersRequestId = 0;
 // v110: shared shape for a provider card, used by the homepage grid, the
 // Browse All Pros directory, and a couple of one-off lookups — kept in one
 // place so every listing shows the same real fields (country included).
+// v224: a pro who isn't in the list already loaded on this page (from
+// Favourite pros, a link, or a booking started before signing up) is fetched
+// first. Before, Book crashed and the profile simply didn't open.
+async function ensureProvider(id) {
+  let p = PROVIDERS.find(x => x.id === id);
+  if (p || !BACKEND_AVAILABLE || !id) return p || null;
+  try {
+    const { provider } = await apiFetch('GET', '/providers/' + encodeURIComponent(id));
+    if (provider) { p = mapPublicProvider(provider); if (!PROVIDERS.some(x => x.id === p.id)) PROVIDERS.push(p); }
+  } catch (e) { showToast(e.message || tr('This pro can\'t be found.')); }
+  return p || null;
+}
+
 function mapPublicProvider(p) {
   return {
     id: p.id, name: p.name, initials: p.initials, role: p.role, cat: p.category,
@@ -6117,7 +6130,7 @@ async function initCustomerDash() { await loadCustomerData(); updateCustomerSide
 const PORTFOLIO_ICONS = ['🔧','🧰','🚿','🪠','🛠️','📐'];
 
 async function viewProviderProfile(id) {
-  const p = PROVIDERS.find(x => x.id === id);
+  const p = PROVIDERS.find(x => x.id === id) || await ensureProvider(id); // v224
   if (!p) return;
   showScreen('screen-profile');
   renderNavbar('navbar-profile', navRoleNow());
@@ -12253,7 +12266,7 @@ async function completeAuthAndResumeIntent(role) {
   const intent = getPendingBookingIntent();
   if (intent && intent.type === 'book' && role === 'customer') {
     clearPendingBookingIntent();
-    const provider = PROVIDERS.find(p => p.id === intent.providerId);
+    const provider = PROVIDERS.find(p => p.id === intent.providerId) || await ensureProvider(intent.providerId); // v224
     if (provider) {
       checkTermsGate(role); // this path skips goDashboard(), the only other place this fires — never skip the agreement screen just because someone signed up mid-booking
       showToast(`Welcome. Continuing your booking with ${provider.name}...`);
@@ -12311,7 +12324,8 @@ function renderBookingPricingBody() {
 }
 
 async function openBooking(id) {
-  currentPro = PROVIDERS.find(p => p.id === id);
+  currentPro = PROVIDERS.find(p => p.id === id) || await ensureProvider(id); // v224
+  if (!currentPro) return;
 
   // A booking has to belong to a real signed-in customer — check this
   // BEFORE showing any part of the form, not after someone's already

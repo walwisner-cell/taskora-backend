@@ -28,6 +28,7 @@
   try {
     if (typeof ES_TEXT === 'object' && ES_TEXT) Object.entries({
       'Post a job': 'Publicar un trabajo', 'Book a ride': 'Pedir un viaje', 'Start something new': 'Empezar algo nuevo',
+      'Favourite pros': 'Profesionales favoritos', 'Pros you saved, to book again': 'Los que guardaste, para volver a reservar', 'Your favourite pros': 'Tus profesionales favoritos', 'See all': 'Ver todos', 'Book again': 'Reservar de nuevo',
       'Rides': 'Viajes', 'Soon': 'Pronto', 'Coming soon to': 'Pronto en', 'Coming soon': 'Muy pronto', 'Rides are not open': 'Los viajes aún no están abiertos', 'in': 'en', 'yet. They will show here as soon as drivers can take riders.': 'Aparecerán aquí en cuanto los conductores puedan llevar pasajeros.',
       'Needs you': 'Te necesita', 'All bookings': 'Todas las reservas', 'Good morning': 'Buenos días', 'Good afternoon': 'Buenas tardes',
       'Good evening': 'Buenas noches', 'Your next booking': 'Tu próxima reserva', 'Happening now': 'En curso ahora', 'On the way': 'En camino',
@@ -211,11 +212,30 @@
     html.dark .home-tile[data-tile="rides"][onclick*="rides-soon"] .home-tile-d { color:#F2C230; }
     .home-tile-soon { display:none; }
     @media (max-width: 760px) { .home-tile-soon { display:inline-block; margin-left:auto; padding:2px 8px; border-radius:999px; background:#FFF4DB; color:#7A4B00; font-size:12px; font-weight:700; } html.dark .home-tile-soon { background:#3A2E10; color:#F2C230; } }
+
+    /* v224: favourite pros on the customer's own home */
+    .me-favs { margin:18px 0; }
+    .me-favs-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+    .me-favs-head h2 { font-size:18px; color:var(--navy); margin:0 0 8px; }
+    .me-link { background:none; border:0; color:var(--teal); font:inherit; font-weight:700; text-decoration:underline; text-underline-offset:3px; cursor:pointer; min-height:44px; padding:0; }
+    .me-favs-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; }
+    .me-fav { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--white, #fff); }
+    .me-fav-who { all:unset; box-sizing:border-box; flex:1; min-width:0; display:flex; align-items:center; gap:10px; cursor:pointer; min-height:44px; }
+    .me-fav-who:focus-visible { outline:3px solid #F2C230; outline-offset:2px; border-radius:6px; }
+    .me-fav-who img, .me-fav-ini { width:44px; height:44px; border-radius:50%; object-fit:cover; flex:0 0 44px; }
+    .me-fav-ini { display:inline-flex; align-items:center; justify-content:center; background:var(--navy); color:#fff; font-weight:700; }
+    .me-fav-who strong { display:block; color:var(--navy); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .me-fav-who span span { display:block; font-size:13px; color:var(--slate); }
+    .me-fav .btn-sm { flex-shrink:0; min-height:40px; }
+    .home-tiles > .home-tile:last-child:nth-child(odd) { grid-column:1 / -1; }
+    html.dark .me-fav { background:#12263D; border-color:#24405E; }
+    html.dark .me-favs-head h2, html.dark .me-fav-who strong { color:#E6EDF5; }
 `;
   document.head.appendChild(css);
 
   // ── the tiles ──
   const ICON = {
+    favs: ['#FDECEA', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'],
     services: ['#E5EEF8', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>'],
     post: ['#E5EEF8', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'],
     rides: ['#FDF3D2', '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16V11l2-5h10l2 5v5M3 16h18v3H3zM7 19v2M17 19v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>'],
@@ -274,6 +294,7 @@
       ridesHere() ? tileHTML('rides', p('Book a ride'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', p('Rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
       tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
       tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
+      tileHTML('favs', p('Favourite pros'), p('Pros you saved, to book again'), 'homeGo(\'favs\')'), // v224
     ] : [
       tileHTML('services', k('tile_services'), k('tile_services_d'), 'homeGo(\'services\')'),
       ridesHere() ? tileHTML('rides', k('tile_rides'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', k('tile_rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
@@ -289,6 +310,7 @@
   window.homeGo = function (what) {
     const u = typeof AUTH !== 'undefined' && AUTH.user;
     if (what === 'post') return openPostJobModal();
+    if (what === 'favs') return goToCustomerDashboard('favorites'); // v224
     if (what === 'services') return typeof goCategoriesPage === 'function' ? goCategoriesPage() : goDirectory();
     if (what === 'rides-soon') {
       const w = soonPlace();
@@ -403,9 +425,14 @@
     if (!isCustomer() || !$('me-wrap')) return;
     const list = (typeof customerData === 'object' && customerData && customerData.bookings) || [];
     const next = nextCardHTML(nextBooking(list));
+    // v224: their saved pros, to book again in one tap
+    let favs = [];
+    try { if (typeof BACKEND_AVAILABLE !== 'undefined' && BACKEND_AVAILABLE) favs = (await apiFetch('GET', '/favorites/mine')).providers || []; } catch (x) { favs = []; }
+    const favHTML = favs.length ? `<section class="me-favs" aria-labelledby="me-favs-h"><div class="me-favs-head"><h2 id="me-favs-h">${e(p('Your favourite pros'))}</h2><button type="button" class="me-link" onclick="homeGo('favs')">${e(p('See all'))}</button></div>
+      <ul class="me-favs-list">${favs.slice(0, 4).map(f => `<li class="me-fav"><button type="button" class="me-fav-who" onclick="openProQuickView(${jsArg(f.id)})">${f.profilePhotoUrl ? `<img src="${e(f.profilePhotoUrl)}" alt="" width="44" height="44"/>` : `<span class="me-fav-ini" aria-hidden="true">${e(String(f.name || '?').trim().charAt(0).toUpperCase())}</span>`}<span><strong>${e(f.name || '')}</strong><span>${e(tr(f.category || ''))}</span></span></button><button type="button" class="btn-sm btn-sm-primary" onclick="openBooking(${jsArg(f.id)})">${e(p('Book again'))}</button></li>`).join('')}</ul></section>` : '';
     const setIf = (el, h) => { if (el && el.__html !== h) { el.innerHTML = h; el.__html = h; } }; // v223: same reason as the tiles
     setIf($('me-wrap'), next); $('me-wrap').hidden = !next;
-    if ($('me-below')) setIf($('me-below'), needsYou(list) + helpHTML());
+    if ($('me-below')) setIf($('me-below'), needsYou(list) + favHTML + helpHTML());
   }
   function applyMode() {
     const me = isCustomer();
