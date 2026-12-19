@@ -452,7 +452,8 @@ router.get('/homepage-content', async (req, res) => {
   // v216: which countries have rides switched on, so the home page shows the Rides tile only where they run
   const rideCountries = await getSetting('rideEnabledCountries');
   const sendCountries = await getSetting('sendEnabledCountries'); // v226: Delivery
-  res.json({ ...content, featuredCountries: liveCountries, rideCountries: Array.isArray(rideCountries) ? rideCountries : [], sendCountries: Array.isArray(sendCountries) ? sendCountries : [], isCustomized });
+  const servicesOff = await require('../send').servicesOff(); // v227: services switched off show "Coming soon"
+  res.json({ ...content, featuredCountries: liveCountries, rideCountries: Array.isArray(rideCountries) ? rideCountries : [], sendCountries: Array.isArray(sendCountries) ? sendCountries : [], servicesOff, isCustomized });
 });
 
 // GET /api/about-us-content, /api/terms-of-service-customer-content,
@@ -1099,7 +1100,7 @@ function readJobLocation(body) {
   }
   return out;
 }
-router.post('/jobs', requireAuth, requireRole('customer'), requireCurrentTerms, (req, res, next) => jobPostLimiter(req, res, next), async (req, res) => {
+router.post('/jobs', requireAuth, require('../send').serviceGate('services'), requireRole('customer'), requireCurrentTerms, (req, res, next) => jobPostLimiter(req, res, next), async (req, res) => {
   const customer = await db.find('users', u => u.id === req.user.sub);
   if (!customer || customer.verified !== true) {
     // v75: say what's actually needed. "code" lets the page open the
@@ -1918,7 +1919,7 @@ async function attemptJobReassignment(job, failedProviderId, failedAmount) {
 // would be harassment. Refused requests don't count.
 const bookingLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 40, skipFailedRequests: true, keyGenerator: (req) => (req.user && req.user.sub) || 'anon', validate: false, standardHeaders: true, legacyHeaders: false, message: { error: 'You have made a lot of bookings in the last hour. Please wait a while before making more.' } });
 const jobPostLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, skipFailedRequests: true, keyGenerator: (req) => (req.user && req.user.sub) || 'anon', validate: false, standardHeaders: true, legacyHeaders: false, message: { error: 'You have posted a lot of jobs in the last hour. Please wait a while before posting more.' } });
-router.post('/contracts', requireAuth, requireRole('customer'), requireCurrentTerms, bookingLimiter, async (req, res) => {
+router.post('/contracts', requireAuth, require('../send').serviceGate('services'), requireRole('customer'), requireCurrentTerms, bookingLimiter, async (req, res) => {
   const customer = await db.find('users', u => u.id === req.user.sub);
   if (!customer || customer.verified !== true) {
     // v75: say what's actually needed. "code" lets the page open the

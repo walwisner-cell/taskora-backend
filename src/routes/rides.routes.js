@@ -65,6 +65,7 @@ function kmBetween(a, b) {
   return Math.round(distanceInMiles(a.latitude, a.longitude, b.latitude, b.longitude) * KM_PER_MILE * 10) / 10;
 }
 async function ridesOnFor(country) {
+  if (await require('../send').serviceOff('rides')) return false; // v227: Rides switched off: "Coming soon"
   const list = await getSetting('rideEnabledCountries');
   return Array.isArray(list) && list.some(c => sameText(c, country));
 }

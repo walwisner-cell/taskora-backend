@@ -39,7 +39,46 @@
   if (typeof ADMIN_SECTIONS !== 'undefined') ADMIN_SECTIONS.send = () => `<div class="dash-header"><div><div class="dash-title">${e(tr('Delivery'))}</div><div class="dash-sub">${e(tr('Parcels and shopping runs: where they are on, and the latest deliveries'))}</div></div></div><div id="send-admin-body"><div class="panel">${e(tr('Loading…'))}</div></div>`;
   { const f = selectCustomerSection; selectCustomerSection = function (key) { stopPoll(); const r = f.apply(this, arguments); return r; }; }
   { const f = selectProviderSection; selectProviderSection = function (key) { stopPoll(); const r = f.apply(this, arguments); return r; }; }
-  { const f = selectAdminSection; selectAdminSection = function (key) { const r = f.apply(this, arguments); if (key === 'send') loadAdmin(); return r; }; }
+  { const f = selectAdminSection; selectAdminSection = function (key) { const r = f.apply(this, arguments); if (key === 'send') loadAdmin(); if (key === 'settings') loadServices(); return r; }; }
+  // v227: a service the team switched off says "Coming soon" instead of opening (the server refuses it too).
+  (function guardSwitchedOff() {
+    const off = (k) => typeof window.trothenServiceOff === 'function' && window.trothenServiceOff(k) && !(AUTH.user && AUTH.user.role === 'admin');
+    const SOON = { services: 'Hiring pros is coming soon.', market: 'The Market is coming soon.', rentals: 'Rentals are coming soon.' };
+    const say = (k) => { confirmDialog(tr(SOON[k]), { confirmLabel: tr('OK'), hideCancel: true }); };
+    const wrap = (name, keyOf) => { const f = window[name]; if (typeof f !== 'function' || f.__off) return; const w = function () { const k = keyOf.apply(this, arguments); if (k && off(k)) return say(k); return f.apply(this, arguments); }; w.__off = true; window[name] = w; };
+    wrap('openMarket', (tab) => (tab === 'rentals' ? 'rentals' : 'market'));
+    wrap('openPublicMarket', () => 'market');
+    wrap('marketTab', (t) => (t === 'rentals' ? 'rentals' : null));
+    wrap('openPostJobModal', () => 'services');
+    wrap('openBooking', () => 'services');
+    // function declarations are also called by their plain name: point those at the guarded ones
+    try { openPostJobModal = window.openPostJobModal; openBooking = window.openBooking; } catch (x) { /* called through window */ }
+  })();
+  // v227: Admin → Settings → Services: switch Rides and Delivery on or off. Off, nobody can use it and
+  // the home page says "Coming soon"; on, the countries chosen in Admin → Rides and Admin → Delivery apply.
+  const SERVICE_WORDS = { services: ['Hiring pros', 'Admin → Categories', 'categories'], rides: ['Rides', 'Admin → Rides', 'rides'], market: ['Market', 'Admin → Market', 'market'], rentals: ['Rentals', 'Admin → Market', 'market'], delivery: ['Delivery', 'Admin → Delivery', 'send'] };
+  async function loadServices() {
+    const main = el('admin-main'); if (!main) return;
+    let o; try { o = await apiFetch('GET', '/admin/services'); } catch (x) { return; }
+    const where = (k) => (k === 'rides' ? o.rideCountries : k === 'delivery' ? o.sendCountries : o.liveCountries || []).join(', ') || tr('no country yet');
+    const html = `<div class="panel" id="services-panel"><div class="panel-title">${e(tr('Services'))}</div>
+      <p style="font-size:14px;color:var(--slate);margin:-4px 0 12px;">${e(tr('Switch a service off and nobody can use it: the home page says "Coming soon". Switch it on and it opens in the countries chosen on its own page.'))}</p>
+      ${o.services.map(sv => { const w = SERVICE_WORDS[sv.key]; return `<div style="display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--border);flex-wrap:wrap;">
+        <div style="flex:1;min-width:200px;"><div style="font-weight:700;color:var(--navy);">${e(tr(w[0]))}</div><div style="font-size:13.5px;color:var(--slate);">${e(sv.on ? (['rides', 'delivery'].includes(sv.key) ? trf('On in {c}', { c: where(sv.key) }) : tr('On wherever Trothen is live')) : tr('Off: the home page says Coming soon'))} · <a href="#" onclick="event.preventDefault();selectAdminSection('${w[2]}')" style="color:var(--teal);">${e(tr(w[1]))}</a></div></div>
+        <label class="svc-switch" style="display:inline-flex;align-items:center;gap:8px;cursor:${o.canEdit ? 'pointer' : 'default'};font-weight:600;">
+          <input type="checkbox" role="switch" ${sv.on ? 'checked' : ''} ${o.canEdit ? '' : 'disabled'} aria-label="${e(trf('{s} on', { s: tr(w[0]) }))}" onchange="servicesSwitch('${sv.key}', this.checked)" style="width:20px;height:20px;"/>${e(tr(sv.on ? 'On' : 'Off'))}</label></div>`; }).join('')}
+      ${o.canEdit ? '' : `<p style="font-size:13px;color:var(--slate);">${e(tr('Only a super admin can change these.'))}</p>`}</div>`;
+    const old = el('services-panel');
+    if (old) { old.outerHTML = html; return; }
+    const head = main.querySelector('.dash-header');
+    if (head) head.insertAdjacentHTML('afterend', html); else main.insertAdjacentHTML('afterbegin', html);
+  }
+  window.servicesSwitch = async function (key, on) {
+    const name = tr(SERVICE_WORDS[key][0]);
+    if (!on && true !== await confirmDialog(trf('Switch {s} off? Nobody can use it until you switch it on again, and the home page says Coming soon. What is already on its way carries on.', { s: name }), { confirmLabel: trf('Switch {s} off', { s: name }), cancelLabel: tr('Keep it on'), danger: true })) { loadServices(); return; }
+    try { await apiFetch('PUT', '/admin/services', { key, on }); showToast(trf(on ? '{s} is on' : '{s} is off: Coming soon', { s: name })); } catch (x) { showToast(x.message || 'Could not save'); }
+    loadServices();
+  };
   function addNav(items, afterKey, item) {
     if (items.some(i => i.key === item.key)) return false;
     const at = items.findIndex(i => i.key === afterKey);

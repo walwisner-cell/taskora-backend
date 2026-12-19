@@ -321,7 +321,7 @@ router.get('/store/seller-delivery', requireAuth, async (req, res) => {
   const q = pin && opt.pickupLocation && opt.deliveryPricing === 'distance' ? await so.tableQuote(seller.country, 'motorbike', so.kmBetween(opt.pickupLocation, pin), 0) : null;
   res.json({ fee, byDistance: opt.deliveryPricing === 'distance', local: q ? q.local : null, symbol: q ? q.symbol : null, distanceKm: pin && opt.pickupLocation ? so.kmBetween(opt.pickupLocation, pin) : null });
 });
-router.post('/store/orders', requireAuth, requireBuyer, requireCurrentTerms, async (req, res) => {
+router.post('/store/orders', requireAuth, require('../send').serviceGate('market'), requireBuyer, requireCurrentTerms, async (req, res) => {
   const customer = await customerCanBuy(req, res);
   if (!customer) return;
   const b = req.body || {};

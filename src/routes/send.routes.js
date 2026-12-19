@@ -273,4 +273,20 @@ router.put('/admin/send/settings', gate, async (req, res) => {
   res.json({ ok: true, settings: await send.settings() });
 });
 
+// v227: GET/PUT /api/admin/services — the on/off switch of each service (super admin changes it).
+router.get('/admin/services', gate, async (req, res) => {
+  const off = await send.servicesOff();
+  res.json({ canEdit: req.adminUser.isSuperAdmin === true, services: send.SWITCHABLE.map(key => ({ key, on: !off.includes(key) })), rideCountries: (await getSetting('rideEnabledCountries')) || [], sendCountries: (await getSetting('sendEnabledCountries')) || [], liveCountries: (await db.all('countries')).filter(c => c.status === 'live').map(c => c.name).slice(0, 8) });
+});
+router.put('/admin/services', gate, async (req, res) => {
+  if (!req.adminUser.isSuperAdmin) return res.status(403).json({ error: 'This action requires a super admin account' });
+  const { key, on } = req.body || {};
+  if (!send.SWITCHABLE.includes(key) || typeof on !== 'boolean') return res.status(400).json({ error: 'Choose a service and on or off.' });
+  const off = (await send.servicesOff()).filter(k => k !== key);
+  if (!on) off.push(key);
+  await setSetting('servicesOff', off);
+  try { await db.insert('accessLogs', { id: `al_${nanoid(10)}`, adminId: req.adminUser.id, resourceType: 'service_switch', resourceId: `${key}: ${on ? 'on' : 'off'}`, ipAddress: req.ip, createdAt: new Date().toISOString() }); } catch (e) { /* the log is a help */ }
+  res.json({ ok: true, services: send.SWITCHABLE.map(k => ({ key: k, on: !off.includes(k) })) });
+});
+
 module.exports = router;

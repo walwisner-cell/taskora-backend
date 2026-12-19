@@ -333,7 +333,7 @@ async function sendForReview(listing, seller, reasons) {
   for (const a of managers) await notify(a.id, '🔎', `A Market listing needs checking before it goes on sale: "${listing.title}". Admin → Market → To check.`, null, { section: 'market' });
 }
 
-router.post('/market/listings', requireAuth, writeLimiter, async (req, res) => {
+router.post('/market/listings', requireAuth, require('../send').serviceGate('market'), writeLimiter, async (req, res) => {
   const me = await verifiedSeller(req, res); if (!me) return;
   const live = await db.filter('marketListings', l => l.sellerId === me.id && ['live', 'reserved', 'hidden'].includes(l.status));
   if (live.length >= market.MAX_LIVE_LISTINGS) return res.status(400).json({ error: `You can have up to ${market.MAX_LIVE_LISTINGS} items for sale at once. Mark sold items as sold, or remove some.` });

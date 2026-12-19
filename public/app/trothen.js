@@ -2224,7 +2224,7 @@ const I18N = {
     plan2_f4: "Portfolio & review boosts",
     plan2_f5: "Same-day payout option",
     plan3_name: "Super Pro",
-    plan3_desc: "500 completed jobs, 4.85+ rating, 12 months active. Reviewed by our team.",
+    plan3_desc: "500 completed jobs, 4.85+ rating, under 2% cancellations, 12 months active. Reviewed by our team.",
     plan3_f1: "Everything in Pro",
     plan3_f2: "Top placement in your zip code / community",
     plan3_f3: "{superpro_commission}% commission per job",
@@ -2247,19 +2247,21 @@ const I18N = {
     cmp_corner: "What you get",
     cmp_match: "Smart job matching",
     cmp_id: "ID check and Verified badge",
-    cmp_held: "Payment held until the job is done",
-    cmp_place: "Placement in search",
-    cmp_place1: "Standard",
-    cmp_place2: "Priority",
-    cmp_place3: "Top in your area",
-    cmp_place4: "Agreed with you",
-    cmp_boost: "Portfolio and review highlights",
-    cmp_payout: "Same-day payout",
-    cmp_multi: "List in more than one category",
-    cmp_support: "Support line",
-    cmp_seats: "Several staff on one account, one bill",
-    cmp_manager: "Account manager",
+    cmp_held: "Payment held until the job is done (when paid in the app)",
+    cmp_multi: "Offer up to 10 kinds of work",
+    cmp_seats: "Several staff on one account, with one billing contact",
+    cmp_manager: "A Trothen account manager",
     cmp_earned: "Pro and Super Pro are earned by doing good work. They can't be bought.",
+    cmp_commission: "Trothen's commission per job",
+    cmp_comm1: "{starter_commission}%",
+    cmp_comm2: "{pro_commission}%",
+    cmp_comm3: "{superpro_commission}%",
+    cmp_comm4: "Lower rate agreed for your team",
+    cmp_featured: "Shown in Featured pros on the home page",
+    cmp_feat2: "Yes, once the plan fee is paid",
+    cmp_feat3: "Twice as often as Pro",
+    cmp_feat4: "By each member's tier",
+    plans_free: "Free",
     careers_title: "Work at Trothen",
     careers_body: "We're a small team making it safer to hire local help. We have few open roles right now, but we welcome applications from people who share that goal.",
     careers_form_title: "Get in touch about opportunities",
@@ -2286,19 +2288,21 @@ const I18N = {
     cmp_corner: "Lo que obtienes",
     cmp_match: "Asignación inteligente de trabajos",
     cmp_id: "Verificación de identidad e insignia Verificado",
-    cmp_held: "Pago retenido hasta terminar el trabajo",
-    cmp_place: "Posición en las búsquedas",
-    cmp_place1: "Estándar",
-    cmp_place2: "Prioritaria",
-    cmp_place3: "Primera en tu zona",
-    cmp_place4: "Acordada contigo",
-    cmp_boost: "Portafolio y reseñas destacados",
-    cmp_payout: "Pago el mismo día",
-    cmp_multi: "Aparecer en más de una categoría",
-    cmp_support: "Línea de soporte",
-    cmp_seats: "Varios empleados en una cuenta, una sola factura",
-    cmp_manager: "Gestor de cuenta",
+    cmp_held: "Pago retenido hasta terminar el trabajo (si se paga en la app)",
+    cmp_multi: "Ofrecer hasta 10 tipos de trabajo",
+    cmp_seats: "Varios empleados en una cuenta, con un solo contacto de facturación",
+    cmp_manager: "Un gestor de cuenta de Trothen",
     cmp_earned: "Pro y Super Pro se ganan haciendo buen trabajo. No se pueden comprar.",
+    cmp_commission: "Comisión de Trothen por trabajo",
+    cmp_comm1: "{starter_commission}%",
+    cmp_comm2: "{pro_commission}%",
+    cmp_comm3: "{superpro_commission}%",
+    cmp_comm4: "Tarifa más baja acordada para tu equipo",
+    cmp_featured: "Aparece en Profesionales destacados en la portada",
+    cmp_feat2: "Sí, una vez pagada la cuota del plan",
+    cmp_feat3: "El doble de veces que Pro",
+    cmp_feat4: "Según el nivel de cada miembro",
+    plans_free: "Gratis",
     lang_name: 'Español',
     nav_become_pro: 'Hazte Profesional', nav_sign_in: 'Iniciar Sesión', nav_sign_out: 'Cerrar Sesión', nav_explore: 'Explorar', directory_all: 'Todos',
     hero_prefix: 'Encuentra Servicios Locales de Confianza', hero_suffix: 'al Instante',
@@ -2653,7 +2657,6 @@ function navbarHTML(active) {
   // UI for now per direct request — the underlying I18N system stays in
   // place, dormant, ready to re-enable by adding languageSwitcherHTML()
   // back into rightSide below when it's actually time to ship it.
-  const settingsSectionFn = active === 'customer' ? 'selectCustomerSection' : active === 'provider' ? 'selectProviderSection' : 'selectAdminSection';
   const roleLabel = active === 'superadmin' ? 'admin' : active;
   const accountMenu = isDash ? `
     <div class="account-menu">
@@ -2672,7 +2675,8 @@ function navbarHTML(active) {
         <div class="account-menu-item" onclick="closeAccountMenu();goToCustomerDashboard('payments')">💳 Payments</div>
         <div class="account-menu-item" onclick="closeAccountMenu();goToCustomerDashboard('verification')">🪪 Verification</div>
         <div class="account-menu-item" onclick="closeAccountMenu();goToCustomerDashboard('settings')">⚙️ Settings</div>` : `
-        <div class="account-menu-item" onclick="closeAccountMenu();${settingsSectionFn}('settings')">⚙️ Settings</div>`}
+        <div class="account-menu-item" onclick="closeAccountMenu();openMySection('overview')">📊 ${escapeHtml(tr('Dashboard'))}</div>
+        <div class="account-menu-item" onclick="closeAccountMenu();openMySection('settings')">⚙️ Settings</div>`}
         <div class="account-menu-item" onclick="closeAccountMenu();toggleSupportChat()">💬 Get Help</div>
         <div class="account-menu-item" onclick="closeAccountMenu();openHelpVideos()">▶️ ${escapeHtml(tr('Help videos'))}</div>
         <div class="account-menu-divider"></div>
@@ -2867,7 +2871,9 @@ async function loadPricingPage(country) {
     for (const p of plans) {
       const el = document.getElementById(`pricing-price-${p.plan}`);
       if (!el) continue;
-      if (p.currencyCode === 'USD') {
+      if (!(Number(p.localPrice) > 0)) { // v227: no fee set for this country: say so plainly
+        el.innerHTML = `${escapeHtml(t('plans_free'))}<span> ${escapeHtml(tr('no monthly fee'))}</span>`;
+      } else if (p.currencyCode === 'USD') {
         el.innerHTML = `$${p.localPrice}<span>/month</span>`;
       } else {
         // Always show both figures side by side, local first — the same
@@ -3770,6 +3776,20 @@ function cancelLogin2FA() {
 // the visitor to sign in instead. That's what keeps every dashboard a real,
 // private, per-account view rather than a shared demo the whole world can
 // wander into.
+// v227: Walter: "when you click settings its not working". From the home page,
+// a pro's or an admin's Settings drew the page inside the dashboard that wasn't
+// on screen. Now the dashboard opens first, then the page.
+async function openMySection(key) {
+  const role = AUTH.user && AUTH.user.role;
+  if (role === 'customer') return goToCustomerDashboard(key);
+  if (role !== 'provider' && role !== 'admin') return;
+  const screen = document.getElementById(role === 'admin' ? 'screen-admin' : 'screen-provider');
+  if (!screen || !screen.classList.contains('active')) await goDashboard(role);
+  (role === 'admin' ? selectAdminSection : selectProviderSection)(key);
+}
+window.openMySection = openMySection;
+async function goToProviderDashboard(key) { return openMySection(key || 'overview'); }
+window.goToProviderDashboard = goToProviderDashboard;
 async function goDashboard(role) {
   // Both regular admins and the super admin are stored with role: 'admin' in
   // the database — isSuperAdmin is a separate flag, not a different role

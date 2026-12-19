@@ -250,6 +250,7 @@
   // so the Rides tile could stay on "Soon" where rides are open.
   let rideLoaded = false, rideLoading = null;
   let sendCountries = null; // v226: where Delivery is open
+  let servicesOff = []; // v227: services the team switched off ("Coming soon")
   async function loadRideCountries() {
     if (rideLoaded) return rideCountries;
     if (rideLoading) return rideLoading;
@@ -259,6 +260,7 @@
           const c = await apiFetch('GET', '/homepage-content');
           rideCountries = Array.isArray(c && c.rideCountries) ? c.rideCountries.map(x => String(x).toLowerCase()) : [];
           sendCountries = Array.isArray(c && c.sendCountries) ? c.sendCountries.map(x => String(x).toLowerCase()) : [];
+          servicesOff = Array.isArray(c && c.servicesOff) ? c.servicesOff : [];
           liveCountry = (c && Array.isArray(c.featuredCountries) && c.featuredCountries[0]) || ''; // v222
           rideLoaded = true;
         } else if (!rideCountries) rideCountries = [];
@@ -270,9 +272,10 @@
   }
   const isCustomer = () => !!(typeof AUTH !== 'undefined' && AUTH.user && AUTH.user.role === 'customer');
   function ridesHere() {
+    if (servicesOff.includes('rides')) return false; // v227
     if (!rideCountries || !rideCountries.length) return false;
     const u = typeof AUTH !== 'undefined' && AUTH.user;
-    if (!u) return true; // a visitor: rides run somewhere on Trothen; signing in shows them where they live
+    if (!u || u.role === 'admin') return true; // v227: the team sees the page as a visitor does // a visitor: rides run somewhere on Trothen; signing in shows them where they live
     return rideCountries.includes(String(u.country || '').toLowerCase());
   }
   // v222: Rides always has its tile. Where rides are not open yet it says
@@ -283,20 +286,24 @@
   }
   // v226: Delivery is open where the team switched it on (for a visitor: anywhere it is open)
   function sendHere() {
+    if (servicesOff.includes('delivery')) return false; // v227
     if (!sendCountries || !sendCountries.length) return false;
     const u = typeof AUTH !== 'undefined' && AUTH.user;
-    if (!u) return true;
-    if (u.role === 'admin') return false;
+    if (!u || u.role === 'admin') return true; // v227: the team sees the page as a visitor does
     return sendCountries.includes(String(u.country || '').toLowerCase());
   }
+  // v227: a service the team switched off: "Coming soon", and a tap says so
+  const isOff = (key) => servicesOff.includes(key);
+  function laneOr(key, tileKey, name, line, go) { return isOff(key) ? tileHTML(tileKey, name, p('Coming soon'), `homeGo('off-${key}')`) : tileHTML(tileKey, name, line, go); }
+  window.trothenServiceOff = (key) => isOff(key);
   function deliveryTile() {
-    return sendHere() ? tileHTML('delivery', p('Delivery'), p('Send a parcel, or have a courier do your shopping'), 'homeGo(\'delivery\')') : tileHTML('delivery', p('Delivery'), p('Parcels and shopping runs'), 'homeGo(\'delivery-soon\')');
+    return sendHere() ? tileHTML('delivery', p('Delivery'), p('Send a parcel, or have a courier do your shopping'), 'homeGo(\'delivery\')') : tileHTML('delivery', p('Delivery'), p('Coming soon'), 'homeGo(\'delivery-soon\')');
   }
   function soonDelivery() { return window.homeGo('delivery-soon-say'); }
-  function ridesSoonWords() { const w = soonPlace(); return w ? `${p('Coming soon to')} ${w}` : p('Coming soon'); }
+  function ridesSoonWords() { if (servicesOff.includes('rides')) return p('Coming soon'); const w = soonPlace(); return w ? `${p('Coming soon to')} ${w}` : p('Coming soon'); }
   function tileHTML(key, name, line, go) {
     const [bg, svg] = ICON[key];
-    const soon = /-soon/.test(go) ? `<span class="home-tile-soon">${e(p('Soon'))}</span>` : ''; // v222: on a phone, where the line under the name is hidden
+    const soon = /-soon|'off-/.test(go) ? `<span class="home-tile-soon">${e(p('Soon'))}</span>` : ''; // v222: on a phone, where the line under the name is hidden
     return `<button type="button" class="home-tile" data-tile="${key}" onclick="${go}"><span class="home-tile-ic">${svg}</span><span class="home-tile-tx"><span class="home-tile-n">${e(name)}</span><span class="home-tile-d">${e(line)}</span></span>${soon}</button>`; // v225: name and line stacked, as one lane
   }
   function drawTiles() {
@@ -305,17 +312,17 @@
     const me = isCustomer();
     if (title) { title.textContent = me ? p('Start something new') : k('tiles_title'); if (me) delete title.dataset.i18n; else title.dataset.i18n = 'tiles_title'; }
     const tiles = me ? [
-      tileHTML('post', p('Post a job'), p('Post a job for pros near you'), 'homeGo(\'post\')'),
+      laneOr('services', 'post', p('Post a job'), p('Post a job for pros near you'), 'homeGo(\'post\')'),
       ridesHere() ? tileHTML('rides', p('Book a ride'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', p('Rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
-      tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
-      tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
+      laneOr('market', 'market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
+      laneOr('rentals', 'rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
       deliveryTile(), // v226
       tileHTML('favs', p('Favourite pros'), p('Pros you saved, to book again'), 'homeGo(\'favs\')'), // v224
     ] : [
-      tileHTML('services', k('tile_services'), k('tile_services_d'), 'homeGo(\'services\')'),
+      laneOr('services', 'services', k('tile_services'), k('tile_services_d'), 'homeGo(\'services\')'),
       ridesHere() ? tileHTML('rides', k('tile_rides'), k('tile_rides_d'), 'homeGo(\'rides\')') : tileHTML('rides', k('tile_rides'), ridesSoonWords(), 'homeGo(\'rides-soon\')'),
-      tileHTML('market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
-      tileHTML('rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
+      laneOr('market', 'market', k('tile_market'), k('tile_market_d'), 'homeGo(\'market\')'),
+      laneOr('rentals', 'rentals', k('tile_rentals'), k('tile_rentals_d'), 'homeGo(\'rentals\')'),
       deliveryTile(), // v226
     ];
     // v223: only when something changed. Rewriting the same tiles every half
@@ -330,24 +337,31 @@
     if (what === 'favs') return goToCustomerDashboard('favorites'); // v224
     if (what === 'services') return typeof goCategoriesPage === 'function' ? goCategoriesPage() : goDirectory();
     if (what === 'delivery') { // v226
+      if (u && u.role === 'admin') return openMySection('send'); // v227: the team opens Admin → Delivery
       if (!u) { showToast(p('Sign in to send a delivery')); return showAuth('login'); }
       if (u.role === 'provider') return goToProviderDashboard('send');
       if (u.role === 'customer') return goToCustomerDashboard('send');
       return;
+    }
+    if (/^off-/.test(what)) { // v227: switched off by the team
+      const W = { services: 'Hiring pros is coming soon.', market: 'The Market is coming soon.', rentals: 'Rentals are coming soon.' };
+      return confirmDialog(p(W[what.slice(4)] || 'Coming soon.'), { confirmLabel: p('OK'), hideCancel: true });
     }
     if (what === 'delivery-soon') {
       // v226: ask the server again first, in case the page loaded before it answered
       return (async () => { rideLoaded = false; await loadRideCountries(); drawTiles(); if (sendHere()) return window.homeGo('delivery'); return soonDelivery(); })();
     }
     if (what === 'delivery-soon-say') { // v225: Delivery is being built; the lane shows it is on the way
-      return confirmDialog(p('Delivery is not open where you are yet. It will show here as soon as couriers can take deliveries.'), { confirmLabel: p('OK'), hideCancel: true });
+      return confirmDialog(p(servicesOff.includes('delivery') ? 'Delivery is coming soon.' : 'Delivery is not open where you are yet. It will show here as soon as couriers can take deliveries.'), { confirmLabel: p('OK'), hideCancel: true });
     }
     if (what === 'rides-soon') {
+      if (servicesOff.includes('rides')) return confirmDialog(p('Rides are coming soon.'), { confirmLabel: p('OK'), hideCancel: true }); // v227
       const w = soonPlace();
       return confirmDialog(`${p('Rides are not open')}${w ? ' ' + p('in') + ' ' + w : ''} ${p('yet. They will show here as soon as drivers can take riders.')}`, { confirmLabel: p('OK'), hideCancel: true });
     }
     if (what === 'rides') {
       if (!u) { showToast(p('Sign in to book a ride')); return showAuth('login'); }
+      if (u.role === 'admin') return openMySection('rides'); // v227: the team opens Admin → Rides
       if (u.role === 'provider') { if (typeof goToProviderDashboard === 'function') return goToProviderDashboard('rides'); return; }
       return goToCustomerDashboard('rides');
     }

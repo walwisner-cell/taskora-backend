@@ -174,7 +174,7 @@ async function sendForCheck(l, host, again) {
   for (const a of managers) await notify(a.id, '🏠', `A rental place needs checking before it is shown: "${l.title}" (${l.community}, ${l.city}). Admin → Market → Rentals.`, null, { section: 'market' });
   await notify(host.id, '🔎', `"${l.title}" is being checked by the Trothen team before guests can see it${again ? ' again' : ''}, usually within a day. This is a routine safety check for every rental place.`, 'bookingUpdates', { section: 'market' });
 }
-router.post('/rentals', requireAuth, writeLimiter, async (req, res) => {
+router.post('/rentals', requireAuth, require('../send').serviceGate('rentals'), writeLimiter, async (req, res) => {
   const me = await verifiedHost(req, res); if (!me) return;
   const open = await db.filter('rentalListings', l => l.hostId === me.id && ['review', 'live', 'paused'].includes(l.status));
   if (open.length >= R.LIMITS.liveListings) return res.status(400).json({ error: `You can have up to ${R.LIMITS.liveListings} places listed at once.` });
@@ -268,7 +268,7 @@ router.post('/rentals/:id/report', requireAuth, writeLimiter, async (req, res) =
 });
 
 // ── booking ────────────────────────────────────────────────────────────
-router.post('/rentals/:id/book', requireAuth, require('../terms').requireCurrentTerms, async (req, res) => {
+router.post('/rentals/:id/book', requireAuth, require('../send').serviceGate('rentals'), require('../terms').requireCurrentTerms, async (req, res) => {
   if (!['customer', 'provider'].includes(req.user.role)) return res.status(403).json({ error: 'Booking is for customer and pro accounts' });
   const guest = await require('./orders.routes').customerCanBuy(req, res); if (!guest) return;
   if (booking.has(req.params.id)) return res.status(409).json({ error: 'Someone is booking this place right now. Try again in a moment.' });

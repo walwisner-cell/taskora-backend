@@ -70,7 +70,19 @@ async function settings() {
     feePercent: (await store.storeSettings()).deliveryFeePercent,
   };
 }
+// v227: Walter: "allow me to turn it off and on and when i do it should say coming soon".
+// One switch per service (Admin → Settings → Services). Off: nobody can use it,
+// and the home page says "Coming soon". On: the countries chosen in its own
+// admin page apply as before.
+const SWITCHABLE = ['services', 'rides', 'market', 'rentals', 'delivery']; // Walter: "add the others too"
+const SERVICE_NAMES = { services: 'Hiring pros', rides: 'Rides', market: 'The Market', rentals: 'Rentals', delivery: 'Delivery' };
+// For an address: refuses new use of a service that is switched off. What is already under way carries on.
+const SOON_WORDS = { services: 'Hiring pros is coming soon on Trothen.', rides: 'Rides are coming soon on Trothen.', market: 'The Market is coming soon on Trothen.', rentals: 'Rentals are coming soon on Trothen.', delivery: 'Delivery is coming soon on Trothen.' };
+const serviceGate = (key) => (req, res, next) => serviceOff(key).then(off => (off ? res.status(403).json({ code: 'SERVICE_OFF', service: key, error: SOON_WORDS[key] }) : next()), next);
+async function servicesOff() { const v = await getSetting('servicesOff'); return Array.isArray(v) ? v.filter(k => SWITCHABLE.includes(k)) : []; }
+async function serviceOff(key) { return (await servicesOff()).includes(key); }
 async function onFor(country) {
+  if (await serviceOff('delivery')) return false;
   const list = (await getSetting('sendEnabledCountries')) || [];
   return list.some(c => sameText(c, country));
 }
@@ -258,4 +270,4 @@ async function view(c, viewerId) {
   };
 }
 
-module.exports = { KINDS, SIZES, SIZE_WORDS, DEFAULT_PROHIBITED, MAX_COURIERS_ASKED, ANSWER_MINUTES, OPEN, settings, onFor, couriersFor, isSend, askCourier, passOn, event, textReceiver, afterDropoff, recordReceipt, view, money };
+module.exports = { SWITCHABLE, SERVICE_NAMES, SOON_WORDS, serviceGate, servicesOff, serviceOff, KINDS, SIZES, SIZE_WORDS, DEFAULT_PROHIBITED, MAX_COURIERS_ASKED, ANSWER_MINUTES, OPEN, settings, onFor, couriersFor, isSend, askCourier, passOn, event, textReceiver, afterDropoff, recordReceipt, view, money };
