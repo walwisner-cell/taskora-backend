@@ -2959,6 +2959,8 @@ router.delete('/categories/:id', requireSuperAdmin, async (req, res) => {
   const cat = await db.find('categories', c => c.id === req.params.id);
   if (!cat) return res.status(404).json({ error: 'Category not found' });
   const providersHere = await db.filter('users', u => u.role === 'provider' && u.category === cat.name);
+  // v221: ?check=1 answers before anyone confirms, and offers the way that works
+  if (req.query.check === '1') return res.json(providersHere.length ? { canDelete: false, count: providersHere.length, reason: `${providersHere.length} pro${providersHere.length === 1 ? ' is' : 's are'} listed under "${cat.name}", so it can't be deleted.`, alternative: cat.active === false ? null : 'deactivate' } : { canDelete: true });
   if (providersHere.length > 0) {
     return res.status(409).json({ error: `Can't delete — ${providersHere.length} provider(s) are listed under "${cat.name}". Deactivate it instead to stop new bookings.` });
   }
@@ -3039,6 +3041,7 @@ router.delete('/countries/:id', requireSuperAdmin, async (req, res) => {
   const c = await db.find('countries', x => x.id === req.params.id);
   if (!c) return res.status(404).json({ error: 'Country not found' });
   const usersHere = await db.filter('users', u => u.country === c.name);
+  if (req.query.check === '1') return res.json(usersHere.length ? { canDelete: false, count: usersHere.length, reason: `${usersHere.length} account${usersHere.length === 1 ? ' is' : 's are'} registered in ${c.name}, so it can't be deleted.`, alternative: c.status === 'live' ? 'planned' : null } : { canDelete: true }); // v221
   if (usersHere.length > 0) {
     return res.status(409).json({ error: `Can't delete — ${usersHere.length} account(s) are registered under ${c.name}. Set it to "Planned" instead to stop new signups there.` });
   }
@@ -3057,6 +3060,18 @@ router.get('/cities', requireSuperAdmin, async (req, res) => {
     return { ...c, adminName: admin ? admin.name : null, adminEmail: admin ? admin.email : null, adminActive: admin ? admin.active !== false : null, adminScope: admin && admin.adminScope === 'country' ? 'country' : 'city', userCount };
   }));
   res.json({ cities });
+});
+
+// DELETE /api/admin/cities/:id — v221: take a city off the Locations list.
+// Only a city with no admin (delete or move its admin first, which offers
+// this too). People who live there keep their accounts and their city.
+router.delete('/cities/:id', requireSuperAdmin, async (req, res) => {
+  const c = await db.find('cities', x => x.id === req.params.id);
+  if (!c) return res.status(404).json({ error: 'City not found' });
+  const admin = c.adminId ? await db.find('users', u => u.id === c.adminId) : null;
+  if (admin) return res.status(409).json({ code: 'HAS_ADMIN', error: `${admin.name} runs ${c.name}. Delete that admin first; it lets you take the city off the list at the same time.` });
+  await db.remove('cities', c.id);
+  res.json({ ok: true });
 });
 
 // GET /api/admin/sub-admins — every location admin (not super admins)
@@ -3289,9 +3304,20 @@ router.patch('/sub-admins/:id', requireSuperAdmin, async (req, res) => {
 router.delete('/sub-admins/:id', requireSuperAdmin, async (req, res) => {
   const target = await db.find('users', u => u.id === req.params.id && u.role === 'admin' && !u.isSuperAdmin);
   if (!target) return res.status(404).json({ error: 'Sub-admin not found' });
-  const managedCity = await db.find('cities', c => c.adminId === target.id);
-  if (managedCity) {
-    return res.status(409).json({ error: `Can't delete — ${target.name} is still the assigned admin for ${managedCity.name}. Assign a new admin to that city first.` });
+  const managedCities = await db.filter('cities', c => c.adminId === target.id);
+  // v221: no dead end. ?check=1 says what deleting would do, before anyone
+  // confirms. A city this admin runs can stay on the list with no admin
+  // (super admins cover it until a new one is assigned: ?city=unassign) or be
+  // taken off the Locations list (?city=remove; people who live there keep
+  // their accounts and their city).
+  if (req.query.check === '1') return res.json({ canDelete: true, name: target.name, cities: managedCities.map(c => ({ id: c.id, name: c.name, country: c.country })) });
+  const cityAction = String(req.query.city || (req.body && req.body.city) || '');
+  if (managedCities.length && !['unassign', 'remove'].includes(cityAction)) {
+    return res.status(409).json({ code: 'CITY_CHOICE', cities: managedCities.map(c => c.name), error: `${target.name} runs ${managedCities.map(c => c.name).join(', ')}. Choose what happens to ${managedCities.length === 1 ? 'that city' : 'those cities'}: keep it with no admin for now, or take it off the Locations list.` });
+  }
+  for (const c of managedCities) {
+    if (cityAction === 'remove') await db.remove('cities', c.id);
+    else await db.update('cities', c.id, { adminId: null });
   }
 
   // notifications.user_id (and a few other tables) have a foreign-key

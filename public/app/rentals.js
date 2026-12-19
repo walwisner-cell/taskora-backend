@@ -387,6 +387,14 @@
   };
   window.rentalsShow = async function (id, status) { try { await apiFetch('POST', `/rentals/${encodeURIComponent(id)}/status`, { status }); drawHosting(); } catch (x) { showToast(x.message); } };
   window.rentalsDelete = async function (id) {
+    // v221: find out first; a place with open bookings can be paused instead
+    let chk = { canDelete: true };
+    try { chk = await apiFetch('DELETE', `/rentals/${encodeURIComponent(id)}?check=1`); } catch (x) { /* the delete below still guards */ }
+    if (!chk.canDelete) {
+      if (chk.alternative === 'pause') { if (true === (await confirmDialog(t(chk.reason) + ' ' + t('Pause it instead? New guests can\'t book, and you can delete it when those bookings are finished.'), { confirmLabel: t('Pause it'), cancelLabel: t('Go back') }))) return window.rentalsShow(id, 'paused'); }
+      else await confirmDialog(t(chk.reason) + ' ' + t('It is already paused, so no new guests can book. You can delete it when those bookings are finished.'), { confirmLabel: t('OK'), hideCancel: true });
+      return;
+    }
     if (true !== (await confirmDialog(t('Delete this place? Guests won\'t see it any more.'), { danger: true, confirmLabel: t('Delete') }))) return;
     try { await apiFetch('DELETE', `/rentals/${encodeURIComponent(id)}`); drawHosting(); } catch (x) { showToast(x.message); }
   };

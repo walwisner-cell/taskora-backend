@@ -9222,8 +9222,9 @@ Liberia</textarea></div>
 function citiesTable(list) {
   if (!list.length) return `<div style="color:var(--slate);font-size:14px;padding:12px 0;">No cities configured yet.</div>`;
   return `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>City</th><th>Country</th><th>Admin</th><th>Covers</th><th>Users</th><th>Status</th>${AUTH.user && AUTH.user.isSuperAdmin ? '<th>Action</th>' : ''}</tr></thead><tbody>
-  ${list.map(c => `<tr><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.country)}</td><td>${escapeHtml(c.adminName || '—')}<div style="font-size:12.5px;color:var(--slate)">${escapeHtml(c.adminEmail || '')}</div></td><td>${c.adminId ? (c.adminScope === 'country' ? `All of ${escapeHtml(c.country || '')}` : `${escapeHtml(c.name)} only`) : '—'}${c.adminId && AUTH.user && AUTH.user.isSuperAdmin ? `<div><button class="btn-sm btn-sm-ghost" style="margin-top:4px;" onclick="setAdminScope(${jsArg(c.adminId)}, ${jsArg(c.adminScope === 'country' ? 'city' : 'country')})">${c.adminScope === 'country' ? 'Limit to this city' : 'Make country-wide'}</button></div>` : ''}</td><td>${c.userCount ?? '—'}</td><td>${statusBadge(c.adminActive === false ? 'suspended' : 'active')}</td>
-  ${AUTH.user && AUTH.user.isSuperAdmin ? `<td class="row-actions"><button class="btn-sm btn-sm-outline" onclick="toggleSubAdminActive('${c.adminId}')">${c.adminActive === false ? 'Reactivate' : 'Suspend'}</button> <button class="btn-sm btn-sm-outline" data-admin-id="${c.adminId}" data-admin-name="${(c.adminName || 'this admin').replace(/"/g, '&quot;')}" data-city-name="${c.name.replace(/"/g, '&quot;')}" onclick="deleteSubAdmin(this.dataset.adminId, this.dataset.adminName, this.dataset.cityName)">Delete</button></td>` : ''}</tr>`).join('')}
+  ${list.map(c => `<tr><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.country)}</td><td>${escapeHtml(c.adminName || '—')}<div style="font-size:12.5px;color:var(--slate)">${escapeHtml(c.adminEmail || '')}</div></td><td>${c.adminId ? (c.adminScope === 'country' ? `All of ${escapeHtml(c.country || '')}` : `${escapeHtml(c.name)} only`) : '—'}${c.adminId && AUTH.user && AUTH.user.isSuperAdmin ? `<div><button class="btn-sm btn-sm-ghost" style="margin-top:4px;" onclick="setAdminScope(${jsArg(c.adminId)}, ${jsArg(c.adminScope === 'country' ? 'city' : 'country')})">${c.adminScope === 'country' ? 'Limit to this city' : 'Make country-wide'}</button></div>` : ''}</td><td>${c.userCount ?? '—'}</td><td>${!c.adminId ? '<span class="badge badge-warn">No admin</span>' : statusBadge(c.adminActive === false ? 'suspended' : 'active')}</td>
+  ${AUTH.user && AUTH.user.isSuperAdmin && !c.adminId ? `<td class="row-actions"><button class="btn-sm btn-sm-primary" onclick="assignCityAdmin(${jsArg(c.name)}, ${jsArg(c.country || '')})">Assign an admin</button> <button class="btn-sm btn-sm-outline" onclick="removeCity(${jsArg(c.id)}, ${jsArg(c.name)})">Take off the list</button></td>` : ''}
+  ${AUTH.user && AUTH.user.isSuperAdmin && c.adminId ? `<td class="row-actions"><button class="btn-sm btn-sm-outline" onclick="toggleSubAdminActive('${c.adminId}')">${c.adminActive === false ? 'Reactivate' : 'Suspend'}</button> <button class="btn-sm btn-sm-outline" data-admin-id="${c.adminId}" data-admin-name="${(c.adminName || 'this admin').replace(/"/g, '&quot;')}" data-city-name="${c.name.replace(/"/g, '&quot;')}" onclick="deleteSubAdmin(this.dataset.adminId, this.dataset.adminName, this.dataset.cityName)">Delete</button></td>` : ''}</tr>`).join('')}
   </tbody></table></div>`;
 }
 
@@ -10752,14 +10753,55 @@ async function toggleSubAdminRegionScope(adminId, makeScoped) {
 
 async function deleteSubAdmin(adminId, adminName, cityName) {
   if (!adminId) return;
-  if (!(await confirmDialog(`Delete ${adminName}'s account? This can't be undone.`, {danger: true, confirmLabel: 'Delete'}))) return;
   if (!BACKEND_AVAILABLE) return showToast(`${adminName} deleted (demo mode)`);
+  // v221: an admin who runs a city can be deleted in one step: choose what
+  // happens to the city (before, this was refused with no way forward)
+  let chk = { cities: [] };
+  try { chk = await apiFetch('DELETE', `/admin/sub-admins/${encodeURIComponent(adminId)}?check=1`); } catch (e) { return showToast(e.message || 'Could not check this admin'); }
+  let cityAction = '';
+  if (chk.cities && chk.cities.length) {
+    cityAction = await chooseCityOnAdminDelete(adminName, chk.cities);
+    if (!cityAction) return;
+  } else if (!(await confirmDialog(`Delete ${adminName}'s account? This can't be undone.`, {danger: true, confirmLabel: 'Delete'}))) return;
   try {
-    await apiFetch('DELETE', `/admin/sub-admins/${adminId}`);
+    await apiFetch('DELETE', `/admin/sub-admins/${encodeURIComponent(adminId)}${cityAction ? '?city=' + cityAction : ''}`);
     showToast(`${adminName} deleted`);
     await loadAdminData();
     selectAdminSection('locations');
   } catch (e) { showToast(e.message || `Could not delete. ${cityName} may still need a reassigned admin first`); }
+}
+
+// v221: deleting an admin who runs a city: keep the city with no admin, or take it off the list
+function chooseCityOnAdminDelete(adminName, cities) {
+  const names = cities.map(c => c.name).join(', ');
+  const one = cities.length === 1;
+  return new Promise(resolve => {
+    window.__cityChoiceDone = (v) => { v105Close('city-choice-modal'); resolve(v); };
+    v105Overlay('city-choice-modal', `
+      <div class="modal-header"><button class="modal-close" onclick="__cityChoiceDone('')" aria-label="Close">✕</button><h3>Delete ${escapeHtml(adminName)}</h3>
+        <p>${escapeHtml(adminName)} runs ${escapeHtml(names)}. Their account will be deleted; this can't be undone. What should happen to ${one ? 'the city' : 'these cities'}?</p></div>
+      <div class="modal-body">
+        <fieldset style="border:0;padding:0;margin:0;"><legend class="sr-only">What happens to ${escapeHtml(names)}</legend>
+        <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:10px;margin-bottom:10px;cursor:pointer;"><input type="radio" name="city-choice" value="unassign" checked style="margin-top:3px;"/><span><strong>Keep ${escapeHtml(names)} on the list, with no admin for now</strong><br/><span style="font-size:13.5px;color:var(--slate);">Super admins look after ${one ? 'it' : 'them'}. Use "Assign an admin" on ${one ? 'its' : 'each'} row when you have someone.</span></span></label>
+        <label style="display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:10px;cursor:pointer;"><input type="radio" name="city-choice" value="remove" style="margin-top:3px;"/><span><strong>Take ${escapeHtml(names)} off the Locations list</strong><br/><span style="font-size:13.5px;color:var(--slate);">People who live there keep their accounts. You can add the city again any time with "+ Add Admin".</span></span></label>
+        </fieldset>
+      </div>
+      <div class="modal-footer"><button class="btn-sm btn-sm-outline" onclick="__cityChoiceDone('')">Cancel</button><button class="btn-sm btn-danger" style="background:#C0392B;color:#fff;border-color:#C0392B;" onclick="__cityChoiceDone((document.querySelector('input[name=city-choice]:checked') || {}).value || '')">Delete ${escapeHtml(adminName)}</button></div>`, 520);
+  });
+}
+// v221: a city with no admin
+function assignCityAdmin(city, country) {
+  openNewLocationForm();
+  const cs = document.getElementById('loc-country'); if (cs) { if (![...cs.options].some(o => o.value === country)) cs.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(country)}">${escapeHtml(country)}</option>`); cs.value = country; }
+  const ci = document.getElementById('loc-city'); if (ci) ci.value = city;
+  const nm = document.getElementById('loc-admin-name'); const panel = document.getElementById('new-location-panel');
+  if (panel) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if (nm) setTimeout(() => nm.focus(), 250);
+}
+async function removeCity(cityId, name) {
+  if (!(await confirmDialog(`Take ${name} off the Locations list? People who live there keep their accounts. You can add it again any time.`, { confirmLabel: 'Take it off the list' }))) return;
+  try { await apiFetch('DELETE', `/admin/cities/${encodeURIComponent(cityId)}`); showToast(`${name} taken off the list`); await loadAdminData(); selectAdminSection('locations'); }
+  catch (e) { showToast(e.message || 'Could not change this'); }
 }
 
 function openNewCategoryForm() {
@@ -10901,8 +10943,17 @@ async function toggleCountry(cId, box) {
 }
 
 async function deleteCategory(catId, name) {
-  if (!(await confirmDialog(`Delete "${name}"? This can't be undone. Providers currently listed under it will block this.`, {danger: true, confirmLabel: 'Delete'}))) return;
   if (!BACKEND_AVAILABLE) return showToast(`${name} deleted (demo mode)`);
+  // v221: find out first, so nobody confirms a delete that is then refused
+  let chk = { canDelete: true };
+  try { chk = await apiFetch('DELETE', `/admin/categories/${catId}?check=1`); } catch (e) { /* the delete below still guards */ }
+  if (!chk.canDelete) {
+    if (chk.alternative === 'deactivate') {
+      if (true === await confirmDialog(`${chk.reason} Turn it off instead? It stops taking new bookings, and the pros listed under it keep their accounts.`, { confirmLabel: 'Turn it off', cancelLabel: 'Keep it on' })) { await toggleCategory(catId); await loadAdminData(); selectAdminSection('categories'); }
+    } else await confirmDialog(`${chk.reason} It is already off, so it takes no new bookings. Move those pros to another category first if you want to delete it.`, { confirmLabel: 'OK', hideCancel: true });
+    return;
+  }
+  if (!(await confirmDialog(`Delete "${name}"? This can't be undone.`, {danger: true, confirmLabel: 'Delete'}))) return;
   try {
     await apiFetch('DELETE', `/admin/categories/${catId}`);
     showToast(`${name} deleted`);
@@ -11018,8 +11069,17 @@ async function syncReferenceData() {
 }
 
 async function deleteCountry(cId, name) {
-  if (!(await confirmDialog(`Delete "${name}"? This can't be undone. Accounts registered under it will block this.`, {danger: true, confirmLabel: 'Delete'}))) return;
   if (!BACKEND_AVAILABLE) return showToast(`${name} deleted (demo mode)`);
+  // v221: find out first, and offer the way that works
+  let chk = { canDelete: true };
+  try { chk = await apiFetch('DELETE', `/admin/countries/${cId}?check=1`); } catch (e) { /* the delete below still guards */ }
+  if (!chk.canDelete) {
+    if (chk.alternative === 'planned') {
+      if (true === await confirmDialog(`${chk.reason} Set it to Planned instead? Nobody new can sign up there, and the people already there keep their accounts.`, { confirmLabel: 'Set to Planned', cancelLabel: 'Keep it live' })) { await toggleCountry(cId); await loadAdminData(); selectAdminSection('categories'); }
+    } else await confirmDialog(`${chk.reason} It is already Planned, so nobody new can sign up there. It stays on the list while those accounts exist.`, { confirmLabel: 'OK', hideCancel: true });
+    return;
+  }
+  if (!(await confirmDialog(`Delete "${name}"? This can't be undone.`, {danger: true, confirmLabel: 'Delete'}))) return;
   try {
     await apiFetch('DELETE', `/admin/countries/${cId}`);
     showToast(`${name} deleted`);
@@ -12722,6 +12782,7 @@ function confirmDialog(message, options = {}) {
     document.getElementById('confirm-dialog-message').textContent = message;
     confirmBtn.textContent = options.confirmLabel || 'Confirm';
     cancelBtn.textContent = options.cancelLabel || tr('Cancel'); // v172: a named second choice
+    cancelBtn.style.display = options.hideCancel ? 'none' : ''; // v221: a message with only OK
     confirmBtn.style.background = options.danger ? '#C1554D' : '';
     confirmBtn.style.color = options.danger ? '#fff' : '';
     confirmBtn.className = options.danger ? 'btn-sm' : 'btn-sm btn-sm-primary';

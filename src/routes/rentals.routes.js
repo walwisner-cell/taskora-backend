@@ -215,6 +215,7 @@ router.delete('/rentals/:id', requireAuth, async (req, res) => {
   const l = await db.find('rentalListings', x => x.id === req.params.id && x.hostId === req.user.sub && x.status !== 'deleted');
   if (!l) return res.status(404).json({ error: 'Place not found' });
   const coming = (await R.bookingsFor(l.id)).length;
+  if (req.query.check === '1') return res.json(coming ? { canDelete: false, count: coming, reason: `This place has ${coming} booking${coming === 1 ? '' : 's'} still open, so it can't be deleted yet.`, alternative: l.status === 'live' ? 'pause' : null } : { canDelete: true }); // v221
   if (coming) return res.status(409).json({ error: `This place has ${coming} booking${coming === 1 ? '' : 's'} still open. Pause it instead, so no new guests can book; you can delete it when those are finished.` });
   await db.update('rentalListings', l.id, { status: 'deleted', deletedAt: new Date().toISOString() });
   res.json({ ok: true });
