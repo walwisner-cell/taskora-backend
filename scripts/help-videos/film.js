@@ -226,11 +226,12 @@ function saveLists() {
       return r.fulfill({ status: 200, contentType: 'image/png', body: await blankTile() });
     });
     await ctx.addInitScript(OVERLAY);
-    await ctx.addInitScript(([tk]) => { try { localStorage.setItem('trothen_install_dismissed', '1'); if (tk) localStorage.setItem('trothen_session_token', tk); } catch (e) {} }, [f.as ? await demo.token(f.as) : null]);
+    await ctx.addInitScript(([tk]) => { try { localStorage.setItem('trothen_install_dismissed', '1'); localStorage.setItem('trothen_install_snooze_until', String(Date.now() + 864e6)); /* v230: the install card covered the menu in a recording */ if (tk) localStorage.setItem('trothen_session_token', tk); } catch (e) {} }, [f.as ? await demo.token(f.as) : null]);
     const page = await ctx.newPage();
     const errs = []; page.on('pageerror', x => errs.push(x.message));
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
     await page.evaluate(() => { const b = document.getElementById('test-mode-banner'); if (b) b.style.display = 'none'; });
+    if (f.group !== 'admin') await page.addStyleTag({ content: '#pw-waiting{display:none!important}' }); // v230: the demo's unpaid booking is for the Admin video, not every customer video
     if (f.start) { await page.evaluate(f.start); await page.waitForTimeout(1500); }
     const d = director(page, f.key, desk);
     // Record the screen at full sharpness (a phone's screen at 2x), frame by frame as it changes.

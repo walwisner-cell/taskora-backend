@@ -377,19 +377,20 @@ module.exports = [
     },
   },
   {
-    key: 'deliveries', group: 'public', topic: 'Pros', audience: 'provider', as: 'u_james', title: 'Deliver for stores and the Market', tagline: 'Your vehicle, your range, and fares in L$',
+    key: 'deliveries', group: 'public', topic: 'Delivery', audience: 'provider', as: 'u_james', title: 'Deliver for Trothen', tagline: 'Parcels, shopping runs and store orders: your vehicle, your range, your fares',
     start: () => selectProviderSection('overview'),
     async steps(d) {
-      await d.say('In this video, you will set yourself up to deliver goods for stores and the Market, and earn from each trip.', 3200);
+      await d.say('In this video, you will set yourself up as a courier, and carry parcels, shopping runs and store orders.', 3200);
       await open(d, 'deliveries', 'Deliveries');
+      await d.show('.delivery-job:has-text("Small parcel")', 'Requests come here. You see what it is, where to collect it, where it is going, how it is paid, and what you earn.', 4200);
+      await d.say('You have ten minutes to accept. If you can\'t take it, tap Decline, and Trothen offers it to the next courier.', 3400);
       await d.choose('#dr-vehicle', 'motorbike', 'Choose what you deliver with: a motorbike, a keke, a car, a van, or a truck.');
-      await d.show('#deliveries-body', 'For a motorbike, keke, car or van, Trothen\'s fares in Liberian dollars are used. You see examples of what you earn for each trip.', 3800);
       await d.type('#dr-max', '12', 'Choose the longest trip you will take, in kilometres.');
-      await d.say('You are only offered deliveries your vehicle can carry. Heavy goods, like cement, go to vans and trucks.', 3200);
+      await d.say('You are only offered what your vehicle can carry. Large things go to kekes, cars and vans.', 3000);
       await d.tap('button[onclick="saveDriverRates()"]', 'Tap Save.');
-      await d.say('When a delivery is offered, you see where to collect it, where it is going, and what you earn. Accept it, or let it go.', 3600);
-      await d.say('At the store, enter the pickup code and take a photo of the goods. At the door, check the buyer\'s code, and take another photo.', 3800);
-      await d.say('You are paid as soon as the buyer has the goods. The photos protect you if anyone says something went wrong.', 3400);
+      await d.say('At pick-up, take a photo of the parcel. At the door, ask the receiver for their four-digit code, and take another photo.', 3800);
+      await d.say('With the right code, the delivery is complete and you are paid. On a cash delivery, Trothen\'s commission comes from your tokens when you accept.', 4000);
+      await d.say('On a shopping run, buy what is on the list, at no more than the budget. Add a photo of the receipt and what you spent. You get it back, with your price, at the door.', 4800);
     },
   },
   {

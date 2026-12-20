@@ -478,7 +478,7 @@
   ],
   "computer": {
    "file": "help-send-computer",
-   "seconds": 142,
+   "seconds": 141,
    "transcript": [
     "In this video, you will send a parcel across town with a checked courier. You can also ask a courier to do your shopping.",
     "Click Delivery in the menu on the left.",
@@ -1243,38 +1243,40 @@
  {
   "key": "deliveries",
   "file": "help-deliveries",
-  "title": "Deliver for stores and the Market",
-  "tagline": "Your vehicle, your range, and fares in L$",
+  "title": "Deliver for Trothen",
+  "tagline": "Parcels, shopping runs and store orders: your vehicle, your range, your fares",
   "audience": "provider",
-  "seconds": 71,
+  "seconds": 81,
   "transcript": [
-   "In this video, you will set yourself up to deliver goods for stores and the Market, and earn from each trip.",
+   "In this video, you will set yourself up as a courier, and carry parcels, shopping runs and store orders.",
    "Tap More at the bottom of the screen. It lists every part of your account.",
    "Tap Deliveries.",
+   "Requests come here. You see what it is, where to collect it, where it is going, how it is paid, and what you earn.",
+   "You have ten minutes to accept. If you can't take it, tap Decline, and Trothen offers it to the next courier.",
    "Choose what you deliver with: a motorbike, a keke, a car, a van, or a truck.",
-   "For a motorbike, keke, car or van, Trothen's fares in Liberian dollars are used. You see examples of what you earn for each trip.",
    "Choose the longest trip you will take, in kilometres.",
-   "You are only offered deliveries your vehicle can carry. Heavy goods, like cement, go to vans and trucks.",
+   "You are only offered what your vehicle can carry. Large things go to kekes, cars and vans.",
    "Tap Save.",
-   "When a delivery is offered, you see where to collect it, where it is going, and what you earn. Accept it, or let it go.",
-   "At the store, enter the pickup code and take a photo of the goods. At the door, check the buyer's code, and take another photo.",
-   "You are paid as soon as the buyer has the goods. The photos protect you if anyone says something went wrong."
+   "At pick-up, take a photo of the parcel. At the door, ask the receiver for their four-digit code, and take another photo.",
+   "With the right code, the delivery is complete and you are paid. On a cash delivery, Trothen's commission comes from your tokens when you accept.",
+   "On a shopping run, buy what is on the list, at no more than the budget. Add a photo of the receipt and what you spent. You get it back, with your price, at the door."
   ],
-  "topic": "Pros",
+  "topic": "Delivery",
   "computer": {
    "file": "help-deliveries-computer",
-   "seconds": 66,
+   "seconds": 76,
    "transcript": [
-    "In this video, you will set yourself up to deliver goods for stores and the Market, and earn from each trip.",
+    "In this video, you will set yourself up as a courier, and carry parcels, shopping runs and store orders.",
     "Click Deliveries in the menu on the left.",
+    "Requests come here. You see what it is, where to collect it, where it is going, how it is paid, and what you earn.",
+    "You have ten minutes to accept. If you can't take it, click Decline, and Trothen offers it to the next courier.",
     "Choose what you deliver with: a motorbike, a keke, a car, a van, or a truck.",
-    "For a motorbike, keke, car or van, Trothen's fares in Liberian dollars are used. You see examples of what you earn for each trip.",
     "Choose the longest trip you will take, in kilometres.",
-    "You are only offered deliveries your vehicle can carry. Heavy goods, like cement, go to vans and trucks.",
+    "You are only offered what your vehicle can carry. Large things go to kekes, cars and vans.",
     "Click Save.",
-    "When a delivery is offered, you see where to collect it, where it is going, and what you earn. Accept it, or let it go.",
-    "At the store, enter the pickup code and take a photo of the goods. At the door, check the buyer's code, and take another photo.",
-    "You are paid as soon as the buyer has the goods. The photos protect you if anyone says something went wrong."
+    "At pick-up, take a photo of the parcel. At the door, ask the receiver for their four-digit code, and take another photo.",
+    "With the right code, the delivery is complete and you are paid. On a cash delivery, Trothen's commission comes from your tokens when you accept.",
+    "On a shopping run, buy what is on the list, at no more than the budget. Add a photo of the receipt and what you spent. You get it back, with your price, at the door."
    ]
   },
   "explainer": {

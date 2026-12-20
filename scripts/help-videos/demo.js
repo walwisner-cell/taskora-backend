@@ -99,6 +99,16 @@ async function prepare(root) {
     if (r.error) { console.warn('demo rental place not made:', r.error); continue; }
     await db.insert('rentalListings', { id: body.id, hostId: 'u_marcus', ...r.out, location: r.out.location || null, country: 'Liberia', status: 'live', approvedAt: now, blockedDates: [], reports: [], hostCancels: [], ratingAvg: 4.8, ratingCount: 12, createdAt: now, updatedAt: now });
   }
+  // v230: Delivery: a small parcel from Jordan waiting for James, the courier (shown in both Delivery videos)
+  if (!(await db.find('contracts', x => x.id === 'ct_film_send'))) {
+    await setSetting('sendEnabledCountries', ['Liberia']).catch(() => {});
+    await db.insert('contracts', { id: 'ct_film_send', bookingNumber: '448213', customerId: 'u_jordan', providerId: 'u_james', service: 'Delivery (small): ELWA Junction to Sinkor 12th Street', date: now.slice(0, 10), time: 'As soon as possible',
+      address: 'Sinkor 12th Street', jobLocation: { latitude: 6.2860, longitude: -10.7650, source: 'map', capturedAt: now }, landmark: 'Yellow house opposite the clinic', amount: 2.6, laborAmount: 2.6, serviceFee: 0, payMethod: 'cash',
+      storeItems: [], storeGoodsTotal: 0, status: 'pending_provider_confirmation', payCurrency: 'local', providerResponseDeadline: new Date(Date.now() + 12 * 3600e3).toISOString(), createdAt: now,
+      delivery: { send: true, kind: 'parcel', size: 'small', items: 'A pair of shoes in a box', pickupPlace: 'ELWA Junction, blue gate by the Total station', pickupLocation: { latitude: 6.3007, longitude: -10.7969 }, pickupNote: null,
+        distanceKm: 3.9, vehicle: 'motorbike', declaredValueUsd: 26, receiver: { name: 'Ama Kollie', phone: '+231771234567' }, cash: true, payer: 'sender', shopping: null, triedIds: ['u_james'], auto: true } });
+    await db.insert('deliveryCodes', { id: 'dc_film_send', contractId: 'ct_film_send', pickupCode: '4821', dropoffCode: '7395', attempts: 0, lockedUntil: null, createdAt: now });
+  }
   try { await prepareAdmin(); } catch (e) { console.warn('demo Admin cases not made:', e.message); } // v185
 }
 

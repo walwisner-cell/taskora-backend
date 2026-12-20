@@ -45,7 +45,7 @@
     const one = big ? src.computer : src; // v207: the fingerprints, so a video recorded again is never played from an old copy
     return { kind: k, q: one.v ? '?v=' + one.v : '', pq: one.pv ? '?v=' + one.pv : '', file: big ? src.computer.file : src.file, seconds: big ? src.computer.seconds : src.seconds, transcript: (big && src.computer.transcript) || src.transcript, desk: !!big }; // the laptop step-by-step video has its own words (Click, not Tap)
   };
-  const TOPICS = ['Getting started', 'Customers', 'Rides', 'Market', 'Rentals', 'Pros'];
+  const TOPICS = ['Getting started', 'Customers', 'Rides', 'Delivery', 'Market', 'Rentals', 'Pros']; // v230: Delivery after Rides
   const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const mins = (s) => { const m = Math.max(1, Math.round((Number(s) || 60) / 60)); return `${m} ${t(m === 1 ? 'min' : 'mins')}`; };
 
@@ -255,8 +255,8 @@
   // heading (Tokens, Job Matches, My Contracts, Earnings, My Bookings, Receipts …).
   // [the menu key, the video]. Pages above that already have a button are left out.
   const PAGES = {
-    provider: { overview: ['getready', 'score'], matches: 'matches', contracts: 'contracts', earnings: ['earnings', 'payments'], tokens: 'tokens', portfolio: 'profile', business: 'business', receipts: 'receipts', settings: 'privacy', rides: 'driving', verification: 'verification', messages: 'messages' },
-    customer: { overview: 'findpro', bookings: ['bookings', 'problems'], favorites: 'favorites', payments: ['paycash', 'payments'], receipts: 'receipts', quotes: 'quotes', orders: 'orders', settings: 'privacy', verification: 'verification', saved: 'market', messages: 'messages' },
+    provider: { send: 'send', overview: ['getready', 'score'], matches: 'matches', contracts: 'contracts', earnings: ['earnings', 'payments'], tokens: 'tokens', portfolio: 'profile', business: 'business', receipts: 'receipts', settings: 'privacy', rides: 'driving', verification: 'verification', messages: 'messages' },
+    customer: { send: 'send', overview: 'findpro', bookings: ['bookings', 'problems'], favorites: 'favorites', payments: ['paycash', 'payments'], receipts: 'receipts', quotes: 'quotes', orders: 'orders', settings: 'privacy', verification: 'verification', saved: 'market', messages: 'messages' },
   };
   // Where a page has two videos, each button says which video it plays (titles as in the list).
   const NAMED = { driving: 'Drive for Trothen', rentals: 'Book a place to stay', hosting: 'Rent out your place' };
