@@ -63,7 +63,7 @@
     .spn-media video[controls] { object-fit:contain; }
     .spn-play { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:72px; height:72px; border-radius:50%; border:none; background:rgba(255,255,255,.94); color:#0F2640; display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 6px 24px rgba(0,0,0,.28); transition:transform .15s ease; }
     .spn-play:hover { transform:translate(-50%,-50%) scale(1.06); }
-    .spn-play:focus-visible, .spn-sound:focus-visible, .spn-arrow:focus-visible, .spn-info:focus-visible, .spn-cta:focus-visible, .spn-under button:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    .spn-play:focus-visible, .spn-sound:focus-visible, .spn-arrow:focus-visible, .spn-info:focus-visible, .spn-cta:focus-visible, .spn-under button:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; }
     .spn-sound { position:absolute; right:12px; bottom:12px; width:44px; height:44px; border-radius:22px; border:none; background:rgba(0,0,0,.58); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; }
     .spn-media.is-on .spn-len { display:none; }
     .spn-len { position:absolute; left:12px; bottom:12px; background:rgba(0,0,0,.58); color:#fff; font-size:12.5px; font-weight:600; padding:4px 9px; border-radius:999px; pointer-events:none; font-variant-numeric:tabular-nums; }

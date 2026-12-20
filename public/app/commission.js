@@ -78,7 +78,7 @@
       'Nothing pending right now.': 'No hay nada pendiente ahora.', 'earned': 'ganado', 'commission': 'comisión', 'View details': 'Ver detalles',
       'Not active while LIVE SITE is ticked.': 'No funciona mientras SITIO EN VIVO esté marcado.',
       'On unless you turn it off. Trothen\'s commission is paid from tokens, so you keep the full amount you earned. If your tokens don\'t cover all of it, the rest comes out of the payout as usual.': 'Activado salvo que lo desactives. La comisión de Trothen se paga con tokens, así que recibes todo lo que ganaste. Si tus tokens no alcanzan, el resto se descuenta del retiro como siempre.',
-      'On: tokens pay the commission at payout first, so you keep more of the payout.': 'Activado: los tokens pagan primero la comisión al retirar, así que recibes más del retiro.',
+      
       'After commission is taken once the customer confirms': 'Después de descontar la comisión cuando el cliente confirme',
     });
   } catch (err) {}

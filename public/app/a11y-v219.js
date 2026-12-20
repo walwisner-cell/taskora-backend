@@ -24,10 +24,10 @@
   css.id = 'a11y-v219-css';
   css.textContent = `
     .skip-link { position:fixed; left:12px; top:-60px; z-index:100000; padding:12px 18px; border-radius:8px; background:#0F2640; color:#fff; font-weight:700; font-size:16px; text-decoration:none; box-shadow:0 4px 18px rgba(0,0,0,.25); transition:top .15s ease; }
-    .skip-link:focus { top:12px; outline:3px solid #F2C230; outline-offset:2px; }
+    .skip-link:focus-visible { top:12px; outline:3px solid #3A7BD0; outline-offset:2px; } /* v232: only for the keyboard, and Trothen blue */
     :where(input[type="checkbox"], input[type="radio"]) { width:20px; height:20px; accent-color:var(--teal, #1D5FA8); flex-shrink:0; }
     :where(button, [role="button"]):not(.sr-only) { min-height:24px; min-width:24px; }
-    [role="button"]:focus-visible, [data-a11y-scroll]:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    [role="button"]:focus-visible, [data-a11y-scroll]:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; }
     @media (prefers-reduced-motion: reduce) { .skip-link { transition:none; } }
   `;
   document.head.appendChild(css);

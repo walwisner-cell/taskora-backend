@@ -58,7 +58,7 @@
     .home-tiles { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
     .home-tile { display:flex; flex-direction:column; align-items:flex-start; gap:8px; min-height:124px; padding:16px; border:1px solid var(--border); border-radius:16px; background:var(--card, #fff); color:var(--ink, #1B2533); font:inherit; text-align:left; cursor:pointer; box-sizing:border-box; }
     .home-tile:hover { border-color:var(--navy); }
-    .home-tile:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    .home-tile:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; }
     .home-tile-ic { width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
     .home-tile-n { font-weight:700; font-size:18px; color:var(--navy); line-height:1.2; }
     .home-tile-d { font-size:14.5px; line-height:1.35; color:var(--slate); }
@@ -73,7 +73,7 @@
     .how-steps p { margin:0; font-size:15px; line-height:1.45; color:var(--slate); }
     .how-n { flex-shrink:0; width:34px; height:34px; border-radius:50%; background:var(--navy); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; }
     .how-more { margin-top:18px; min-height:44px; padding:0; border:none; background:none; color:var(--teal); font:inherit; font-weight:700; font-size:16px; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
-    .how-more:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    .how-more:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; }
     @media (max-width: 760px) { .how-inner { padding:36px 16px; } .how-steps li { padding:14px; } }
     #screen-home .hero .home-hello { margin:0 0 14px; font-family:var(--font-display); font-weight:700; font-size:clamp(28px, 4vw, 40px); line-height:1.1; color:var(--navy) !important; -webkit-text-fill-color:currentColor; background:none; }
     body.home-me #screen-home .hero-title, body.home-me #screen-home .hero-ticks, body.home-me #screen-home .hero-shortcuts,
@@ -99,7 +99,7 @@
     .me-next-btns button { min-height:48px; border-radius:10px; font:inherit; font-weight:700; font-size:15.5px; cursor:pointer; }
     .me-btn-gold { background:#F2C230; color:#0F2640; border:none; }
     .me-btn-line { background:transparent; color:#fff; border:1px solid #fff; }
-    .me-next-btns button:focus-visible, .me-row:focus-visible, .me-help button:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    .me-next-btns button:focus-visible, .me-row:focus-visible, .me-help button:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; }
     .me-h { display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin:0 0 10px; }
     .me-h h2 { margin:0; font-family:var(--font-display); font-weight:700; font-size:21px; color:var(--navy); }
     .me-h button { background:none; border:none; padding:10px 0; color:var(--teal); font:inherit; font-weight:700; font-size:15px; cursor:pointer; }
@@ -143,7 +143,7 @@
     #hero-locales .loc-label { color:#fff; font-weight:600; }
     #hero-locales .loc-more { display:inline !important; padding:0 !important; border:0 !important; border-radius:0 !important; background:none !important; color:#fff !important; font-weight:600 !important; font-size:15px; text-decoration:underline; text-underline-offset:3px; min-height:0; }
     #hero-locales .loc-more::after { display:none !important; }
-    #hero-locales .loc-more:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    #hero-locales .loc-more:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; }
     /* the numbers row: as many columns as numbers shown */
     #screen-home .stats-inner { grid-template-columns:repeat(var(--stat-cols, 4), minmax(0, 1fr)); }
     #screen-home .stat[hidden] { display:none !important; }
@@ -161,7 +161,7 @@
 
     /* the questions are real buttons now (keyboard and screen readers) */
     .faq-question { width:100%; background:none; border:0; font:inherit; text-align:left; cursor:pointer; gap:12px; }
-    .faq-question:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+    .faq-question:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; }
     .faq-more { display:none; }
     /* ── v218: a shorter page on a phone ── */
     @media (max-width: 760px) {
@@ -196,7 +196,7 @@
       #screen-home .faq-section { padding-top:32px !important; padding-bottom:28px !important; }
       #homepage-faq-list:not(.is-all) .faq-item:nth-child(n+4) { display:none; }
       .faq-more { display:block; margin:6px 0 0; min-height:44px; padding:0; border:0; background:none; color:var(--teal); font:inherit; font-weight:700; font-size:16px; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
-      .faq-more:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+      .faq-more:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; }
       #screen-home .two-ways .two-way { padding-top:24px !important; padding-bottom:24px !important; }
       #screen-home .two-ways .two-way h2 { font-size:21px !important; margin-bottom:12px !important; }
       #screen-home .two-ways .two-way p { display:none; }
@@ -221,7 +221,7 @@
     .me-favs-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:10px; }
     .me-fav { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--white, #fff); }
     .me-fav-who { all:unset; box-sizing:border-box; flex:1; min-width:0; display:flex; align-items:center; gap:10px; cursor:pointer; min-height:44px; }
-    .me-fav-who:focus-visible { outline:3px solid #F2C230; outline-offset:2px; border-radius:6px; }
+    .me-fav-who:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; border-radius:6px; }
     .me-fav-who img, .me-fav-ini { width:44px; height:44px; border-radius:50%; object-fit:cover; flex:0 0 44px; }
     .me-fav-ini { display:inline-flex; align-items:center; justify-content:center; background:var(--navy); color:#fff; font-weight:700; }
     .me-fav-who strong { display:block; color:var(--navy); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

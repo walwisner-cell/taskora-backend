@@ -248,7 +248,7 @@
       .mk-price { font-weight:800; color:var(--navy); font-size:16px; line-height:1.25; }
       .mk-local { font-weight:400; color:var(--slate); font-size:12px; }
       .mk-name { all:unset; box-sizing:border-box; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; line-height:1.3; color:var(--text, #1b2533); cursor:pointer; overflow-wrap:anywhere; }
-      .mk-name:focus-visible { outline:3px solid #F2C230; outline-offset:2px; border-radius:2px; }
+      .mk-name:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; border-radius:2px; }
       .mk-line { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .mk-meta { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.35; }
       .mk-sub, .mk-specs { font-size:12.5px; color:var(--slate); }
@@ -260,7 +260,7 @@
       .mk-card .mk-cart-ic { flex:0 0 40px; width:40px; height:40px; margin:-2px -4px 0 0; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; border:0; background:var(--teal, #1D5FA8); color:#fff; cursor:pointer; padding:0; }
       .mk-card .mk-cart-ic.is-options { background:transparent; color:var(--teal, #1D5FA8); box-shadow:inset 0 0 0 1.5px currentColor; }
       .mk-card .mk-cart-ic:hover { filter:brightness(1.08); }
-      .mk-card .mk-cart-ic:focus-visible { outline:3px solid #F2C230; outline-offset:2px; }
+      .mk-card .mk-cart-ic:focus-visible { outline:3px solid #3A7BD0; outline-offset:2px; }
       .mk-card .mk-cart-ic:disabled { opacity:.6; cursor:default; }
       html.dark .mk-card .mk-cart-ic.is-options { color:#9CC3F0; }
       html.dark .mk-card { background:#12263D; border-color:#24405E; }

@@ -23,26 +23,7 @@
   // Every map in the app (job pin, trip view, handover, ride tracking) uses the
   // tile provider set by MAP_TILE_URL on the server, so changing provider never
   // needs a code change. Without that setting nothing is altered.
-  (function patchTiles() {
-    return; // v148: maps.js now sets the provider for every map (from /api/geo/map-config)
-    const orig = window.loadLeaflet; if (typeof orig !== 'function') return;
-    window.loadLeaflet = async function () {
-      const ok = await orig.apply(this, arguments);
-      try {
-        if (ok && window.L && window.L.tileLayer && !window.L.tileLayer.__trothen) {
-          const cfg = R.cfg || await loadConfig();
-          const real = window.L.tileLayer;
-          const wrapped = function (url, opts) {
-            if (cfg && cfg.tileUrl && /tile\.openstreetmap\.org/.test(String(url)) && !/tile\.openstreetmap\.org/.test(cfg.tileUrl)) { url = cfg.tileUrl; opts = Object.assign({}, opts, { attribution: cfg.tileAttribution || (opts && opts.attribution) }); }
-            return real.call(window.L, url, opts);
-          };
-          wrapped.__trothen = true; Object.keys(real).forEach(k => { wrapped[k] = real[k]; });
-          window.L.tileLayer = wrapped;
-        }
-      } catch (e) { /* the default map still works */ }
-      return ok;
-    };
-  })();
+  // v148: maps.js sets the map provider for every map (from /api/geo/map-config); the old patch here was removed in v232.
   async function loadConfig() { try { R.cfg = await apiFetch('GET', '/rides/config'); } catch (x) { R.cfg = null; } return R.cfg; }
 
   // ── menus ────────────────────────────────────────────────────────────
@@ -1816,10 +1797,7 @@
       })()}
       <div class="ver-note" style="margin-top:8px;">${e(tr('Keep this page open while you are online so riders can find you. You go offline by yourself after 12 hours.'))}</div></div>
       ${sharedDriverCard(d)}
-      ${offers.map(r => { const myTurn = r.status === 'pending_agreement' && r.waitingOn === 'provider'; if (myTurn) return requestCard(r); return driverWaitCard(r); /* v201 */ return `<div class="panel" style="border:2px solid #E0A526;"><div class="panel-title">${e(tr(r.status === 'awaiting_payment' ? 'Fare agreed: waiting for the rider to pay' : myTurn ? 'A rider offers a fare' : 'Waiting for the rider'))} <small>#${e(r.number)}</small></div>
-        <div><strong>${e(r.pickup.address)}</strong>${r.pickup.note ? ` <span style="font-size:13px;color:var(--slate);">(📝 ${e(r.pickup.note)})</span>` : ''} → <strong>${e(r.dropoff.address)}</strong> · ${e(km(r.km))} · ${e(trf(Number(r.passengers) === 1 ? '{n} passenger' : '{n} passengers', { n: r.passengers || 1 }))}${r.cash ? ' · 💵 ' + e(tr('cash')) : ''}</div>
-        ${r.negotiation ? fareTalkHTML(r, 'provider') : ''}
-        ${myTurn ? `<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-sm btn-sm-primary" onclick="ridesAnswer(${jsArg(r.id)},'accept')">${e(tr('Accept'))} ${fareL(r, r.fare)}</button><button class="btn-sm btn-sm-outline" onclick="ridesSuggest(${jsArg(r.id)})">${e(tr('Suggest a fare'))}</button><button class="btn-sm btn-sm-outline" onclick="ridesAnswer(${jsArg(r.id)},'decline')">${e(tr('Decline'))}</button></div><div style="font-size:13px;color:var(--slate);margin-top:4px;">${e(tr('Answer by'))} ${e(when(r.answerBy))}</div>` : `<div style="font-size:13.5px;color:var(--slate);">${e(tr(r.status === 'awaiting_payment' ? 'You\'ll be told the moment the rider pays. Then go to them.' : 'The rider answers your fare next.'))}</div>`}</div>`; }).join('')}
+      ${offers.map(r => { const myTurn = r.status === 'pending_agreement' && r.waitingOn === 'provider'; if (myTurn) return requestCard(r); return driverWaitCard(r); /* v201 */  }).join('')}
       ${incoming.map(r => requestCard(r)).join('')}
       ${[].map(r => `<div class="panel" style="border:2px solid #E0A526;"><div class="panel-title">${e(tr('New ride request'))} <small>#${e(r.number)}</small></div>
         <div><strong>${e(r.pickup.address)}</strong>${r.pickup.note ? ` <span style="font-size:13px;color:var(--slate);">(📝 ${e(r.pickup.note)})</span>` : ''} → <strong>${e(r.dropoff.address)}</strong> · ${e(km(r.km))} · ${e(trf(Number(r.passengers) === 1 ? '{n} passenger' : '{n} passengers', { n: r.passengers || 1 }))}</div>

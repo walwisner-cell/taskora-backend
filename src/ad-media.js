@@ -98,7 +98,7 @@ function checkVideo(filePath, mimetype, reported = {}) {
 
 function checkCaptions(filePath) {
   try {
-    const head = fs.readFileSync(filePath, 'utf8').replace(/^﻿/, '').slice(0, 6);
+    const head = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '').slice(0, 6);
     return head === 'WEBVTT';
   } catch (e) { return false; }
 }
