@@ -291,8 +291,17 @@ router.put('/admin/send/settings', gate, async (req, res) => {
 // v227: GET/PUT /api/admin/services — the on/off switch of each service (super admin changes it).
 router.get('/admin/services', gate, async (req, res) => {
   const off = await send.servicesOff();
-  res.json({ canEdit: req.adminUser.isSuperAdmin === true, services: send.SWITCHABLE.map(key => ({ key, on: !off.includes(key) })), rideCountries: (await getSetting('rideEnabledCountries')) || [], sendCountries: (await getSetting('sendEnabledCountries')) || [], liveCountries: (await db.all('countries')).filter(c => c.status === 'live').map(c => c.name).slice(0, 8) });
+  const lists = await countryLists();
+  // v229: Rides and Delivery count as on only when they are open in a live country too, so the switch
+  // always says what people see ("Soon" on the home page means the switch shows Off)
+  res.json({ canEdit: req.adminUser.isSuperAdmin === true, services: send.SWITCHABLE.map(key => ({ key, on: !off.includes(key) && (!lists[key] || lists[key].open.length > 0) })), rideCountries: lists.rides.open, sendCountries: lists.delivery.open, liveCountries: lists.live.slice(0, 8) });
 });
+// v229: the countries each of Rides and Delivery is open in, among the live ones
+async function countryLists() {
+  const live = (await db.all('countries')).filter(c => c.status === 'live').map(c => c.name);
+  const pick = async (key) => { const all = (await getSetting(key)) || []; return { all, open: all.filter(n => live.some(l => sameText(l, n))) }; };
+  return { live, rides: await pick('rideEnabledCountries'), delivery: await pick('sendEnabledCountries') };
+}
 router.put('/admin/services', gate, async (req, res) => {
   if (!req.adminUser.isSuperAdmin) return res.status(403).json({ error: 'This action requires a super admin account' });
   const { key, on } = req.body || {};
@@ -300,8 +309,17 @@ router.put('/admin/services', gate, async (req, res) => {
   const off = (await send.servicesOff()).filter(k => k !== key);
   if (!on) off.push(key);
   await setSetting('servicesOff', off);
+  // v229: Walter: "I want when I switch it off then it says soon". One switch decides: switched on,
+  // Rides and Delivery open in every live country if they were open in none (otherwise the home page
+  // still said "Soon" with the switch on). A country can still be closed on its own page.
+  let opened = [];
+  if (on && (key === 'rides' || key === 'delivery')) {
+    const lists = await countryLists();
+    const l = lists[key];
+    if (!l.open.length && lists.live.length) { opened = lists.live; await setSetting(key === 'rides' ? 'rideEnabledCountries' : 'sendEnabledCountries', [...l.all, ...lists.live.filter(n => !l.all.some(a => sameText(a, n)))]); }
+  }
   try { await db.insert('accessLogs', { id: `al_${nanoid(10)}`, adminId: req.adminUser.id, resourceType: 'service_switch', resourceId: `${key}: ${on ? 'on' : 'off'}`, ipAddress: req.ip, createdAt: new Date().toISOString() }); } catch (e) { /* the log is a help */ }
-  res.json({ ok: true, services: send.SWITCHABLE.map(k => ({ key: k, on: !off.includes(k) })) });
+  res.json({ ok: true, opened, services: send.SWITCHABLE.map(k => ({ key: k, on: !off.includes(k) })) });
 });
 
 module.exports = router;

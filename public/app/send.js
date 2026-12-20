@@ -76,7 +76,7 @@
   window.servicesSwitch = async function (key, on) {
     const name = tr(SERVICE_WORDS[key][0]);
     if (!on && true !== await confirmDialog(trf('Switch {s} off? Nobody can use it until you switch it on again, and the home page says Coming soon. What is already on its way carries on.', { s: name }), { confirmLabel: trf('Switch {s} off', { s: name }), cancelLabel: tr('Keep it on'), danger: true })) { loadServices(); return; }
-    try { await apiFetch('PUT', '/admin/services', { key, on }); showToast(trf(on ? '{s} is on' : '{s} is off: Coming soon', { s: name })); } catch (x) { showToast(x.message || 'Could not save'); }
+    try { await apiFetch('PUT', '/admin/services', { key, on }); if (typeof window.homeRefreshServices === 'function') window.homeRefreshServices(); menuFor = null; showToast(trf(on ? '{s} is on' : '{s} is off: Coming soon', { s: name })); } catch (x) { showToast(x.message || 'Could not save'); }
     loadServices();
   };
   function addNav(items, afterKey, item) {

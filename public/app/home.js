@@ -272,6 +272,7 @@
   }
   const isCustomer = () => !!(typeof AUTH !== 'undefined' && AUTH.user && AUTH.user.role === 'customer');
   function ridesHere() {
+    if (!rideLoaded) return true; // v229: until the server has answered, never "Soon" (a slow start showed it wrongly)
     if (servicesOff.includes('rides')) return false; // v227
     if (!rideCountries || !rideCountries.length) return false;
     const u = typeof AUTH !== 'undefined' && AUTH.user;
@@ -286,6 +287,7 @@
   }
   // v226: Delivery is open where the team switched it on (for a visitor: anywhere it is open)
   function sendHere() {
+    if (!rideLoaded) return true; // v229: until the server has answered
     if (servicesOff.includes('delivery')) return false; // v227
     if (!sendCountries || !sendCountries.length) return false;
     const u = typeof AUTH !== 'undefined' && AUTH.user;
@@ -494,7 +496,9 @@
       searched = false;
       applyMode();
       if (isCustomer()) drawMe();
-      loadRideCountries().then(drawTiles);
+      // v229: ask the server again each time the home page is opened, so a service the team
+      // switched on or off shows at once, without reloading the page
+      rideLoaded = false; loadRideCountries().then(drawTiles);
       return r;
     };
     w.__home = true; window.goHome = w;
@@ -503,6 +507,9 @@
   { const f = window.showScreen; if (typeof f === 'function' && !f.__home) { const w = function (id) { const r = f.apply(this, arguments); if (id !== 'screen-home') document.body.classList.remove('home-me'); return r; }; w.__home = true; window.showScreen = w; } }
   { const f = window.setLanguage; if (typeof f === 'function' && !f.__home) { const w = function () { const r = f.apply(this, arguments); try { drawTiles(); if (isCustomer() && document.body.classList.contains('home-me')) drawMe(); } catch (x) {} return r; }; w.__home = true; window.setLanguage = w; } }
 
+  // v229: also when the app comes back to the screen (a phone unlocked, a tab switched back to)
+  window.homeRefreshServices = () => { rideLoaded = false; return loadRideCountries().then(drawTiles); };
+  document.addEventListener('visibilitychange', () => { const h = $('screen-home'); if (!document.hidden && h && h.classList.contains('active')) window.homeRefreshServices(); });
   // First paint: the tiles, then the right mode once the session is known.
   drawTiles();
   loadRideCountries().then(drawTiles);
@@ -516,5 +523,6 @@
       if (isCustomer() && !$('me-wrap')) drawMe();
     }
     if (tries < 20) setTimeout(settle, 500);
+    else if (!rideLoaded && tries < 140) setTimeout(settle, 2000); // v229: keep asking (up to about 4 minutes) until the server answers
   })();
 })();
