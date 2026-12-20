@@ -241,9 +241,24 @@ router.get('/admin/send/overview', gate, async (req, res) => {
       const a = await db.find('users', u => u.id === c.customerId), d = await db.find('users', u => u.id === c.providerId);
       const h = c.handover || {};
       return { id: c.id, number: c.bookingNumber, status: c.status, createdAt: c.createdAt, kind: c.delivery.kind, size: c.delivery.size, sender: a ? a.name : '', courier: d ? d.name : '', price: c.laborAmount, cash: c.delivery.cash === true, from: c.delivery.pickupPlace, to: c.address,
-        note: h.dropoff && h.dropoff.length ? (h.dropoff[0].codeVerified ? 'Handed over with the code' : 'Dropped off without the code: check with the sender') : h.pickup && h.pickup.length ? 'Collected' : '' };
+        note: h.dropoff && h.dropoff.length ? (h.dropoff[0].codeVerified ? 'Handed over with the code' : 'Dropped off without the code: check with the sender') : h.pickup && h.pickup.length ? 'Collected' : '',
+        canClose: c.status === 'active' && !!(h.dropoff && h.dropoff.length) && !h.dropoff[0].codeVerified };
     })),
   });
+});
+// v228: POST /api/admin/send/:id/close — the team marks a delivery dropped off without the code as delivered,
+// after checking with the sender or the receiver (System Check flags those waiting more than a day).
+router.post('/admin/send/:id/close', gate, async (req, res) => {
+  const c = await db.find('contracts', x => x.id === req.params.id && send.isSend(x));
+  if (!c) return res.status(404).json({ error: 'Delivery not found' });
+  const h = c.handover || {};
+  if (c.status !== 'active' || !(h.dropoff && h.dropoff.length)) return res.status(400).json({ error: 'Only a delivery the courier has dropped off can be marked delivered.' });
+  const { completeContractCore } = require('./payments.routes');
+  const out = await completeContractCore(c, 0, c.customerId);
+  try { await db.insert('accessLogs', { id: `al_${nanoid(10)}`, adminId: req.adminUser.id, resourceType: 'send_close', resourceId: c.id, ipAddress: req.ip, createdAt: new Date().toISOString() }); } catch (e) { /* the log is a help */ }
+  await notify(c.customerId, '✅', `Trothen marked delivery #${c.bookingNumber} as delivered.`, 'bookingUpdates', { section: 'send' });
+  await notify(c.providerId, '✅', `Trothen marked delivery #${c.bookingNumber} as delivered. You are paid as usual.`, 'bookingUpdates', { section: 'deliveries' });
+  res.json({ ok: true, status: out.contract.status });
 });
 // PUT /api/admin/send/settings { country, on } | { maxValueUsd, cashEnabled, prohibited } — super admin.
 router.put('/admin/send/settings', gate, async (req, res) => {

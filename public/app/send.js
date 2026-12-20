@@ -156,6 +156,7 @@
     if (d.status === 'active' || d.pickupPhotoAt) acts.push(`<button class="btn-sm btn-sm-outline" onclick="openHandover(${jsArg(d.id)})">📷 ${e(tr('Pick-up and drop-off photos'))}</button>`);
     if (d.contacts && d.contacts.courier) acts.push(`<button class="btn-sm btn-sm-outline" onclick="(AUTH.user.role === 'provider' ? selectProviderSection : selectCustomerSection)('messages')">💬 ${e(tr('Message the courier'))}</button>`);
     if (d.contacts && d.contacts.courier && d.contacts.courier.phone) acts.push(`<a class="btn-sm btn-sm-outline" href="tel:${e(d.contacts.courier.phone)}">📞 ${e(tr('Call'))}</a>`);
+    if (d.status === 'completed' && d.reviewed === false && d.courier && typeof openReviewForm === 'function') acts.push(`<button class="btn-sm btn-sm-outline" onclick="openReviewForm(${jsArg(d.id)}, ${jsArg(d.courier.name)})">★ ${e(tr('Rate the courier'))}</button>`); // v228
     if (d.canCancel) acts.push(`<button class="btn-sm btn-sm-ghost" onclick="sendCancel(${jsArg(d.id)})">${e(tr('Cancel'))}</button>`);
     if (['active', 'completed'].includes(d.status) && typeof openDisputeForm === 'function') acts.push(`<button class="btn-sm btn-sm-ghost" onclick="openDisputeForm(${jsArg(d.id)})">${e(tr('Report a problem'))}</button>`);
     return `<div class="panel send-card" data-id="${e(d.id)}" style="${open ? 'border-left:4px solid #C2410C;' : ''}">
@@ -172,10 +173,12 @@
       </div>
       ${shop}
       ${stepWords(d) ? `<div style="margin-top:8px;font-size:14px;color:var(--navy);font-weight:600;">${e(stepWords(d))}</div>` : ''}
+      ${d.courierAt ? `<div style="font-size:13.5px;color:var(--slate);margin-top:4px;">📍 ${e(trf('The courier was here {m}', { m: agoWords(d.courierAt.at) }))} ${typeof mapsLink === 'function' ? mapsLink(d.courierAt) : ''}</div>` : ''}
       ${code}
       ${acts.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">${acts.join('')}</div>` : ''}
     </div>`;
   }
+  function agoWords(at) { const m = Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 60000)); return m < 1 ? tr('just now') : trf('{m} min ago', { m }); }
   function listHTML() {
     const open = S.list.filter(d => OPEN.includes(d.status)), past = S.list.filter(d => !OPEN.includes(d.status));
     return `${open.map(cardHTML).join('')}${past.length ? `<details class="panel" style="padding-top:12px;"><summary style="cursor:pointer;font-weight:700;color:var(--navy);">${e(tr('Past deliveries'))} (${past.length})</summary><div style="margin-top:10px;">${past.slice(0, 20).map(cardHTML).join('')}</div></details>` : ''}`;
@@ -419,10 +422,15 @@
       </div>
       <div class="panel"><div class="panel-title">${e(tr('Latest deliveries'))}</div>
         ${o.recent.length ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>#</th><th>${e(tr('Kind'))}</th><th>${e(tr('Sender'))}</th><th>${e(tr('Courier'))}</th><th>${e(tr('Price'))}</th><th>${e(tr('Status'))}</th><th>${e(tr('Note'))}</th></tr></thead><tbody>
-          ${o.recent.map(r => `<tr><td>${e(r.number)}</td><td>${e(tr(r.kind === 'shopping' ? 'Shopping run' : (SIZE_LABEL[r.size] || '') + ' parcel'))}</td><td>${e(r.sender)}</td><td>${e(r.courier)}</td><td>$${Number(r.price).toFixed(2)}${r.cash ? ` ${e(tr('cash'))}` : ''}</td><td>${typeof statusBadge === 'function' ? statusBadge(r.status) : e(r.status)}</td><td>${e(tr(r.note || ''))}</td></tr>`).join('')}
+          ${o.recent.map(r => `<tr><td>${e(r.number)}</td><td>${e(tr(r.kind === 'shopping' ? 'Shopping run' : (SIZE_LABEL[r.size] || '') + ' parcel'))}</td><td>${e(r.sender)}</td><td>${e(r.courier)}</td><td>$${Number(r.price).toFixed(2)}${r.cash ? ` ${e(tr('cash'))}` : ''}</td><td>${typeof statusBadge === 'function' ? statusBadge(r.status) : e(r.status)}</td><td>${e(tr(r.note || ''))}${r.canClose ? ` <button class="btn-sm btn-sm-outline" onclick="sendAdminClose(${jsArg(r.id)}, ${jsArg(r.number)})">${e(tr('Mark delivered'))}</button>` : ''}</td></tr>`).join('')}
         </tbody></table></div>` : `<p style="color:var(--slate);">${e(tr('No deliveries yet.'))}</p>`}
       </div>`;
   }
+  window.sendAdminClose = async function (id, number) { // v228
+    if (true !== await confirmDialog(trf('Mark delivery #{n} as delivered? Do this only after the sender or the receiver told you it arrived. The courier is then paid.', { n: number }), { confirmLabel: tr('Mark delivered') })) return;
+    try { await apiFetch('POST', `/admin/send/${encodeURIComponent(id)}/close`, {}); showToast(tr('Marked delivered')); } catch (x) { showToast(x.message || 'Could not save'); }
+    loadAdmin();
+  };
   window.sendAdminCountry = async function (country, on) {
     try { await apiFetch('PUT', '/admin/send/settings', { country, on }); showToast(tr(on ? 'Delivery is on there' : 'Delivery is off there')); } catch (x) { showToast(x.message || 'Could not save'); }
     loadAdmin();

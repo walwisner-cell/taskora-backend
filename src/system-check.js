@@ -348,7 +348,7 @@ async function runChecks() {
   out.push(await safe('send_nocode', 'Delivery', 'Deliveries handed over without the code are checked', async () => {
     const DAY = 24 * 60 * 60 * 1000;
     const late = await db.filter('contracts', c => c.delivery && c.delivery.send && c.status === 'active' && c.handover && (c.handover.dropoff || []).length && !c.handover.dropoff[0].codeVerified && Date.now() - new Date(c.handover.dropoff[0].at).getTime() > DAY);
-    if (late.length) return warn('send_nocode', 'Delivery', 'Deliveries handed over without the code are checked', `${late.length} deliver${late.length === 1 ? 'y was' : 'ies were'} dropped off without the receiver's code more than a day ago and the sender hasn't confirmed.`, 'The courier is not paid until someone checks it arrived.', 'Admin → Delivery: call the sender, then close it from Admin → Disputes if needed.');
+    if (late.length) return warn('send_nocode', 'Delivery', 'Deliveries handed over without the code are checked', `${late.length} deliver${late.length === 1 ? 'y was' : 'ies were'} dropped off without the receiver's code more than a day ago and the sender hasn't confirmed.`, 'The courier is not paid until someone checks it arrived.', 'Admin → Delivery: call the sender or the receiver, then press Mark delivered.');
     return ok('send_nocode', 'Delivery', 'Deliveries handed over without the code are checked', 'None waiting.');
   }));
   out.push(await safe('maps', 'Rides', 'Maps are on a provider that allows a business app', async () => {

@@ -260,6 +260,9 @@ async function view(c, viewerId) {
     dropoffCode: codes ? codes.dropoffCode : null,
     pickupPhotoAt: (h.pickup && h.pickup[0] && h.pickup[0].at) || null, droppedOffAt: (h.dropoff && h.dropoff[0] && h.dropoff[0].at) || null,
     droppedWithCode: !!(h.dropoff && h.dropoff[0] && h.dropoff[0].codeVerified),
+    // v228: where the courier was last seen while carrying it (as a rider sees the driver), for the sender only
+    courierAt: isSender && c.status === 'active' ? (() => { const t = (h.trail || []).slice(-1)[0]; return t && t.at && Date.now() - new Date(t.at).getTime() < 15 * 60 * 1000 ? { latitude: t.latitude, longitude: t.longitude, at: t.at } : null; })() : null,
+    reviewed: isSender && c.status === 'completed' ? !!(await db.find('reviews', r => r.contractId === c.id)) : null,
     answerBy: c.status === 'pending_provider_confirmation' ? c.providerResponseDeadline : null,
     step: (d.triedIds || []).length || 1, maxSteps: MAX_COURIERS_ASKED,
     contacts: c.status === 'active' ? (isSender ? { courier: contact(courier) } : { sender: contact(sender) }) : null,

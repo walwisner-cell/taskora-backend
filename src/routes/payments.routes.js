@@ -1297,6 +1297,10 @@ async function handleContractCancel(req, res, dry = false) {
   if (contract.status === 'active' && contract.customerId === req.user.sub && !contract.ride && !contract.delivery && !contract.storeOrder && (contract.arrivedAt || contract.workDoneAt)) {
     return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: contract.id, label: 'Report a problem' }, error: contract.workDoneAt ? 'The pro has said the work is finished, so this booking can\'t be cancelled for a refund. Press Complete if the work is done, or Report a Problem if it isn\'t, and our team will look at it.' : 'The pro has already arrived, so this booking can\'t be cancelled for a refund. If something is wrong, use Report a Problem and our team will sort out what is owed.' });
   }
+  // v228: a shopping run the courier has already paid for can't be cancelled for a refund (the courier spent their own money)
+  if (contract.status === 'active' && contract.delivery && contract.delivery.send && contract.delivery.shopping && contract.delivery.shopping.receiptAt) {
+    return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: contract.id, label: 'Report a problem' }, error: 'The courier has already bought your shopping and added the receipt, so this can\'t be cancelled for a refund. If something is wrong, report a problem and the team will look at it.' });
+  }
   if (contract.status === 'active' && (handedOver(contract) || handedOver(linked))) {
     return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: contract.id, label: 'Report a problem' }, error: 'The goods have already been handed over, so this can\'t be cancelled for a refund. If something is wrong, use "Report a Problem" on the booking.' });
   }
