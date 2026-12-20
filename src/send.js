@@ -42,10 +42,11 @@ const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || 
 const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 const KINDS = ['parcel', 'shopping'];
 const SIZES = ['small', 'medium', 'large']; // Walter: "small, medium and large items, plus food and shopping runs"
+// v231: sizes as courier companies state them: the most it may weigh, and how big it may be
 const SIZE_WORDS = {
-  small: 'Small: fits in a bag or a backpack (documents, a phone, food, clothes)',
-  medium: 'Medium: a box you can carry on a motorbike (shoes in a box, a small appliance, a 25 kg bag)',
-  large: 'Large: needs a keke or a car (a TV, a microwave, several bags, a chair)',
+  small: 'Small: up to 5 kg, fits in a backpack (about 40 × 30 × 20 cm). Documents, a phone, food, clothes.',
+  medium: 'Medium: up to 20 kg, a box for a motorbike (about 60 × 40 × 40 cm). Shoes in a box, a small appliance.',
+  large: 'Large: up to 50 kg, needs a keke or a car (about 100 × 60 × 60 cm). A TV, a microwave, a chair, a 50 kg bag.',
 };
 const MAX_COURIERS_ASKED = 3;    // one after another, as Glovo and Bolt do, then the sender is told
 const ANSWER_MINUTES = 10;       // how long each courier has to answer
@@ -152,7 +153,8 @@ async function passOn(c, why) {
       delivery: { ...d, triedIds: [...tried, next.id], vehicle: next.vehicle },
     });
     const old = await db.find('users', u => u.id === c.providerId);
-    await notify(c.customerId, '🔄', `${firstName(old && old.name) || 'The courier'} ${why === 'declined' ? "couldn't take" : "didn't answer in time for"} delivery #${c.bookingNumber}, so Trothen asked ${firstName(user.name)}, the next nearest courier (${tried.length + 1} of up to ${MAX_COURIERS_ASKED}), at the same price.`, 'bookingUpdates', { section: 'send' });
+    await notify(c.customerId, '🔄', `${firstName(old && old.name) || 'The courier'} ${why === 'declined' ? "couldn't take" : why === 'cancelled' ? 'had to drop' : "didn't answer in time for"} delivery #${c.bookingNumber}, so Trothen asked ${firstName(user.name)}, the next nearest courier (${tried.length + 1} of up to ${MAX_COURIERS_ASKED}), at the same price.`, 'bookingUpdates', { section: 'send' });
+    if (why === 'cancelled') await notify(c.providerId, '🔄', `You dropped delivery #${c.bookingNumber}. It has gone to the next nearest courier.`, 'bookingUpdates', { section: 'deliveries' });
     await askCourier(updated);
     return updated;
   } catch (e) { console.error('[send] passing on:', e.message); return null; }
@@ -162,6 +164,7 @@ async function passOn(c, why) {
 async function event(c, what) {
   const courier = await db.find('users', u => u.id === c.providerId);
   if (what === 'accepted') {
+    try { c = await db.update('contracts', c.id, { delivery: { ...c.delivery, acceptedAt: new Date().toISOString() } }); } catch (e) { /* the timeline is a help */ }
     const d = c.delivery;
     const codeWords = d.kind === 'shopping' ? 'Give the code from Delivery to the courier when your shopping arrives.' : `Give the receiver the 4-digit code shown in Delivery: the courier hands over the ${d.kind === 'parcel' ? 'parcel' : 'goods'} only for that code.`;
     await notify(c.customerId, '🚚', `${courier ? courier.name : 'Your courier'} accepted delivery #${c.bookingNumber} and is on the way to ${d.kind === 'shopping' ? 'do your shopping' : d.pickupPlace}. ${codeWords}`, 'bookingUpdates', { section: 'send' });
@@ -245,7 +248,8 @@ async function view(c, viewerId) {
   const contact = (u) => (u ? { id: u.id, name: u.name, phone: u.phone ? String(u.phone).trim() : null } : null);
   return {
     id: c.id, number: c.bookingNumber, status: c.status, createdAt: c.createdAt, completedAt: c.completedAt || null,
-    kind: d.kind, size: d.size, what: d.items, declaredValueUsd: d.declaredValueUsd || null,
+    kind: d.kind, size: d.size, what: d.items, declaredValueUsd: isSender ? (d.declaredValueUsd || null) : null, // v231: a courier isn't told what a parcel is worth
+    timeline: { requested: c.createdAt, accepted: d.acceptedAt || (['active', 'completed'].includes(c.status) ? c.createdAt : null), collected: (h.pickup && h.pickup[0] && h.pickup[0].at) || null, bought: (d.shopping && d.shopping.receiptAt) || null, delivered: (h.dropoff && h.dropoff[0] && h.dropoff[0].at) || c.completedAt || null },
     pickup: { place: d.pickupPlace, location: d.pickupLocation || null, note: d.pickupNote || null },
     dropoff: { address: c.address, location: c.jobLocation || null, landmark: c.landmark || null },
     distanceKm: d.distanceKm, vehicle: d.vehicle,
@@ -255,7 +259,9 @@ async function view(c, viewerId) {
     payInCash: d.cash ? c.amount : null,
     local: local ? { symbol: local.symbol, rate: local.rate, code: local.code } : null,
     shopping: d.kind === 'shopping' ? { list: d.shopping.list, shop: d.shopping.shop || null, budget: d.shopping.budget, spent: d.shopping.spent != null ? d.shopping.spent : null, unspent: d.shopping.unspent != null ? d.shopping.unspent : null, receiptPhotos: d.shopping.receiptPhotos || [], receiptAt: d.shopping.receiptAt || null } : null,
-    courier: courier ? { id: courier.id, name: isSender ? courier.name : courier.name, vehicle: d.vehicle, rating: courier.rating || null, profilePhotoUrl: courier.profilePhotoUrl || null, initials: courier.initials || null, color: courier.color || null } : null,
+    // v231: the sender sees who is coming once a courier has accepted (not while Trothen is still asking)
+    courier: courier && (!isSender || ['active', 'completed', 'disputed'].includes(c.status)) ? { id: courier.id, name: courier.name, vehicle: d.vehicle, plate: (courier.rideDriver && courier.rideDriver.plate) || null, rating: courier.rating || null, jobs: courier.jobs || 0, profilePhotoUrl: courier.profilePhotoUrl || null, initials: courier.initials || null, color: courier.color || null } : null,
+    pickupAwayKm: !isSender && courier ? (() => { const at = (courier.rideDriver && courier.rideDriver.lastLocation) || (typeof courier.latitude === 'number' ? { latitude: courier.latitude, longitude: courier.longitude } : null); return at && d.pickupLocation ? so.kmBetween(at, d.pickupLocation) : null; })() : null,
     sender: sender ? { name: isSender ? sender.name : firstName(sender.name) } : null,
     dropoffCode: codes ? codes.dropoffCode : null,
     pickupPhotoAt: (h.pickup && h.pickup[0] && h.pickup[0].at) || null, droppedOffAt: (h.dropoff && h.dropoff[0] && h.dropoff[0].at) || null,

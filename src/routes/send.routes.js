@@ -26,6 +26,8 @@ const requestLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, skipFailed
 function readPoint(raw, label) {
   if (!raw || typeof raw !== 'object' || !isValidCoordinate(Number(raw.latitude), Number(raw.longitude)) || (Number(raw.latitude) === 0 && Number(raw.longitude) === 0)) return { error: `Pin the ${label} on the map.` };
   const address = typeof raw.address === 'string' ? raw.address.trim().slice(0, 160) : '';
+  // v231: a pin alone isn't enough for a courier in a city without street numbers: a place name or directions too
+  if (address.length < 3) return { error: `Give the ${label} a name or directions a courier can find, for example "Red Light market, blue gate".` };
   const note = typeof raw.note === 'string' ? require('../contact-scrub').scrub(raw.note.trim().slice(0, 140)) : '';
   const acc = Math.round(Number(raw.accuracyM));
   return { point: { latitude: Math.round(Number(raw.latitude) * 1e6) / 1e6, longitude: Math.round(Number(raw.longitude) * 1e6) / 1e6, accuracyM: Number.isFinite(acc) && acc > 0 && acc < 100000 ? acc : null, address: address || (label === 'pick-up' ? 'Pick-up pinned on the map' : 'Drop-off pinned on the map'), ...(note ? { note } : {}) } };

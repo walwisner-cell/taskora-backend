@@ -165,7 +165,7 @@ module.exports = [
       await d.type('#sendfrom-name', 'ELWA Junction, blue gate by the Total station', 'Tap Use my location, or Choose on a map. Then give the place a name or a landmark couriers know.');
       await d.run(() => { JOB_PIN.sendto = { latitude: 6.2860, longitude: -10.7650, source: 'map' }; renderJobPin('sendto'); });
       await d.type('#sendto-name', 'Sinkor 12th Street', 'Then say where it is going.');
-      await d.show('input[name="size"][value="small"]', 'Choose how big it is: small, medium or large. Only couriers whose vehicle can carry it are offered.', 3600);
+      await d.show('input[name="size"][value="small"]', 'Choose how big it is: small, up to 5 kilos; medium, up to 20; or large, up to 50. Only couriers whose vehicle can carry it are asked.', 3600);
       await d.type('#send-what', 'A pair of shoes in a box', 'Say what you are sending.');
       await d.type('#send-value', '5000', 'Say what it is worth, in Liberian dollars. Deliveries carry things worth up to two hundred US dollars.');
       await d.type('#send-rname', 'Ama Kollie', 'Type the name of the person receiving it.');
@@ -174,10 +174,11 @@ module.exports = [
       await d.show('input[name="payment"][value="app"]', 'Choose how you pay. In the app, Trothen holds the money until the parcel is handed over. Where cash is on, you or the receiver can pay the courier in cash.', 4600);
       await d.tap('summary:has-text("What couriers can")', 'Open the list of things couriers can\'t carry, and read it.');
       await d.tap('#send-agree', 'Tick the box to confirm your parcel is nothing on that list.');
-      await d.tap('#send-quote-btn', 'Tap See couriers and prices.');
-      await d.show('#send-quote button:has-text("Send to the nearest courier")', 'You see the couriers near you, each with their price in Liberian dollars, and how far away they are.', 3600);
-      await d.say('Tap Send to the nearest courier, or choose one. If they can\'t take it, Trothen offers it to the next nearest courier by itself.', 4000);
-      await d.say('You then see a four-digit code. Send it to the receiver. Trothen also texts it to them. The courier hands the parcel over only for that code.', 4400);
+      await d.tap('#send-quote-btn', 'Tap See the price.');
+      await d.show('#send-quote', 'You see the price in Liberian dollars, what you pay now, and how far away the nearest courier is.', 3800);
+      await d.tap('#send-quote button:has-text("Request delivery")', 'Tap Request delivery. The nearest courier is asked first. If they can\'t take it, Trothen asks the next one, at the same price.');
+      await d.show('.send-steps', 'You follow each step here: requested, accepted, collected and delivered, each with its time.', 3600);
+      await d.say('You also see a four-digit code. Send it to the receiver. Trothen also texts it to them. The courier hands the parcel over only for that code.', 4400);
       await d.say('The courier takes a photo when they collect it, and again at drop-off. You can see both, and follow each step in Delivery.', 3800);
       await d.say('For a shopping run, write your list and the most the courier may spend. The courier adds a photo of the receipt, and you get back what was not spent.', 4600);
     },

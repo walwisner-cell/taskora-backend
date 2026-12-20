@@ -128,15 +128,29 @@
   window.sendRefresh = () => loadPage({ quiet: true }); // live updates (live.js) can call this
 
   const STATUS = {
-    awaiting_payment: 'Waiting for your payment', pending_provider_confirmation: 'Waiting for a courier to accept', active: 'On the way',
+    awaiting_payment: 'Waiting for your payment', pending_provider_confirmation: 'Finding a courier', active: 'On the way',
     completed: 'Delivered', cancelled: 'Cancelled', declined: 'No courier took it', expired: 'No courier took it', disputed: 'Problem reported',
   };
   function stepWords(d) {
-    if (d.status === 'pending_provider_confirmation') return trf('Asking {name} (courier {n} of up to {m}). If they can\'t take it, Trothen asks the next nearest courier by itself.', { name: (d.courier && d.courier.name) || tr('a courier'), n: d.step, m: d.maxSteps });
+    if (d.status === 'pending_provider_confirmation') return tr('Finding the nearest courier. This usually takes a few minutes.');
     if (d.status !== 'active') return '';
     if (d.droppedOffAt) return d.droppedWithCode ? tr('Handed over with the code.') : tr('The courier says it was dropped off, without the code. Check it arrived.');
     if (d.kind === 'shopping') return d.shopping && d.shopping.receiptAt ? tr('Bought. The courier is bringing your shopping.') : tr('The courier is doing your shopping.');
     return d.pickupPhotoAt ? tr('Collected. The courier is taking it to the receiver.') : tr('The courier is going to collect it.');
+  }
+  // v231: where it is, as delivery apps show it: one line per step, with the time it happened
+  function timelineHTML(d) {
+    const t = d.timeline || {};
+    const steps = [['requested', 'Requested'], ['accepted', 'Courier accepted'], ...(d.kind === 'shopping' ? [['bought', 'Shopping bought'], ['collected', 'On the way to you']] : [['collected', 'Collected']]), ['delivered', 'Delivered']];
+    if (!['pending_provider_confirmation', 'active', 'completed', 'awaiting_payment'].includes(d.status)) return '';
+    const time = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const firstOpen = steps.findIndex(([k]) => !t[k]);
+    return `<ol class="send-steps" aria-label="${e(tr('Delivery progress'))}" style="list-style:none;margin:10px 0 4px;padding:0;display:flex;gap:0;">${steps.map(([k, label], i) => {
+      const done = !!t[k], now = i === firstOpen && d.status !== 'completed';
+      return `<li style="flex:1;min-width:0;position:relative;padding-top:18px;text-align:center;font-size:12px;line-height:1.3;color:${done ? 'var(--navy)' : 'var(--slate)'};${now ? 'font-weight:700;' : ''}">
+        <span aria-hidden="true" style="position:absolute;top:4px;left:${i ? '0' : '50%'};right:${i === steps.length - 1 ? '50%' : '0'};height:3px;background:${done ? '#1E7A4C' : '#CDD6E0'};"></span>
+        <span aria-hidden="true" style="position:absolute;top:0;left:50%;transform:translateX(-50%);width:11px;height:11px;border-radius:50%;background:${done ? '#1E7A4C' : now ? '#C2410C' : '#fff'};border:2px solid ${done ? '#1E7A4C' : now ? '#C2410C' : '#CDD6E0'};"></span>
+        <span class="sr-only">${e(tr(done ? 'Done:' : now ? 'Now:' : 'Next:'))} </span>${e(tr(label))}${done ? `<span style="display:block;font-weight:400;color:var(--slate);">${e(time(t[k]))}</span>` : ''}</li>`; }).join('')}</ol>`;
   }
   function cardHTML(d) {
     const open = OPEN.includes(d.status);
@@ -168,10 +182,11 @@
         ${d.kind === 'parcel' ? `<div>📦 ${e(d.what)}${d.declaredValueUsd != null ? ` · ${e(tr('worth'))} ${money(d.declaredValueUsd, d.local)}` : ''}</div>` : ''}
         <div><strong>${e(tr(d.kind === 'shopping' ? 'Shop' : 'From'))}:</strong> ${e(d.pickup.place)}</div>
         <div><strong>${e(tr('To'))}:</strong> ${e(d.dropoff.address)}${d.receiver ? ` · ${e(d.receiver.name)}${d.receiver.phone ? ` (${e(d.receiver.phone)})` : ''}` : ''}</div>
-        ${c.name ? `<div><strong>${e(tr('Courier'))}:</strong> ${e(c.name)}${c.vehicle ? ` · ${e(tr(VEHICLE_WORD[c.vehicle] || c.vehicle))}` : ''}${c.rating ? ` · ★ ${e(Number(c.rating).toFixed(1))}` : ''}</div>` : ''}
+        ${c.name ? `<div><strong>${e(tr('Courier'))}:</strong> ${e(c.name)}${c.vehicle ? ` · ${e(tr(VEHICLE_WORD[c.vehicle] || c.vehicle))}` : ''}${c.plate ? ` · ${e(tr('plate'))} <strong>${e(c.plate)}</strong>` : ''}${c.rating ? ` · ★ ${e(Number(c.rating).toFixed(1))}` : ''}</div>` : ''}
         <div><strong>${e(tr('Price'))}:</strong> ${money(d.price, d.local)}${d.cash ? ` · ${e(pay)}` : d.totalPaid != null ? ` · ${e(tr('Paid in the app, held by Trothen until it is handed over'))}` : ''}</div>
       </div>
       ${shop}
+      ${timelineHTML(d)}
       ${stepWords(d) ? `<div style="margin-top:8px;font-size:14px;color:var(--navy);font-weight:600;">${e(stepWords(d))}</div>` : ''}
       ${d.courierAt ? `<div style="font-size:13.5px;color:var(--slate);margin-top:4px;">📍 ${e(trf('The courier was here {m}', { m: agoWords(d.courierAt.at) }))} ${typeof mapsLink === 'function' ? mapsLink(d.courierAt) : ''}</div>` : ''}
       ${code}
@@ -196,8 +211,8 @@
       <div id="${prefix}-pin-status" style="font-size:13.5px;margin-top:8px;" aria-live="polite"></div>
       <details style="margin-top:8px;"><summary style="font-size:13.5px;cursor:pointer;color:var(--teal);">${e(tr('Type the location instead'))}</summary>
         <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;"><input class="form-input" type="text" id="${prefix}-typed-loc" placeholder="6.3156, -10.8074  or  6CRF858V+62" style="flex:1;min-width:200px;"/><button type="button" class="btn-sm btn-sm-outline" onclick="useTypedJobLocation('${prefix}')">${e(tr('Use this'))}</button></div></details>
-      <label class="form-label" style="margin-top:10px;" for="${prefix}-name">${e(tr('Place name and directions'))}</label>
-      <input class="form-input" type="text" id="${prefix}-name" maxlength="140" placeholder="${e(tr('e.g. Red Light market, blue gate behind the Total station'))}"/>
+      <label class="form-label" style="margin-top:10px;" for="${prefix}-name">${e(tr('Place name and directions'))} <span aria-hidden="true" style="color:#A23A22;">*</span></label>
+      <input class="form-input" type="text" id="${prefix}-name" maxlength="140" required aria-required="true" placeholder="${e(tr('e.g. Red Light market, blue gate behind the Total station'))}"/>
     </div>`;
   }
   function opt(group, value, label, sub, on) {
@@ -241,9 +256,9 @@
         ${shopping ? `<div style="font-size:12.5px;color:var(--slate);margin-top:6px;">${e(tr('A shopping run is paid in the app, because the courier spends money on it.'))}</div>` : ''}</fieldset>
       <details style="margin-bottom:10px;"><summary style="cursor:pointer;font-weight:600;color:var(--navy);">${e(tr('What couriers can\'t carry'))}</summary><ul style="margin:8px 0 0 18px;font-size:14px;line-height:1.6;">${(c.prohibited || []).map(x => `<li>${e(tr(x))}</li>`).join('')}</ul></details>
       <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-bottom:12px;"><input type="checkbox" id="send-agree" style="margin-top:3px;"/> <span>${e(tr(shopping ? 'Nothing on my list is on that list.' : 'It is nothing on that list, and it is packed so it can be carried safely.'))}</span></label>
-      <button class="confirm-btn" id="send-quote-btn" onclick="sendQuote()">${e(tr('See couriers and prices'))}</button>
+      <button class="confirm-btn" id="send-quote-btn" onclick="sendQuote()">${e(tr('See the price'))}</button>
       <div id="send-quote" style="margin-top:12px;"></div>
-      <p style="font-size:12.5px;color:var(--slate);margin-top:12px;">${e(trf('Prices are the courier\'s, worked out from the distance. You also pay Trothen {p}% when paying in the app.', { p: c.feePercent }))} ${e(tr('Want to earn by delivering? Ride drivers carry deliveries already; anyone else can sign up as a pro and choose Pick & Drop.'))}</p>
+      <p style="font-size:12.5px;color:var(--slate);margin-top:12px;">${e(tr('Free to cancel until the courier collects it. If something is lost or damaged, report a problem within 24 hours: the team looks at the pick-up and drop-off photos.'))}</p>
     </div>`;
   }
   // Keep what was typed when the form is drawn again (a kind, size or payment chosen).
@@ -263,6 +278,8 @@
     const f = S.form, from = JOB_PIN.sendfrom, to = JOB_PIN.sendto;
     if (!from) return { error: tr(f.kind === 'shopping' ? 'Pin the shop or market.' : 'Pin where the courier collects it.') };
     if (!to) return { error: tr('Pin where it is going.') };
+    if (((el('sendfrom-name') || {}).value || '').trim().length < 3) return { error: tr(f.kind === 'shopping' ? 'Give the shop a name or directions a courier can find.' : 'Give the pick-up place a name or directions a courier can find.') };
+    if (((el('sendto-name') || {}).value || '').trim().length < 3) return { error: tr('Give the drop-off place a name or directions a courier can find.') };
     const nm = (id) => (el(id) || {}).value || '';
     const body = {
       kind: f.kind, size: f.size, payment: f.kind === 'shopping' ? 'app' : f.payment, currency: local() ? 'local' : 'usd', payCurrency: local() ? 'local' : 'usd',
@@ -279,29 +296,34 @@
     const r = readForm(); const out = el('send-quote');
     if (r.error) { showToast(r.error); if (out) out.innerHTML = `<div class="ver-note" role="alert" style="border-left:3px solid #C0392B;padding-left:10px;">${e(r.error)}</div>`; return; }
     const b = r.body, btn = el('send-quote-btn');
-    if (btn) { btn.disabled = true; btn.textContent = tr('Finding couriers…'); }
+    if (btn) { btn.disabled = true; btn.textContent = tr('Working out the price…'); }
     try {
       const q = await apiFetch('GET', `/send/couriers?pLat=${b.pickup.latitude}&pLng=${b.pickup.longitude}&dLat=${b.dropoff.latitude}&dLng=${b.dropoff.longitude}&size=${encodeURIComponent(b.size)}${b.payment !== 'app' ? '&cash=1' : ''}`);
       S.quote = { q, body: b };
       out.innerHTML = quoteHTML(q);
     } catch (x) { out.innerHTML = `<div class="ver-note" role="alert" style="border-left:3px solid #C0392B;padding-left:10px;">${e(x.message || tr('Could not find couriers'))}</div>`; }
-    if (btn) { btn.disabled = false; btn.textContent = tr('See couriers and prices'); }
+    if (btn) { btn.disabled = false; btn.textContent = tr('See the price'); }
   };
+  // v231: one price, worked out from the nearest courier who can carry it, with what is paid now
   function quoteHTML(q) {
     if (!q.couriers || !q.couriers.length) {
       const why = q.tooSmall ? tr('The couriers near you can\'t carry something this big. Choose a smaller size, or try again later.') : tr('No courier near you can take this right now. Try again in a little while.');
-      return `<div class="ver-note" style="border-left:3px solid #C98A2B;padding-left:10px;">${e(why)}</div>`;
+      return `<div class="ver-note" role="status" style="border-left:3px solid #C98A2B;padding-left:10px;">${e(why)}</div>`;
     }
-    const row = (c, i) => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:${i ? '1px solid var(--border)' : '0'};">
-      <div style="flex:1;min-width:0;"><div style="font-weight:700;color:var(--navy);">${e(c.name)}${c.rating ? ` <span style="font-weight:400;color:var(--slate);">· ★ ${e(Number(c.rating).toFixed(1))}</span>` : ''}</div>
-        <div style="font-size:13px;color:var(--slate);">${e(tr(VEHICLE_WORD[c.vehicle] || c.vehicle))}${c.etaMin ? ` · ${e(trf('about {m} min away', { m: c.etaMin }))}` : ''}${c.courierOnly ? ` · ${e(tr('Courier'))}` : ''}</div></div>
-      <div style="text-align:right;"><div style="font-weight:800;color:var(--navy);">${c.symbol && c.symbol !== '$' && c.priceLocal != null ? `${e(c.symbol)}${Number(c.priceLocal).toLocaleString()}` : `$${Number(c.price).toFixed(2)}`}</div>
-        <button class="btn-sm btn-sm-outline" style="margin-top:4px;" onclick="sendGo(${jsArg(c.id)}, ${Number(c.price)})">${e(tr('Choose'))}</button></div></div>`;
-    return `<div style="border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:#fff;">
-      <div style="font-size:13.5px;color:var(--slate);margin-bottom:6px;">${e(trf('About {d} in a straight line.', { d: q.distanceWords || '' }))}</div>
-      <button class="confirm-btn" onclick="sendGo(null)">${e(tr('Send to the nearest courier'))}</button>
-      <div style="font-size:12.5px;color:var(--slate);margin:6px 0 8px;">${e(tr('If they can\'t take it, Trothen offers it to the next nearest by itself, at the same price.'))}</div>
-      ${q.couriers.map(row).join('')}</div>`;
+    const c = q.couriers[0], b = S.quote ? S.quote.body : {}, f = S.form, loc = local();
+    const price = Number(c.price), app = b.payment === 'app';
+    const fee = app ? Math.round(price * (S.cfg.feePercent || 0)) / 100 : 0;
+    const budgetUsd = f.kind === 'shopping' ? (loc ? Number(b.budget || 0) / loc.rate : Number(b.budget || 0)) : 0;
+    const row = (label, v, strong) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0;${strong ? 'border-top:1px solid var(--border);margin-top:4px;padding-top:8px;font-weight:800;color:var(--navy);' : ''}"><span>${e(label)}</span><span>${v}</span></div>`;
+    S.quotePrice = price;
+    return `<div style="border:1px solid var(--border);border-radius:12px;padding:14px 16px;background:#fff;">
+      <div style="font-size:14px;color:var(--slate);margin-bottom:8px;">${e(tr(VEHICLE_WORD[c.vehicle] || c.vehicle))} · ${e(q.distanceWords || '')}${c.etaMin ? ` · ${e(trf('a courier is about {m} min away', { m: c.etaMin }))}` : ''}</div>
+      ${row(tr('Delivery'), money(price))}
+      ${fee ? row(trf('Trothen service fee ({p}%)', { p: S.cfg.feePercent }), money(fee)) : ''}
+      ${budgetUsd ? row(tr('Shopping budget (what is not spent comes back to you)'), money(budgetUsd)) : ''}
+      ${app ? row(tr('You pay now, held by Trothen until it is delivered'), money(price + fee + budgetUsd), true) : row(tr(b.payment === 'cash_receiver' ? 'The receiver pays the courier in cash' : 'You pay the courier in cash at pick-up'), money(price), true)}
+      <button class="confirm-btn" style="margin-top:12px;" onclick="sendGo(null)">${e(tr('Request delivery'))}</button>
+      <div style="font-size:12.5px;color:var(--slate);margin-top:6px;">${e(tr('The nearest courier is asked first. If they can\'t take it, Trothen asks the next one, at the same price.'))}</div></div>`;
   }
   window.sendGo = async function (courierId, price) {
     if (!S.quote) return;
@@ -311,7 +333,7 @@
       const res = await apiFetch('POST', '/send', body);
       S.quote = null; JOB_PIN.sendfrom = null; JOB_PIN.sendto = null;
       if (res.payment && typeof handlePaymentStep === 'function' && handlePaymentStep(res.payment)) { loadPage(); return; }
-      showToast(tr('Sent. The courier has a few minutes to accept.'));
+      showToast(tr('Requested. Finding the nearest courier.'));
       await loadPage();
       const top = el('send-list'); if (top) top.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (x) {
@@ -343,7 +365,8 @@
       lines.push(`<div>🛒 <strong>${e(tr('Buy'))}:</strong> ${e(s.shopping.list)}${s.shopping.shop ? ` · ${e(s.shopping.shop)}` : ''}</div>`);
       lines.push(`<div>${e(tr('Spend up to'))} <strong>${amt(s.shopping.budget)}</strong>. ${e(tr('Pay at the shop, keep the receipt: Trothen pays you back what you spent, with your delivery price, when you hand it over.'))}</div>`);
       if (s.shopping.spent != null) lines.push(`<div>🧾 ${e(tr('Spent'))}: <strong>${amt(s.shopping.spent)}</strong></div>`);
-    } else lines.push(`<div>📦 ${e(s.what || '')}${s.declaredValueUsd != null ? ` · ${e(tr('worth'))} ${amt(s.declaredValueUsd)}` : ''}</div>`);
+    } else lines.push(`<div>📦 ${e(s.what || '')}</div>`); // v231: what it is worth stays with the sender
+    if (st === 'pending_provider_confirmation') lines.push(`<div>${e([s.pickupAwayKm != null ? trf('Pick-up {k} km from you', { k: Number(s.pickupAwayKm).toFixed(1) }) : '', s.distanceKm != null ? trf('trip {k} km', { k: Number(s.distanceKm).toFixed(1) }) : '', trf('{size}', { size: tr(SIZE_LABEL[s.size] || '') })].filter(Boolean).join(' · '))}</div>`);
     lines.push(`<div><strong>${e(tr(s.kind === 'shopping' ? 'Shop' : 'Collect from'))}:</strong> ${e(d.pickup.place || '')}${s.pickup && s.pickup.note ? ` (${e(s.pickup.note)})` : ''}${typeof pinCodeHTML === 'function' ? pinCodeHTML(d.pickup.location) : ''}${typeof mapsLink === 'function' ? mapsLink(d.pickup.location) : ''}</div>`);
     lines.push(`<div><strong>${e(tr('Take to'))}:</strong> ${e([d.dropoff.landmark, d.dropoff.address].filter(Boolean).join(', '))}${typeof pinCodeHTML === 'function' ? pinCodeHTML(d.dropoff.location) : ''}${typeof mapsLink === 'function' ? mapsLink(d.dropoff.location) : ''}</div>`);
     if (s.receiver && st === 'active') lines.push(`<div><strong>${e(tr('Receiver'))}:</strong> ${e(s.receiver.name)}${s.receiver.phone ? ` · <a href="tel:${e(s.receiver.phone)}">${e(s.receiver.phone)}</a>` : ''}</div>`);

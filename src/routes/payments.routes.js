@@ -1301,6 +1301,12 @@ async function handleContractCancel(req, res, dry = false) {
   if (contract.status === 'active' && contract.delivery && contract.delivery.send && contract.delivery.shopping && contract.delivery.shopping.receiptAt) {
     return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: contract.id, label: 'Report a problem' }, error: 'The courier has already bought your shopping and added the receipt, so this can\'t be cancelled for a refund. If something is wrong, report a problem and the team will look at it.' });
   }
+  // v231: a courier who drops an accepted Delivery before collecting it: the next nearest courier is asked,
+  // with the sender's money still held (as Glovo and Uber pass an order on), instead of the delivery ending
+  if (!dry && contract.status === 'active' && contract.providerId === req.user.sub && contract.delivery && contract.delivery.send && !handedOver(contract) && !(contract.delivery.shopping && contract.delivery.shopping.receiptAt)) {
+    const moved = await require('../send').passOn({ ...contract, delivery: { ...contract.delivery, acceptedAt: null } }, 'cancelled');
+    if (moved) return res.json({ contract: moved, escrow: null, passedOn: true });
+  }
   if (contract.status === 'active' && (handedOver(contract) || handedOver(linked))) {
     return res.status(409).json({ code: 'USE_DISPUTE', next: { action: 'report_problem', contractId: contract.id, label: 'Report a problem' }, error: 'The goods have already been handed over, so this can\'t be cancelled for a refund. If something is wrong, use "Report a Problem" on the booking.' });
   }
